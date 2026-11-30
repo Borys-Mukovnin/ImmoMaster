@@ -1,0 +1,36 @@
+# Build
+target/
+!.mvn/wrapper/maven-wrapper.jar
+
+# IDE
+.idea/
+*.iml
+.vscode/
+!.vscode/extensions.json
+.classpath
+.project
+.settings/
+.factorypath
+bin/
+out/
+
+# OS
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Secrets & local config (NEVER commit real credentials or the IBAN encryption key)
+.env
+*.local.yml
+application-local.yml
+
+# Runtime data
+data/
+pdf-storage/
+logs/
+*.log
+
+# Claude Code: personal settings & worktrees stay local
+.claude/settings.local.json
+.claude/worktrees/
+CLAUDE.local.md

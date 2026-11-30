@@ -1,0 +1,24 @@
+name: Architecture guard
+
+# Runs on PR description edits too, so adding the "Proposal:" line re-triggers the check.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited]
+
+concurrency:
+  group: arch-guard-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  guard:
+    name: Architecture guard
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Guarded paths need an accepted Architecture Change Proposal
+        run: bash scripts/check-architecture-guard.sh
+        env:
+          BASE_REF: origin/${{ github.base_ref }}
+          PR_BODY: ${{ github.event.pull_request.body }}

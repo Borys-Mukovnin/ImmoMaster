@@ -1,0 +1,62 @@
+name: Feature task
+description: One implementable piece of a requirement (≈ one PR, ≤ 1 day)
+title: "[<module>] <imperative summary> (F-xx)"
+labels: ["type:feature", "release:R1", "status:ready"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Write it so an AI agent can implement it **without asking**. See `docs/process/workflow.md`.
+        Add the matching `module:*` label after creating.
+  - type: input
+    id: ids
+    attributes:
+      label: Requirement IDs
+      description: F-/BR-/E-/R-/T-IDs from the Pflichtenheft
+      placeholder: "F-10, F-16, BR-03, E-10, T-05"
+    validations:
+      required: true
+  - type: dropdown
+    id: module
+    attributes:
+      label: Module
+      options: [masterdata, lease, ledger, costs, settlement, reporting, document, admin, common, infra]
+    validations:
+      required: true
+  - type: textarea
+    id: spec
+    attributes:
+      label: Spec references
+      description: Chapter files in docs/spec/ and PDF pages
+      placeholder: "docs/spec/02.1.4-funktionen-lease.md (PDF p. 14–15), docs/spec/02.1.6-geschaeftsregeln.md"
+  - type: textarea
+    id: goal
+    attributes:
+      label: Goal
+      description: What the user can do / what the system does afterwards
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance criteria
+      description: Testable checklist, including edge cases and rules from the spec
+      placeholder: |
+        - [ ] Saving a lease whose unit shares would exceed 1 on any day is rejected with a hint to the conflicting lease (F-16)
+        - [ ] …
+    validations:
+      required: true
+  - type: textarea
+    id: touches
+    attributes:
+      label: Touches
+      description: New/changed public API? Migrations? Templates? Hotspots (→ separate shared PR)?
+  - type: textarea
+    id: deps
+    attributes:
+      label: Dependencies
+      placeholder: "Blocked by #12"
+  - type: textarea
+    id: out
+    attributes:
+      label: Out of scope

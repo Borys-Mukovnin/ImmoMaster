@@ -1,0 +1,29 @@
+name: Shared change / API request
+description: Change to a hotspot (common, pom, config, layout, security, docs/rules) or a request for another module's public API
+title: "[shared] <summary>"
+labels: ["type:shared", "status:ready"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Hotspots and the protocol are listed in `docs/process/coordination.md` §4. For an API request to
+        another module, change the label to `type:api-request` and add that `module:*` label.
+  - type: textarea
+    id: what
+    attributes:
+      label: What should change
+      description: For API requests include the proposed method signature / DTO / event.
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: Why / who needs it
+      description: Which issues or modules are blocked by this?
+    validations:
+      required: true
+  - type: textarea
+    id: impact
+    attributes:
+      label: Impact on others
+      description: Who has to rebase / adapt? Any decision record needed?

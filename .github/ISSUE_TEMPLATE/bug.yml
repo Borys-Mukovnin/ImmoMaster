@@ -1,0 +1,27 @@
+name: Bug
+description: Something behaves differently than the spec says
+title: "[<module>] bug: <summary>"
+labels: ["type:bug", "status:ready"]
+body:
+  - type: textarea
+    id: actual
+    attributes:
+      label: What happens
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What should happen (with spec reference)
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce / failing test
+    validations:
+      required: true
+  - type: input
+    id: ids
+    attributes:
+      label: Related requirement IDs

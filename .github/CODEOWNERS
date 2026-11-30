@@ -1,0 +1,52 @@
+# CODEOWNERS: GitHub requests these reviewers automatically. With branch protection
+# "require code owner review", approval by ONE of the listed owners is mandatory.
+# Later lines win over earlier ones.
+# TODO (bootstrap B-3): replace GH_* placeholders with real handles and uncomment those lines.
+
+# ---------------------------------------------------------------------------
+# Module leads (docs/architecture/modules.md)
+# ---------------------------------------------------------------------------
+# /src/main/java/de/immomaster/masterdata/   GH_LUKAS
+# /src/main/java/de/immomaster/lease/        GH_RAWAND
+# /src/main/java/de/immomaster/ledger/       @Borys-Mukovnin
+# /src/main/java/de/immomaster/costs/        GH_KRISCHAN
+# /src/main/java/de/immomaster/settlement/   GH_KRISCHAN
+# /src/main/java/de/immomaster/reporting/    @Borys-Mukovnin
+# /src/main/java/de/immomaster/document/     GH_LUKAS
+# /src/main/java/de/immomaster/admin/        GH_RAWAND GH_LUKAS
+# /src/main/resources/templates/masterdata/  GH_LUKAS
+# /src/main/resources/templates/lease/       GH_RAWAND
+# /src/main/resources/templates/ledger/      @Borys-Mukovnin
+# /src/main/resources/templates/costs/       GH_KRISCHAN
+# /src/main/resources/templates/settlement/  GH_KRISCHAN
+# /src/main/resources/templates/reporting/   @Borys-Mukovnin
+# /src/main/resources/templates/document/    GH_LUKAS
+# /src/main/resources/templates/admin/       GH_RAWAND GH_LUKAS
+# /src/main/resources/db/migration/          GH_RAWAND
+
+# ---------------------------------------------------------------------------
+# Shared hotspots (tier 2): any ONE lead may approve
+# ---------------------------------------------------------------------------
+/pom.xml                                      @Borys-Mukovnin
+/src/main/java/de/immomaster/common/          @Borys-Mukovnin
+/Dockerfile                                   @Borys-Mukovnin
+/docker-compose*.yml                          @Borys-Mukovnin
+/Caddyfile                                    @Borys-Mukovnin
+# After B-3, append the other leads to the lines above, e.g.:
+# /pom.xml   @Borys-Mukovnin GH_KRISCHAN GH_RAWAND GH_LUKAS
+
+# ---------------------------------------------------------------------------
+# Architecture owner: foundations (tier 3) and team rules.
+# Keep in sync with docs/architecture/decisions/README.md §3 and scripts/check-architecture-guard.sh.
+# ---------------------------------------------------------------------------
+**/package-info.java                          @Borys-Mukovnin
+**/ModularityTests.java                       @Borys-Mukovnin
+/src/main/java/de/immomaster/*.java           @Borys-Mukovnin
+/docs/architecture/overview.md                @Borys-Mukovnin
+/docs/architecture/decisions/                 @Borys-Mukovnin
+/.github/                                     @Borys-Mukovnin
+/scripts/                                     @Borys-Mukovnin
+/.claude/                                     @Borys-Mukovnin
+/AGENTS.md                                    @Borys-Mukovnin
+/CLAUDE.md                                    @Borys-Mukovnin
+/docs/process/                                @Borys-Mukovnin

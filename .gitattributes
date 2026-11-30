@@ -1,0 +1,20 @@
+# Normalize line endings: LF in the repo, so Windows/macOS/Linux and agents produce clean diffs.
+* text=auto eol=lf
+
+# Windows scripts need CRLF
+*.cmd text eol=crlf
+*.bat text eol=crlf
+*.ps1 text eol=crlf
+
+# Binary
+*.pdf binary
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
+*.jar binary
+*.xlsx binary
+*.woff binary
+*.woff2 binary
+*.ttf binary
