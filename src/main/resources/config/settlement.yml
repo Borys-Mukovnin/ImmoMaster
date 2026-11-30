@@ -1,0 +1,2 @@
+# Module configuration for "settlement": keys under immomaster.settlement.*
+# Imported by application.yml (spring.config.import). Owned by the module; no shared PR needed.

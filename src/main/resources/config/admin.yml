@@ -1,0 +1,2 @@
+# Module configuration for "admin": keys under immomaster.admin.*
+# Imported by application.yml (spring.config.import). Owned by the module; no shared PR needed.

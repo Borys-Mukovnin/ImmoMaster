@@ -15,7 +15,7 @@ Create via Spring Initializr (Spring Boot **4.x latest stable**, Java 21, Maven,
 artifact `immomaster`, package `de.immomaster`), then add the build plugins.
 
 - Dependencies: Web (Spring MVC), Thymeleaf, Validation, Security, Data JPA, Flyway (+
-  `flyway-database-postgresql`), PostgreSQL driver, Spring Modulith (core + JPA event registry + test),
+  `flyway-database-postgresql`), PostgreSQL driver, Spring Modulith (core + JDBC event registry, table via Flyway + test),
   Hibernate Envers, Thymeleaf Spring Security extras, Testcontainers (PostgreSQL, JUnit), Spring Boot
   Testcontainers, Spring Boot DevTools (dev only). Add later in the module that needs them: OpenHTMLtoPDF
   (document), Apache Commons CSV (admin import). Bootstrap 5.3 as a static file or webjar (decide in B-6).
@@ -29,7 +29,7 @@ artifact `immomaster`, package `de.immomaster`), then add the build plugins.
   `common` is marked as a shared module (`@ApplicationModule(type = ApplicationModule.Type.OPEN)` or listed in
   `@Modulithic(sharedModules = "common")` on the application class, whichever the Modulith version supports).
 - Test `ModularityTests`: `ApplicationModules.of(ImmoMasterApplication.class).verify()`.
-- Test `ApplicationStartsIT`: `@SpringBootTest` with Testcontainers PostgreSQL 17 (`@ServiceConnection`).
+- Test `ApplicationStartsTests`: `@SpringBootTest` with Testcontainers PostgreSQL 17 (`@ServiceConnection`).
 - `application.yml` with `spring.config.import` of `optional:classpath:config/<module>.yml` for all 9 modules
   and empty placeholder files; `application-dev.yml` (local DB on `localhost:5432`, `spring.flyway.out-of-order=true`).
 - **Done when:** `./mvnw verify` is green locally and in CI; Modulith test passes with the 9 empty modules.
@@ -65,7 +65,7 @@ artifact `immomaster`, package `de.immomaster`), then add the build plugins.
 - Seed migration for reference data: BetrKV cost types 1–17, allocation keys (NHN, MSE, PNZ, AWE, AGT,
   WVZ, FEST), default system parameters, roles.
 - No JPA entities here. Each module lead writes their own entities against this schema.
-- **Done when:** app starts on an empty DB, Flyway applies everything, `ApplicationStartsIT` green; schema
+- **Done when:** app starts on an empty DB, Flyway applies everything, `ApplicationStartsTests` green; schema
   reviewed by at least one other lead.
 
 ## B-5 `common` module · suggested: Krischan

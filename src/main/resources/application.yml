@@ -1,0 +1,30 @@
+spring:
+  application:
+    name: immomaster
+  # Module-specific settings live in config/<module>.yml (keys under immomaster.<module>.*),
+  # so modules never have to edit this shared file.
+  config:
+    import:
+      - optional:classpath:config/common.yml
+      - optional:classpath:config/masterdata.yml
+      - optional:classpath:config/lease.yml
+      - optional:classpath:config/ledger.yml
+      - optional:classpath:config/costs.yml
+      - optional:classpath:config/settlement.yml
+      - optional:classpath:config/reporting.yml
+      - optional:classpath:config/document.yml
+      - optional:classpath:config/admin.yml
+  # Production: datasource comes from env vars (SPRING_DATASOURCE_URL/USERNAME/PASSWORD), see .env.example (B-2).
+  jpa:
+    open-in-view: false
+    hibernate:
+      # Schema is owned by Flyway; Hibernate only validates it.
+      ddl-auto: validate
+  flyway:
+    locations: classpath:db/migration
+
+server:
+  servlet:
+    session:
+      # F-80: session timeout after 30 minutes of inactivity
+      timeout: 30m

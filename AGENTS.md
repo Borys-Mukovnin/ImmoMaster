@@ -40,7 +40,8 @@ JUnit 5, AssertJ, Mockito, Testcontainers · Docker Compose + Caddy · GitHub Ac
 | Auto-format (Google Java Style) | `./mvnw spotless:apply` |
 | Run one test class | `./mvnw test -Dtest=LeaseServiceTest` |
 | Start DB for local dev | `docker compose up -d db` |
-| Run app locally | `./mvnw spring-boot:run -Dspring-boot.run.profiles=dev` |
+| Run app locally | `./mvnw spring-boot:run -Dspring-boot.run.profiles=dev` (needs `docker compose up -d db`) |
+| Run app with throwaway DB | `./mvnw spring-boot:test-run` (PostgreSQL via Testcontainers, no compose needed) |
 | Whole stack like production | `docker compose up -d --build` |
 | New Flyway migration file | `scripts/new-migration.sh <module> <description>` |
 | Check migrations | `scripts/check-migrations.sh` |
