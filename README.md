@@ -17,8 +17,7 @@ Docker Compose + Caddy · GitHub Actions.
 1. Prerequisites: Git, JDK 21 (Temurin), Docker Desktop, GitHub CLI (`gh auth login`), your AI agent
    (Claude Code recommended; any agent that reads `AGENTS.md` works).
 2. `gh repo clone Borys-Mukovnin/ImmoMaster && cd ImmoMaster`
-3. Send Borys your GitHub login (team roster + CODEOWNERS).
-4. Open your agent in the folder (`claude`) and type **`/start`**. It tells you what you're responsible for,
+3. Open your agent in the folder (`claude`) and type **`/start`**. It tells you what you're responsible for,
    what's waiting for you and what to do next. Other agents: *"Start the session per docs/process/onboarding.md"*.
 
 Full onboarding + command cheat sheet: [docs/process/onboarding.md](docs/process/onboarding.md).
