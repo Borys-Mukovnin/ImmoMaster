@@ -12,7 +12,6 @@ whole routine via `/start`. Other agents: "Follow docs/process/onboarding.md §2
 | Clone | `gh repo clone Borys-Mukovnin/ImmoMaster && cd ImmoMaster` |
 | Git identity | `git config user.name "<Your Name>"` · `git config user.email "<your mail>"` |
 | Windows | Use **Git Bash** for `./mvnw` and `scripts/*.sh` (or `mvnw.cmd`) |
-| Roster | Send Borys your GitHub login, so it goes into the team roster ([modules.md](../architecture/modules.md)) and CODEOWNERS |
 | Start | Open your agent in the repo folder (`claude`) and type **`/start`** (other agents: "start the session per docs/process/onboarding.md") |
 
 ## 2. Session-start routine (for agents)
@@ -24,8 +23,8 @@ blockers, like a red `main`).
 ### 2.1 Identify the user
 1. `gh api user -q .login` (if this fails: `gh auth login` is missing, so guide through §1).
 2. Match the login against the **team roster** in `docs/architecture/modules.md`. Not found → ask which team
-   member they are (Borys, Krischan, Rawand, Lukas) and ask them to send their login to Borys so it can be
-   added to the roster (a small `shared:` PR).
+   member they are (Borys, Krischan, Rawand, Lukas) and continue with that. Don't ask them to do anything
+   about the roster; Borys maintains it.
 3. From the roster: their modules (lead of), focus, suggested bootstrap tasks, and whether they are the
    architecture owner.
 

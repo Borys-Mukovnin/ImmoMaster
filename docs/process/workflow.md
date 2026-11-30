@@ -25,6 +25,9 @@ issue (status:ready) → claim → branch + worktree → implement + test → ./
 | Flags | `needs:decision` (spec/architecture question open), `needs:human` (agent is stuck) |
 
 - Only issues with `status:ready` and **no open blockers** may be started.
+- Dependencies: write `Blocked by #12` (or `Blocked by #12, #15`) in the issue body and label it `status:blocked`.
+  When all blockers are closed, the **Auto-unblock** workflow switches it to `status:ready` and comments.
+  Waiting for something without an issue number (e.g. a decision)? Keep `status:blocked`, no auto-unblock.
 
 ## 2. Claim
 

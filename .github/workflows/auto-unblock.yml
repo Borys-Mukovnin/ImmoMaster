@@ -1,0 +1,31 @@
+name: Auto-unblock issues
+
+# When an issue or PR closes, every open issue labelled status:blocked whose "Blocked by #N" references
+# are all closed is moved to status:ready (with a comment). Can also be started manually.
+on:
+  issues:
+    types: [closed]
+  pull_request:
+    types: [closed]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+  pull-requests: read
+
+concurrency:
+  group: auto-unblock
+  cancel-in-progress: false
+
+jobs:
+  unblock:
+    name: Unblock issues
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Move fully unblocked issues to status:ready
+        run: bash scripts/unblock-issues.sh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
