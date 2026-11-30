@@ -1,0 +1,12 @@
+# Local development: `docker compose up -d db` then `./mvnw spring-boot:run -Dspring-boot.run.profiles=dev`
+# Alternative without docker compose: `./mvnw spring-boot:test-run` (starts PostgreSQL via Testcontainers).
+spring:
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/immomaster}
+    username: ${DB_USER:immomaster}
+    password: ${DB_PASSWORD:immomaster}
+  flyway:
+    # Branches merge in any order; production keeps the default (false).
+    out-of-order: true
+  thymeleaf:
+    cache: false
