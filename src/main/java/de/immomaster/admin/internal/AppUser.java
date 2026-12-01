@@ -75,30 +75,22 @@ public class AppUser {
     this.createdBy = createdBy;
   }
 
-  /** Counts a failed login and locks the account once the limit is reached (F-80). */
-  public void registerFailedLogin(Instant now) {
-    failedLoginAttempts++;
-    if (failedLoginAttempts >= MAX_FAILED_LOGIN_ATTEMPTS && lockedAt == null) {
-      lockedAt = now;
-    }
-    touch(now, "system");
-  }
-
-  /** Resets the failure counter after a successful login. */
-  public void registerSuccessfulLogin(Instant now) {
-    if (failedLoginAttempts != 0) {
-      failedLoginAttempts = 0;
-      touch(now, login);
-    }
+  /**
+   * Recovery for the configured initial administrator: new password, unlocked, active, role ADMIN.
+   * Used on startup when no usable administrator exists any more.
+   */
+  public void restoreAsInitialAdmin(String newPasswordHash, Instant now) {
+    passwordHash = newPasswordHash;
+    role = Role.ADMIN;
+    active = true;
+    failedLoginAttempts = 0;
+    lockedAt = null;
+    modifiedAt = now;
+    modifiedBy = "system";
   }
 
   public boolean isLocked() {
     return lockedAt != null;
-  }
-
-  private void touch(Instant now, String by) {
-    modifiedAt = now;
-    modifiedBy = by;
   }
 
   public Long getId() {

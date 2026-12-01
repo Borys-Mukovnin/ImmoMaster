@@ -33,7 +33,9 @@ class SecurityConfig {
         .formLogin(form ->
             form.loginPage("/login")
                 .defaultSuccessUrl("/dashboard", false)
-                .failureHandler(new LoginFailureHandler())
+                .failureUrl(
+                    "/login?error") // generic message for wrong, unknown, locked or inactive
+                // accounts
                 .permitAll())
         .logout(logout -> logout.logoutSuccessUrl("/login?logout").permitAll());
     return http.build();

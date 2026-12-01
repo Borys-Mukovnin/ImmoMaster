@@ -10,8 +10,7 @@
 <body>
 <main class="box">
   <h1>ImmoMaster</h1>
-  <div th:if="${param.error}" class="msg err" role="alert">Anmeldung fehlgeschlagen. Bitte Benutzername und Passwort prüfen.</div>
-  <div th:if="${param.locked}" class="msg err" role="alert">Das Konto ist nach 5 Fehlversuchen gesperrt. Bitte wenden Sie sich an die Administration.</div>
+  <div th:if="${param.error}" class="msg err" role="alert">Anmeldung fehlgeschlagen. Bitte Benutzername und Passwort prüfen. Nach 5 Fehlversuchen wird das Konto gesperrt; wenden Sie sich dann an die Administration.</div>
   <div th:if="${param.logout}" class="msg ok" role="status">Sie wurden abgemeldet.</div>
   <form th:action="@{/login}" method="post">
     <label for="username">Benutzername</label>
