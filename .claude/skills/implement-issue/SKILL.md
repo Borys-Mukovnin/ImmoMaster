@@ -25,8 +25,8 @@ Follow `docs/process/workflow.md` exactly. Rules: `AGENTS.md`. Collisions: `docs
 ## 3. Load only the context you need
 - Module card in `docs/architecture/modules.md` (owned tables, API, allowed deps, F-ID table).
 - For each requirement ID in the issue: `grep -n "<ID>" docs/spec/00-INDEX.md`, then read the first listed
-  chapter file. In `02.1.4-funktionen-*.md` IDs are misaligned, so use the modules.md table, and read the PDF page
-  (header of the chapter file) for tables, formulas and figures.
+  chapter file (each table row starts with its ID). Diagrams and UI mockups: PNGs in `docs/spec/figures/`
+  (linked in the chapter header). UI mockups are binding for layout and content.
 - `grep -ril "<ID>\|<topic>" docs/decisions/ docs/architecture/decisions/` and `docs/glossary.md` for names.
 - Existing code of the module (`src/main/java/de/immomaster/<module>/`) and the public APIs you will call.
 

@@ -12,8 +12,8 @@ Steps:
 1. `gh issue view <issue> --json title,body,comments` and collect all requirement IDs, plus IDs referenced
    by those requirements (E-xx decisions, BR-xx rules, R-xx calculation rules, T-xx acceptance tests).
 2. For each ID: `grep -n "<ID>" docs/spec/00-INDEX.md`, read the defining chapter file. The function tables
-   in `02.1.4-funktionen-*.md` have misaligned IDs, so use the F-ID table in `docs/architecture/modules.md` for the
-   mapping. For formulas/tables you can't parse, read the PDF page named in the chapter header.
+   in the chapter files start each row with their ID. For UI requirements compare against the mockup PNGs in
+   `docs/spec/figures/` (binding per spec 3.5).
 3. Check `docs/decisions/` (spec interpretations) and `docs/architecture/decisions/` (accepted architecture
    decisions) for rulings that override a literal reading.
 4. Get the diff: `gh pr diff <pr>` or `git diff origin/main...HEAD`.

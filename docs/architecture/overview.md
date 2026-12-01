@@ -1,7 +1,7 @@
 # Architecture overview & boundary rules
 
 Spec basis: chapter 2.1 ([docs/spec/02.1-architektur-technologie-module.md](../spec/02.1-architektur-technologie-module.md)),
-architecture figure on PDF page 12. This document turns the spec into **enforceable rules** for parallel work.
+architecture figure: [docs/spec/figures/fig-01-p12.png](../spec/figures/fig-01-p12.png). This document turns the spec into **enforceable rules** for parallel work.
 
 ## 1. Shape
 
