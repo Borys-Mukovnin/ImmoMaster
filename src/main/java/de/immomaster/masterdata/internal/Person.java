@@ -63,10 +63,13 @@ public class Person {
 
   PersonSummary toSummary() {
     String displayName = joinNonBlank(title, firstName, lastName);
+    String nameLine = joinNonBlank(salutation, displayName);
+    Address address = new Address(street, houseNumber, postalCode, city);
     List<String> addressBlock = new ArrayList<>();
-    addressBlock.add(joinNonBlank(salutation, displayName));
-    addressBlock.addAll(new Address(street, houseNumber, postalCode, city).lines());
-    return new PersonSummary(id, displayName, addressBlock, anonymizedOn != null);
+    addressBlock.add(nameLine);
+    addressBlock.addAll(address.lines());
+    return new PersonSummary(
+        id, displayName, nameLine, address, addressBlock, anonymizedOn != null);
   }
 
   private static String joinNonBlank(String... parts) {

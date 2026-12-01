@@ -1,5 +1,6 @@
 package de.immomaster.masterdata.internal;
 
+import de.immomaster.common.DateRange;
 import de.immomaster.masterdata.UnitBlockSummary;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -42,6 +43,6 @@ public class UnitBlock {
   }
 
   UnitBlockSummary toSummary() {
-    return new UnitBlockSummary(validFrom, validTo, reason);
+    return new UnitBlockSummary(new DateRange(validFrom, validTo), reason);
   }
 }

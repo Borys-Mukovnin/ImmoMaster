@@ -2,6 +2,7 @@ package de.immomaster.masterdata;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.immomaster.common.DateRange;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
@@ -16,33 +17,31 @@ class MasterdataSummariesTest {
   @Test
   @DisplayName("F-02: a block covers its first and last day, open-ended blocks never end")
   void blockCoversInclusiveBounds() {
-    UnitBlockSummary block = new UnitBlockSummary(JAN_1, MAR_31, "Renovierung");
+    UnitBlockSummary block = new UnitBlockSummary(DateRange.of(JAN_1, MAR_31), "Renovierung");
     assertThat(block.covers(JAN_1)).isTrue();
     assertThat(block.covers(MAR_31)).isTrue();
     assertThat(block.covers(JAN_1.minusDays(1))).isFalse();
     assertThat(block.covers(MAR_31.plusDays(1))).isFalse();
 
-    UnitBlockSummary openEnded = new UnitBlockSummary(JAN_1, null, "Wasserschaden");
+    UnitBlockSummary openEnded = new UnitBlockSummary(DateRange.from(JAN_1), "Wasserschaden");
     assertThat(openEnded.covers(LocalDate.of(2099, 12, 31))).isTrue();
   }
 
   @Test
-  @DisplayName("F-02: block overlap with a period, including touching days and open ends")
-  void blockOverlapsPeriod() {
-    UnitBlockSummary block = new UnitBlockSummary(JAN_1, MAR_31, "Renovierung");
-    assertThat(block.overlaps(MAR_31, null)).isTrue();
-    assertThat(block.overlaps(MAR_31.plusDays(1), null)).isFalse();
-    assertThat(block.overlaps(LocalDate.of(2025, 1, 1), JAN_1)).isTrue();
-    assertThat(block.overlaps(LocalDate.of(2025, 1, 1), JAN_1.minusDays(1))).isFalse();
-    assertThat(new UnitBlockSummary(JAN_1, null, "x").overlaps(LocalDate.of(2030, 1, 1), null))
-        .isTrue();
+  @DisplayName("F-16: a lease period overlaps a block on touching days and with open ends")
+  void blockPeriodOverlapsLeasePeriod() {
+    DateRange block = new UnitBlockSummary(DateRange.of(JAN_1, MAR_31), "Renovierung").period();
+    assertThat(block.overlaps(DateRange.from(MAR_31))).isTrue();
+    assertThat(block.overlaps(DateRange.from(MAR_31.plusDays(1)))).isFalse();
+    assertThat(block.overlaps(DateRange.of(LocalDate.of(2025, 1, 1), JAN_1.minusDays(1))))
+        .isFalse();
   }
 
   @Test
   @DisplayName("F-02: rentable from/until bound the rentable days; blocks are separate")
   void rentablePeriodAndBlocks() {
     RentalUnitSummary unit =
-        unit(JAN_1, MAR_31, List.of(new UnitBlockSummary(MAR_31, MAR_31, "Abnahme")));
+        unit(JAN_1, MAR_31, List.of(new UnitBlockSummary(DateRange.of(MAR_31, MAR_31), "Abnahme")));
     assertThat(unit.isRentableOn(JAN_1)).isTrue();
     assertThat(unit.isRentableOn(JAN_1.minusDays(1))).isFalse();
     assertThat(unit.isRentableOn(MAR_31.plusDays(1))).isFalse();

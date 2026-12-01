@@ -4,7 +4,6 @@ import de.immomaster.masterdata.PersonService;
 import de.immomaster.masterdata.PersonSummary;
 import java.util.Collection;
 import java.util.List;
-import java.util.Locale;
 import java.util.Optional;
 import org.springframework.data.domain.Limit;
 import org.springframework.stereotype.Service;
@@ -38,7 +37,7 @@ class PersonServiceImpl implements PersonService {
     if (query == null || query.isBlank() || limit <= 0) {
       return List.of();
     }
-    String pattern = "%" + escapeLike(query.strip().toLowerCase(Locale.GERMAN)) + "%";
+    String pattern = "%" + escapeLike(query.strip()) + "%";
     return persons.searchByName(pattern, Limit.of(Math.min(limit, MAX_SEARCH_RESULTS))).stream()
         .map(Person::toSummary)
         .toList();

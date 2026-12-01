@@ -23,7 +23,7 @@ public interface RentalUnitService {
   List<RentalUnitSummary> findByIds(Collection<Long> rentalUnitIds);
 
   /**
-   * All rental units of a property, ordered by code.
+   * All rental units of a property, ordered by code as plain text (so "W10" sorts before "W2").
    *
    * @return the units, empty if the property has none or does not exist
    */

@@ -103,17 +103,33 @@ class MasterdataLookupIntegrationTests {
   }
 
   @Test
-  @DisplayName("F-04: person summary with display name and address block (T-19 names)")
+  @DisplayName("F-04: person summary with name line and address block (T-19 names)")
   void findsPersonWithAddressBlock() {
     long cecile =
-        insertPerson("Frau", "Dr.", "Cécile", "Mieter14a", "Musterweg", "3", "42651", "Solingen");
+        insertPerson("Frau", null, "Cécile", "Mieter14a", "Musterweg", "3", "42651", "Solingen");
+    long damiano =
+        insertPerson("Herr", null, "Damiano", "Mieter14b", "Musterweg", "3", "42651", "Solingen");
+    long doctor = insertPerson("Herr", "Dr.", "Max", "Mustermann", null, null, null, null);
     long minimal = insertPerson(null, null, null, "Mieter15", null, null, null, null);
 
     PersonSummary found = personService.findById(cecile).orElseThrow();
-    assertThat(found.displayName()).isEqualTo("Dr. Cécile Mieter14a");
+    assertThat(found.displayName()).isEqualTo("Cécile Mieter14a");
+    assertThat(found.nameLine()).isEqualTo("Frau Cécile Mieter14a");
+    assertThat(found.address().lines()).containsExactly("Musterweg 3", "42651 Solingen");
     assertThat(found.addressBlock())
-        .containsExactly("Frau Dr. Cécile Mieter14a", "Musterweg 3", "42651 Solingen");
+        .containsExactly("Frau Cécile Mieter14a", "Musterweg 3", "42651 Solingen");
     assertThat(found.anonymized()).isFalse();
+
+    // T-19: a letter to both parties joins their name lines.
+    assertThat(
+            personService.findByIds(List.of(cecile, damiano)).stream()
+                .map(PersonSummary::nameLine)
+                .toList())
+        .containsExactly("Frau Cécile Mieter14a", "Herr Damiano Mieter14b");
+
+    PersonSummary withTitle = personService.findById(doctor).orElseThrow();
+    assertThat(withTitle.displayName()).isEqualTo("Dr. Max Mustermann");
+    assertThat(withTitle.nameLine()).isEqualTo("Herr Dr. Max Mustermann");
 
     assertThat(personService.findById(minimal).orElseThrow().addressBlock())
         .containsExactly("Mieter15");
@@ -140,6 +156,9 @@ class MasterdataLookupIntegrationTests {
     assertThat(personService.search("damiano", 10))
         .extracting(PersonSummary::id)
         .containsExactly(damiano);
+    assertThat(personService.search("Mieter14a CÉCILE", 10))
+        .extracting(PersonSummary::id)
+        .containsExactly(cecile);
     assertThat(personService.search("mieter14", 1)).hasSize(1);
     assertThat(personService.findById(gone).orElseThrow().anonymized()).isTrue();
   }
