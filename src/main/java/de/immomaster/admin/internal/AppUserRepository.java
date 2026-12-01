@@ -18,17 +18,28 @@ public interface AppUserRepository extends JpaRepository<AppUser, Long> {
 
   /**
    * F-80: counts a failed login atomically in the database (no read-modify-write, no optimistic
-   * lock), so parallel requests cannot bypass the lock. Locks the account at {@code max}.
+   * lock), so parallel requests cannot bypass the lock. The row stays locked until the transaction
+   * ends, so a following {@link #lockIfLimitReached} in the same transaction sees this count.
    */
   @Modifying(flushAutomatically = true, clearAutomatically = true)
   @Query(
       value =
-          "UPDATE app_user SET failed_login_attempts = failed_login_attempts + 1,"
-              + " locked_at = CASE WHEN failed_login_attempts + 1 >= :max AND locked_at IS NULL"
-              + " THEN :now ELSE locked_at END"
+          "UPDATE app_user SET failed_login_attempts = failed_login_attempts + 1"
               + " WHERE login = :login",
       nativeQuery = true)
-  int registerFailedLogin(
+  int registerFailedLogin(@Param("login") String login);
+
+  /**
+   * F-80: locks the account once it has reached {@code max} failed logins. Returns 1 only for the
+   * call that actually locks it (F-81: exactly one {@code ACCOUNT_LOCKED} entry), 0 otherwise.
+   */
+  @Modifying(flushAutomatically = true, clearAutomatically = true)
+  @Query(
+      value =
+          "UPDATE app_user SET locked_at = :now"
+              + " WHERE login = :login AND failed_login_attempts >= :max AND locked_at IS NULL",
+      nativeQuery = true)
+  int lockIfLimitReached(
       @Param("login") String login, @Param("max") int max, @Param("now") Instant now);
 
   /** Resets the failure counter after a successful login. */
