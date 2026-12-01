@@ -24,7 +24,7 @@ class IbanTest {
         "AT611904300234573201",
         "NL91ABNA0417164300"
       })
-  @DisplayName("accepts IBANs with correct check digits")
+  @DisplayName("BR-06: accepts IBANs with correct check digits")
   void acceptsValid(String iban) {
     assertThat(Iban.isValid(iban)).isTrue();
   }
@@ -39,7 +39,7 @@ class IbanTest {
         "1289370400440532013000",
         ""
       })
-  @DisplayName("rejects wrong check digits and malformed input")
+  @DisplayName("BR-06: rejects wrong check digits and malformed input")
   void rejectsInvalid(String iban) {
     assertThat(Iban.isValid(iban)).isFalse();
   }
@@ -60,11 +60,11 @@ class IbanTest {
   }
 
   @Test
-  @DisplayName("T-26: masks all but the first and last four characters")
+  @DisplayName("T-26: masks as 'DE** … 1234' (country code and last four characters, spec 3.3.1)")
   void masks() {
-    assertThat(Iban.mask(DE)).isEqualTo("DE89 **** **** **** **30 00");
-    assertThat(Iban.mask("de89 3704 0044 0532 0130 00")).isEqualTo("DE89 **** **** **** **30 00");
-    assertThat(Iban.mask("DE89")).isEqualTo("****");
+    assertThat(Iban.mask(DE)).isEqualTo("DE** … 3000");
+    assertThat(Iban.mask("de89 3704 0044 0532 0130 00")).isEqualTo("DE** … 3000");
+    assertThat(Iban.mask("DE8912")).isEqualTo("******");
     assertThat(Iban.mask(null)).isNull();
   }
 

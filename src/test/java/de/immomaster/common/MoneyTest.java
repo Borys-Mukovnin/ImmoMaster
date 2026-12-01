@@ -110,6 +110,7 @@ class MoneyTest {
     assertThat(Money.of("1234.565").format()).isEqualTo("1.234,57 €");
     assertThat(Money.of("-0.5").format()).isEqualTo("-0,50 €");
     assertThat(Money.ZERO.format()).isEqualTo("0,00 €");
+    assertThat(Money.of("-0.001").format()).isEqualTo("0,00 €");
     assertThat(Money.of("1234.5").toString()).isEqualTo("1234.5");
   }
 

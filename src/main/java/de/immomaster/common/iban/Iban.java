@@ -58,24 +58,24 @@ public final class Iban {
   }
 
   /**
-   * Masks all but the first and last four characters, e.g. {@code "DE89 **** **** **** **30 00"}.
+   * Masks an IBAN as required for role MANAGEMENT (spec 3.3.1): country code and the last four
+   * characters stay visible, check digits and everything else are hidden, e.g. {@code "DE** …
+   * 3000"}.
    *
    * @param iban the IBAN, may be null
-   * @return the masked, grouped IBAN, or null for null input
+   * @return the masked IBAN, or null for null input
    */
   public static String mask(String iban) {
     String normalized = normalize(iban);
     if (normalized == null) {
       return null;
     }
-    if (normalized.length() <= 2 * VISIBLE_CHARS) {
-      return group("*".repeat(normalized.length()));
+    if (normalized.length() <= 2 + VISIBLE_CHARS) {
+      return "*".repeat(normalized.length());
     }
-    String hidden = "*".repeat(normalized.length() - 2 * VISIBLE_CHARS);
-    return group(
-        normalized.substring(0, VISIBLE_CHARS)
-            + hidden
-            + normalized.substring(normalized.length() - VISIBLE_CHARS));
+    return normalized.substring(0, 2)
+        + "** … "
+        + normalized.substring(normalized.length() - VISIBLE_CHARS);
   }
 
   private static String group(String value) {

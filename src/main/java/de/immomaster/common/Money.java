@@ -236,7 +236,7 @@ public final class Money implements Comparable<Money> {
     DecimalFormat format =
         new DecimalFormat("#,##0.00", DecimalFormatSymbols.getInstance(Locale.GERMANY));
     format.setRoundingMode(ROUNDING);
-    return format.format(amount) + " €";
+    return format.format(rounded().amount()) + " €";
   }
 
   @Override

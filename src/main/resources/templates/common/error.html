@@ -10,7 +10,7 @@
 <main class="box">
   <h1>Aktion nicht möglich</h1>
   <p class="msg" th:text="${message}">Die Aktion konnte nicht ausgeführt werden.</p>
-  <p><a href="javascript:history.back()">Zurück</a> · <a th:href="@{/dashboard}">Zur Startseite</a></p>
+  <p><a th:href="@{/dashboard}">Zur Startseite</a></p>
 </main>
 </body>
 </html>

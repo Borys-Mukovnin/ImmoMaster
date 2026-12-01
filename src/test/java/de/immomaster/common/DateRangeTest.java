@@ -101,6 +101,18 @@ class DateRangeTest {
   }
 
   @Test
+  @DisplayName("R-10: month split crosses the year boundary and leap-year February")
+  void splitByMonthAcrossYearAndLeapYear() {
+    assertThat(DateRange.of(d("2024-12-20"), d("2025-01-10")).splitByMonth())
+        .containsExactly(
+            DateRange.of(d("2024-12-20"), d("2024-12-31")),
+            DateRange.of(d("2025-01-01"), d("2025-01-10")));
+    assertThat(DateRange.of(d("2024-02-15"), d("2024-03-01")).splitByMonth())
+        .extracting(DateRange::days)
+        .containsExactly(15L, 1L);
+  }
+
+  @Test
   @DisplayName("splits into calendar years")
   void splitByYear() {
     DateRange r = DateRange.of(d("2023-10-01"), d("2025-03-31"));

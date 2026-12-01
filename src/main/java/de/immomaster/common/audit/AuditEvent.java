@@ -19,7 +19,8 @@ import java.util.Objects;
  * @param objectId the affected object's ID or business key; may be null
  * @param actor login of the acting user; null for system actions (scheduler)
  * @param occurredAt when it happened
- * @param details additional key/value information, never personal data beyond what is needed
+ * @param details additional key/value information (no null keys or values), never personal data
+ *     beyond what is needed
  */
 public record AuditEvent(
     String action,

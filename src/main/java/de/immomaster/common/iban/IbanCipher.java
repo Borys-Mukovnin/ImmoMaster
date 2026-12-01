@@ -14,6 +14,10 @@ import javax.crypto.spec.SecretKeySpec;
  * AES-256-GCM encryption of IBANs (spec 3.6, overview.md §5). Ciphertext format: {@code "v1:" +
  * Base64(12-byte IV ‖ ciphertext ‖ 16-byte tag)}. The version prefix allows a later key rotation
  * without guessing the format.
+ *
+ * <p>Because every encryption uses a random IV, encrypted IBANs cannot be searched with {@code
+ * WHERE iban = ?}. Matching by IBAN (e.g. payer IBAN in a bank import) needs an additional blind
+ * index column in the owning module.
  */
 public final class IbanCipher {
 
