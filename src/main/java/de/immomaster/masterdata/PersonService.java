@@ -25,8 +25,9 @@ public interface PersonService {
   List<PersonSummary> findByIds(Collection<Long> personIds);
 
   /**
-   * Searches persons by name for party selection: case-insensitive substring match on first name,
-   * last name or "first last". Anonymized persons are never returned.
+   * Searches persons by name for party selection: case-insensitive substring match on "first last"
+   * or "last first" (so a single first or last name matches too). Titles are not searched.
+   * Anonymized persons are never returned.
    *
    * @param query search text; blank returns an empty list
    * @param limit maximum number of results, capped at {@link #MAX_SEARCH_RESULTS}
