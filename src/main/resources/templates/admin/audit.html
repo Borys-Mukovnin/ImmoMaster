@@ -28,7 +28,7 @@
   <label>Aktion
     <select name="action">
       <option value="">Alle</option>
-      <option th:each="a : ${actions}" th:value="${a}" th:text="${a}"
+      <option th:each="a : ${actions}" th:value="${a}" th:text="${actionLabels.getOrDefault(a, a)}"
               th:selected="${a == filter.action}"></option>
     </select>
   </label>
@@ -56,8 +56,8 @@
     <tbody>
     <tr th:each="row : ${result.rows}" class="audit-row">
       <td th:text="${time.format(row.occurredAt)}"></td>
-      <td th:text="${row.login != null ? row.login : 'System'}"></td>
-      <td th:text="${row.action}"></td>
+      <td th:text="${row.login != null ? row.login : (row.action == 'LOGIN_FAILURE' ? 'Unbekannter Benutzer' : 'System')}"></td>
+      <td th:text="${actionLabels.getOrDefault(row.action, row.action)}" th:title="${row.action}"></td>
       <td th:text="${row.objectType != null ? row.objectType + (row.objectId != null ? ' ' + row.objectId : '') : ''}"></td>
       <td><code th:if="${row.details != null}" th:text="${row.details}"></code></td>
     </tr>
@@ -67,7 +67,7 @@
   <nav class="pages" th:if="${result.pageCount() > 1}" aria-label="Seiten">
     <a th:if="${result.page > 0}"
        th:href="@{/admin/audit(from=${filter.from},to=${filter.to},user=${filter.userId},action=${filter.action},page=${result.page - 1})}">← Neuere</a>
-    <span th:text="|Seite ${result.page + 1} von ${result.pageCount()} (${result.total} Einträge)|"></span>
+    <span th:text="|Seite ${result.page + 1} von ${result.pageCount()} (${result.total} ${result.total == 1 ? 'Eintrag' : 'Einträge'})|"></span>
     <a th:if="${result.page + 1 < result.pageCount()}"
        th:href="@{/admin/audit(from=${filter.from},to=${filter.to},user=${filter.userId},action=${filter.action},page=${result.page + 1})}">Ältere →</a>
   </nav>

@@ -17,8 +17,8 @@ public class AuditLogQuery {
   /** Entries per page. */
   public static final int PAGE_SIZE = 50;
 
-  /** Dates entered in the filter are local dates of the office. */
-  static final ZoneId ZONE = ZoneId.of("Europe/Berlin");
+  /** Time zone of the office: filter dates are local dates there, times are shown in it. */
+  public static final ZoneId ZONE = ZoneId.of("Europe/Berlin");
 
   private final JdbcTemplate jdbc;
 
@@ -30,7 +30,7 @@ public class AuditLogQuery {
    * Returns one page of audit log entries, newest first.
    *
    * @param filter period (both days inclusive), user and action; null fields do not filter
-   * @param page zero-based page number; negative values are treated as 0
+   * @param page zero-based page number; clamped to the existing pages
    * @return the entries of the page and the total number of matching entries
    */
   @Transactional(readOnly = true)
@@ -39,7 +39,8 @@ public class AuditLogQuery {
     String where = where(filter, args);
     long total =
         jdbc.queryForObject("SELECT count(*) FROM audit_log a" + where, Long.class, args.toArray());
-    int safePage = Math.max(page, 0);
+    int lastPage = (int) Math.max(0, (total - 1) / PAGE_SIZE);
+    int safePage = Math.min(Math.max(page, 0), lastPage);
     args.add(PAGE_SIZE);
     args.add((long) safePage * PAGE_SIZE);
     List<AuditLogRow> rows =

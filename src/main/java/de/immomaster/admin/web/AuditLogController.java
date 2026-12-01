@@ -3,8 +3,8 @@ package de.immomaster.admin.web;
 import de.immomaster.admin.internal.audit.AuditLogQuery;
 import de.immomaster.admin.internal.audit.AuditLogQuery.AuditLogFilter;
 import java.time.LocalDate;
-import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
+import java.util.Map;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Controller;
@@ -18,7 +18,22 @@ import org.springframework.web.bind.annotation.RequestParam;
 class AuditLogController {
 
   private static final DateTimeFormatter TIME =
-      DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm:ss").withZone(ZoneId.of("Europe/Berlin"));
+      DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm:ss").withZone(AuditLogQuery.ZONE);
+
+  /**
+   * German labels of the known actions (UI text is German); unknown actions from other modules are
+   * shown with their code until a label is added here.
+   */
+  static final Map<String, String> ACTION_LABELS =
+      Map.of(
+          "LOGIN_SUCCESS", "Anmeldung",
+          "LOGIN_FAILURE", "Anmeldung fehlgeschlagen",
+          "ACCOUNT_LOCKED", "Konto gesperrt",
+          "LOGOUT", "Abmeldung",
+          "RETENTION_PURGE", "Löschung nach Aufbewahrungsfrist",
+          "DELETION_RUN_EXECUTED", "Löschlauf ausgeführt",
+          "SETTLEMENT_RELEASED", "Abrechnung freigegeben",
+          "EXPORT_CREATED", "Export erstellt");
 
   private final AuditLogQuery query;
 
@@ -39,6 +54,7 @@ class AuditLogController {
     model.addAttribute("users", query.users());
     model.addAttribute("actions", query.actions());
     model.addAttribute("time", TIME);
+    model.addAttribute("actionLabels", ACTION_LABELS);
     if (from != null && to != null && from.isAfter(to)) {
       model.addAttribute("error", "Das Startdatum darf nicht nach dem Enddatum liegen.");
       return "admin/audit";

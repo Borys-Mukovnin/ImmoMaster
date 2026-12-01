@@ -49,7 +49,7 @@ class AuditLogPageTests {
   }
 
   @Test
-  @DisplayName("E-13: only ADMIN may open the audit log; CLERK and MANAGEMENT get 403")
+  @DisplayName("F-81, E-13: only ADMIN may open the audit log; CLERK and MANAGEMENT get 403")
   void restrictsToAdmins() throws Exception {
     mvc.perform(get("/admin/audit").with(user("a").roles("ADMIN"))).andExpect(status().isOk());
     mvc.perform(get("/admin/audit").with(user("c").roles("CLERK")))
@@ -74,10 +74,11 @@ class AuditLogPageTests {
     String html = page("");
 
     assertThat(html)
-        .contains("03.11.2026 10:00:00", "System", "RETENTION_PURGE", "retention 7")
-        .contains("auditLogEntriesDeleted")
-        .contains("02.11.2026 09:15:00", "page-clerk", "LOGIN_SUCCESS");
-    assertThat(html.indexOf("RETENTION_PURGE</td>")).isLessThan(html.indexOf("LOGIN_SUCCESS</td>"));
+        .contains("03.11.2026 10:00:00", "System", "Löschung nach Aufbewahrungsfrist")
+        .contains("retention 7", "auditLogEntriesDeleted")
+        .contains("02.11.2026 09:15:00", "page-clerk", ">Anmeldung</td>");
+    assertThat(html.indexOf("Löschung nach Aufbewahrungsfrist</td>"))
+        .isLessThan(html.indexOf(">Anmeldung</td>"));
   }
 
   @Test
@@ -129,6 +130,81 @@ class AuditLogPageTests {
   }
 
   @Test
+  @DisplayName("F-81: failed login of an unknown account is shown as unknown user, not as System")
+  void labelsUnknownLoginFailure() throws Exception {
+    insert(LocalDateTime.of(2026, 11, 2, 9, 0), null, "LOGIN_FAILURE", null, null, null);
+
+    assertThat(page("")).contains("Unbekannter Benutzer", "Anmeldung fehlgeschlagen");
+  }
+
+  @Test
+  @DisplayName("F-81: period, user and action filters combine")
+  void combinesAllFilters() {
+    insert(LocalDateTime.of(2026, 10, 31, 12, 0), clerkId, "LOGOUT", null, "outside", null);
+    insert(LocalDateTime.of(2026, 11, 15, 12, 0), clerkId, "LOGOUT", null, "match", null);
+    insert(LocalDateTime.of(2026, 11, 15, 12, 5), clerkId, "LOGIN_SUCCESS", null, "action", null);
+    insert(LocalDateTime.of(2026, 11, 15, 12, 10), null, "LOGOUT", null, "user", null);
+
+    var rows =
+        query
+            .find(
+                new AuditLogFilter(
+                    LocalDate.of(2026, 11, 1), LocalDate.of(2026, 11, 30), clerkId, "LOGOUT"),
+                0)
+            .rows();
+
+    assertThat(rows).extracting(AuditLogQuery.AuditLogRow::objectId).containsExactly("match");
+  }
+
+  @Test
+  @DisplayName("F-81: paging links keep all filters")
+  void pagingLinksKeepFilters() throws Exception {
+    jdbc.update(
+        "INSERT INTO audit_log (app_user_id, occurred_at, action)"
+            + " SELECT ?, timestamptz '2026-11-15 12:00 Europe/Berlin' - (n || ' minutes')::interval,"
+            + " 'LOGOUT' FROM generate_series(1, 60) n",
+        clerkId);
+
+    String html = page("?from=2026-11-01&to=2026-11-30&user=" + clerkId + "&action=LOGOUT");
+
+    assertThat(html)
+        .contains(
+            "/admin/audit?from=2026-11-01&amp;to=2026-11-30&amp;user="
+                + clerkId
+                + "&amp;action=LOGOUT&amp;page=1");
+  }
+
+  @Test
+  @DisplayName("F-81: page numbers outside the existing pages show the nearest page")
+  void clampsPageNumber() throws Exception {
+    jdbc.update(
+        "INSERT INTO audit_log (occurred_at, action)"
+            + " SELECT now() - (n || ' minutes')::interval, 'LOGOUT' FROM generate_series(1, 51) n");
+
+    String tooHigh = page("?page=99");
+    assertThat(rowCount(tooHigh)).isEqualTo(1);
+    assertThat(tooHigh).contains("Seite 2 von 2").doesNotContain("Keine Einträge");
+    assertThat(rowCount(page("?page=-3"))).isEqualTo(50);
+  }
+
+  @Test
+  @DisplayName("F-81: free text from other modules is escaped (no script injection)")
+  void escapesFreeText() throws Exception {
+    insert(
+        LocalDateTime.of(2026, 11, 2, 9, 0),
+        null,
+        "<script>alert(1)</script>",
+        "<b>type</b>",
+        "<img src=x>",
+        "{\"x\": \"<script>alert(2)</script>\"}");
+
+    String html = page("");
+
+    assertThat(html).doesNotContain("<script>", "<b>type</b>", "<img src=x>");
+    assertThat(html).contains("&lt;script&gt;alert(1)&lt;/script&gt;", "&lt;img src=x&gt;");
+  }
+
+  @Test
   @DisplayName("F-81: empty result shows a German hint")
   void showsHintForEmptyResult() throws Exception {
     assertThat(page("?action=NOTHING")).contains("Keine Einträge für die gewählten Filter.");
@@ -153,13 +229,19 @@ class AuditLogPageTests {
         clerkId);
     jdbc.execute("ANALYZE audit_log");
     page(""); // warm-up (template compilation)
+    LocalDate today = LocalDate.now(AuditLogQuery.ZONE);
 
-    long start = System.nanoTime();
-    page("?user=" + clerkId + "&action=LOGIN_SUCCESS&from=2026-01-01&to=2026-12-31");
-    page("?page=100");
-    long millis = (System.nanoTime() - start) / 1_000_000 / 2;
-
-    assertThat(millis).isLessThan(1000);
+    assertThat(millisFor("")).isLessThan(1000);
+    assertThat(
+            millisFor(
+                "?user="
+                    + clerkId
+                    + "&action=LOGIN_SUCCESS&from="
+                    + today.minusMonths(12)
+                    + "&to="
+                    + today))
+        .isLessThan(1000);
+    assertThat(millisFor("?page=300")).isLessThan(1000);
   }
 
   private String page(String queryString) throws Exception {
@@ -168,6 +250,12 @@ class AuditLogPageTests {
         .andReturn()
         .getResponse()
         .getContentAsString();
+  }
+
+  private long millisFor(String queryString) throws Exception {
+    long start = System.nanoTime();
+    page(queryString);
+    return (System.nanoTime() - start) / 1_000_000;
   }
 
   private static int rowCount(String html) {
