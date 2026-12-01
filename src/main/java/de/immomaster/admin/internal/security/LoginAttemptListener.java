@@ -2,7 +2,10 @@ package de.immomaster.admin.internal.security;
 
 import de.immomaster.admin.internal.AppUser;
 import de.immomaster.admin.internal.AppUserRepository;
+import de.immomaster.admin.internal.audit.AuditLogWriter;
+import de.immomaster.common.audit.AuditEvent;
 import java.time.Clock;
+import java.util.Map;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -14,8 +17,9 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * F-80: counts failed logins per account and locks it after five in a row; a successful login
- * resets the counter. Counting is a single atomic UPDATE, so concurrent attempts are all counted.
- * Unlocking is an admin action (user management, follow-up issue).
+ * resets the counter. Counting is a single atomic UPDATE, so concurrent attempts are all counted;
+ * the attempt that locks the account is recorded as {@code ACCOUNT_LOCKED} (F-81). Unlocking is an
+ * admin action (user management, follow-up issue).
  */
 @Component
 class LoginAttemptListener {
@@ -23,15 +27,17 @@ class LoginAttemptListener {
   private static final Logger log = LoggerFactory.getLogger(LoginAttemptListener.class);
 
   private final AppUserRepository users;
+  private final AuditLogWriter audit;
   private final Clock clock;
 
   @Autowired
-  LoginAttemptListener(AppUserRepository users) {
-    this(users, Clock.systemDefaultZone());
+  LoginAttemptListener(AppUserRepository users, AuditLogWriter audit) {
+    this(users, audit, Clock.systemDefaultZone());
   }
 
-  LoginAttemptListener(AppUserRepository users, Clock clock) {
+  LoginAttemptListener(AppUserRepository users, AuditLogWriter audit, Clock clock) {
     this.users = users;
+    this.audit = audit;
     this.clock = clock;
   }
 
@@ -40,7 +46,13 @@ class LoginAttemptListener {
   public void onFailure(AuthenticationFailureBadCredentialsEvent event) {
     String login = event.getAuthentication().getName();
     try {
-      users.registerFailedLogin(login, AppUser.MAX_FAILED_LOGIN_ATTEMPTS, clock.instant());
+      users.registerFailedLogin(login);
+      if (users.lockIfLimitReached(login, AppUser.MAX_FAILED_LOGIN_ATTEMPTS, clock.instant())
+          == 1) {
+        audit.recordQuietly(
+            new AuditEvent(
+                LoginAuditListener.ACCOUNT_LOCKED, null, null, login, clock.instant(), Map.of()));
+      }
     } catch (RuntimeException e) {
       // Never turn a failed login into a 500; the login itself has already been rejected.
       log.error("Could not count failed login for '{}'", login, e);
