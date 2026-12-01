@@ -14,9 +14,9 @@ GitHub column filled. Handles are also used in `.github/CODEOWNERS`.
 | Person | GitHub | Focus (spec) | Lead of | Bootstrap (suggested) |
 |---|---|---|---|---|
 | Borys | `Borys-Mukovnin` | Mietkonto, Zahlungen, Berichte, Alerts · **architecture owner** | `ledger`, `reporting` | B-1, B-3 |
-| Krischan | _TBD_ | Abrechnungs-Engine, Heizkosten, Referenztests | `settlement`, `costs` | B-5 |
-| Rawand | _TBD_ | Datenmodell, Mietverträge, Sicherheit/Rollen | `lease`, `admin` (security, users, audit, deletion), baseline schema | B-4, B-6 (security) |
-| Lukas | _TBD_ | Stammdaten-Oberfläche, PDF-Schreiben, CSV-Import | `masterdata`, `document`, `admin` import (F-83) & text blocks (F-84) | B-2, B-6 (layout) |
+| Krischan | `Krisch2Frisch` | Abrechnungs-Engine, Heizkosten, Referenztests | `settlement`, `costs` | B-5 |
+| Rawand | `rwdlol` | Datenmodell, Mietverträge, Sicherheit/Rollen | `lease`, `admin` (security, users, audit, deletion), baseline schema | B-4, B-6 (security) |
+| Lukas | _TBD (not yet invited)_ | Stammdaten-Oberfläche, PDF-Schreiben, CSV-Import | `masterdata`, `document`, `admin` import (F-83) & text blocks (F-84) | B-2, B-6 (layout) |
 | all | | | `common` (changes only via `shared:` PR) | |
 
 **Release 1 scope** (spec 1.5): F-01–F-04, F-10–F-14, F-16, F-20–F-23, F-25, F-30–F-37, F-40–F-47,
