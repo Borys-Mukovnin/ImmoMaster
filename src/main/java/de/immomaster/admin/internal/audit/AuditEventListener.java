@@ -6,9 +6,10 @@ import org.springframework.stereotype.Component;
 
 /**
  * Persists {@link AuditEvent}s published by any module (F-81). As an application module listener it
- * runs asynchronously after the publishing transaction commits: rolled-back actions are not logged,
- * and a failure here never affects the business action. Failed publications stay incomplete in the
- * event publication registry and can be resubmitted.
+ * runs asynchronously in its own transaction after the publishing transaction commits: rolled-back
+ * actions are not logged, and a failure here never affects the business action. Events published
+ * outside a transaction are not delivered, so publishers publish from transactional service
+ * methods. A failed write stays as an incomplete publication in the event publication registry.
  */
 @Component
 class AuditEventListener {

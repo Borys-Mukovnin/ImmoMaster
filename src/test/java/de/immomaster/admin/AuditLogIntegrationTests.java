@@ -81,7 +81,12 @@ class AuditLogIntegrationTests {
     assertThat(row.get("action")).isEqualTo("SETTLEMENT_RELEASED");
     assertThat(row.get("object_type")).isEqualTo("Settlement");
     assertThat(((java.sql.Timestamp) row.get("occurred_at")).toInstant()).isEqualTo(occurredAt);
-    assertThat((String) row.get("details")).isEqualTo("{\"year\": \"2025\"}");
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT details->>'year' FROM audit_log WHERE object_id = ?",
+                String.class,
+                objectId))
+        .isEqualTo("2025");
   }
 
   @Test
@@ -163,6 +168,9 @@ class AuditLogIntegrationTests {
       mvc.perform(formLogin().user(login).password("wrong-password"));
     }
 
+    await()
+        .atMost(Duration.ofSeconds(10))
+        .until(() -> actionsOf(userId).contains("ACCOUNT_LOCKED"));
     List<String> actions = actionsOf(userId);
     assertThat(actions).containsOnlyOnce("ACCOUNT_LOCKED");
     assertThat(actions.stream().filter("LOGIN_FAILURE"::equals)).hasSize(6);

@@ -1,6 +1,7 @@
 package de.immomaster.admin;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestBuilders.formLogin;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
@@ -16,6 +17,7 @@ import de.immomaster.TestcontainersConfiguration;
 import de.immomaster.admin.internal.AppUser;
 import de.immomaster.admin.internal.AppUserRepository;
 import de.immomaster.common.security.Role;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
@@ -128,7 +130,8 @@ class SecurityIntegrationTests {
   }
 
   @Test
-  @DisplayName("F-80: parallel failed logins are all counted and lock the account")
+  @DisplayName(
+      "F-80, F-81: parallel failed logins are all counted, lock the account and log one lockout")
   void countsConcurrentFailedLogins() throws Exception {
     int attempts = 10;
     ExecutorService pool = Executors.newFixedThreadPool(attempts);
@@ -154,6 +157,16 @@ class SecurityIntegrationTests {
     assertThat(user.isLocked()).isTrue();
     assertThat(user.getFailedLoginAttempts())
         .isGreaterThanOrEqualTo(AppUser.MAX_FAILED_LOGIN_ATTEMPTS);
+    await().atMost(Duration.ofSeconds(10)).until(() -> lockoutEntries(user.getId()) >= 1);
+    Thread.sleep(500); // give a (wrong) second lockout entry the chance to appear
+    assertThat(lockoutEntries(user.getId())).isEqualTo(1);
+  }
+
+  private long lockoutEntries(long appUserId) {
+    return jdbc.queryForObject(
+        "SELECT count(*) FROM audit_log WHERE action = 'ACCOUNT_LOCKED' AND app_user_id = ?",
+        Long.class,
+        appUserId);
   }
 
   @Test

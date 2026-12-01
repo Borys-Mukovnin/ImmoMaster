@@ -6,7 +6,6 @@ import de.immomaster.common.audit.AuditEvent;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -28,12 +27,12 @@ public class AuditLogWriter {
   }
 
   /**
-   * Stores the event in its own transaction, so it is kept even if the caller's transaction rolls
-   * back and cannot break it.
+   * Stores the event. The actor is resolved to an account when the entry is written, which for
+   * published events is shortly after the action.
    *
    * @param event the event; its actor may be null or unknown, then no account is linked
    */
-  @Transactional(propagation = Propagation.REQUIRES_NEW)
+  @Transactional
   public void record(AuditEvent event) {
     Long appUserId =
         event.actor() == null
@@ -50,8 +49,10 @@ public class AuditLogWriter {
   }
 
   /**
-   * Like {@link #record(AuditEvent)}, but never throws: for audit entries written while handling a
-   * login, where a broken audit log must not turn the login into an error.
+   * Like {@link #record(AuditEvent)}, but never throws: for login events, where a broken audit log
+   * must not turn the login into an error. Call it outside any transaction (as the Spring Security
+   * event listeners are); inside a transaction, publish an {@link AuditEvent} instead, so the entry
+   * is written after commit and cannot roll the caller back.
    *
    * @param event the event
    */
