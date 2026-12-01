@@ -56,9 +56,11 @@ only created while no ADMIN account exists, so changing these values later has n
 | Port 5432 already in use (local PostgreSQL) | Set `DB_HOST_PORT=5433` in `.env` and run the app with `DB_URL=jdbc:postgresql://localhost:5433/immomaster` |
 | Port 80/443 already in use (IIS, other proxy) | Set `HTTP_PORT` / `HTTPS_PORT` in `.env`, e.g. `8443` → `https://localhost:8443` |
 | `password authentication failed` after changing `DB_PASSWORD` | The DB volume keeps the first password. Locally: `docker compose down -v` (deletes the data) |
+| App keeps restarting: `Initial admin password must have at least 12 characters` | `IMMOMASTER_ADMIN_INITIAL_USER_PASSWORD` needs ≥ 12 characters (F-80) |
 
-On a server: set real values for every `change-me` and for `DB_PASSWORD` in `.env`, and set
-`IMMOMASTER_DOMAIN` to the server's domain.
+**On a server**, the values in `.env.example` must not be used. In `.env`, change every line marked `server:`:
+`COMPOSE_FILE=docker-compose.yml` (so the DB port is not published), `DB_PASSWORD`, the admin password,
+a newly generated `IMMOMASTER_COMMON_IBAN_ENCRYPTION_KEY` (keep a copy off the server) and `IMMOMASTER_DOMAIN`.
 
 ## How we work
 
