@@ -1,2 +1,18 @@
 # Module configuration for "common": keys under immomaster.common.*
 # Imported by application.yml (spring.config.import). Owned by the module; no shared PR needed.
+immomaster:
+  common:
+    # AES-256-GCM key for IBAN columns (Base64 of 32 bytes, e.g. `openssl rand -base64 32`).
+    # Production: only from the environment, never a real key in Git. Losing it makes IBANs unreadable.
+    iban-encryption-key: ${IMMOMASTER_IBAN_ENCRYPTION_KEY:}
+
+---
+# Dev profile only: synthetic key (Base64 of 32 zero bytes) so IBAN fields work locally without setup.
+# Never use the dev profile in production.
+spring:
+  config:
+    activate:
+      on-profile: dev
+immomaster:
+  common:
+    iban-encryption-key: ${IMMOMASTER_IBAN_ENCRYPTION_KEY:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=}
