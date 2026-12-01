@@ -20,8 +20,10 @@ CREATE TABLE charge
   modified_by  VARCHAR(100),
   version      BIGINT         NOT NULL DEFAULT 0,
   CONSTRAINT ck_charge_month CHECK (EXTRACT(DAY FROM month) = 1),
+  -- Rent component types, plus SETTLEMENT_BALANCE for the settlement result (credit < 0, amount due > 0).
   CONSTRAINT ck_charge_type CHECK (charge_type IN
-    ('BASE_RENT', 'ADDITIONAL_RENT', 'PREPAYMENT_OPERATING', 'PREPAYMENT_HEATING', 'PREPAYMENT_UTILITIES')),
+    ('BASE_RENT', 'ADDITIONAL_RENT', 'PREPAYMENT_OPERATING', 'PREPAYMENT_HEATING', 'PREPAYMENT_UTILITIES',
+     'SETTLEMENT_BALANCE')),
   CONSTRAINT ck_charge_origin CHECK (origin IN ('MONTHLY', 'SETTLEMENT', 'CORRECTION')),
   CONSTRAINT ck_charge_monthly_amount CHECK (origin <> 'MONTHLY' OR amount >= 0)
 );

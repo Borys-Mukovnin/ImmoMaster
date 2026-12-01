@@ -221,3 +221,21 @@ CREATE TABLE co2_cost_aud
   created_at TIMESTAMPTZ, created_by VARCHAR(100), modified_at TIMESTAMPTZ, modified_by VARCHAR(100),
   PRIMARY KEY (id, rev)
 );
+
+-- Consumption values and degree days drive the heating cost split, so their history is audited too.
+CREATE TABLE consumption_reading_aud
+(
+  id BIGINT NOT NULL, rev INTEGER NOT NULL REFERENCES revinfo (rev), revtype SMALLINT,
+  property_id BIGINT, year SMALLINT, allocation_key_id BIGINT, rental_unit_id BIGINT, lease_unit_id BIGINT,
+  reading_value NUMERIC(24, 10), source VARCHAR(30),
+  created_at TIMESTAMPTZ, created_by VARCHAR(100), modified_at TIMESTAMPTZ, modified_by VARCHAR(100),
+  PRIMARY KEY (id, rev)
+);
+
+CREATE TABLE degree_day_factor_aud
+(
+  id BIGINT NOT NULL, rev INTEGER NOT NULL REFERENCES revinfo (rev), revtype SMALLINT,
+  valid_from_year SMALLINT, month SMALLINT, per_mille NUMERIC(8, 3),
+  created_at TIMESTAMPTZ, created_by VARCHAR(100), modified_at TIMESTAMPTZ, modified_by VARCHAR(100),
+  PRIMARY KEY (id, rev)
+);

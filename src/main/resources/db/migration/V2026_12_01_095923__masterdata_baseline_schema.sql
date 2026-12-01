@@ -1,6 +1,7 @@
 -- Module: masterdata
 -- Baseline schema from spec 2.3 (ER model part 1, entity table 2.3.2): property, rental unit, unit block, person.
 -- Every table carries created_at/by, modified_at/by and version (2.3: "Alle Tabellen besitzen zusätzlich ...").
+-- Entity conventions: @GeneratedValue(strategy = IDENTITY); created_at/modified_at map to Instant/OffsetDateTime.
 -- IBAN columns hold AES-256-GCM ciphertext (AttributeConverter in common), hence TEXT.
 -- Forward-only. Never edit this file after it is merged to main; add a new migration instead.
 
@@ -81,6 +82,7 @@ CREATE TABLE person
   salutation            VARCHAR(30),
   title                 VARCHAR(50),
   first_name            VARCHAR(100),
+  -- NOT NULL: anonymization (F-82) overwrites with a placeholder instead of NULL.
   last_name             VARCHAR(200)  NOT NULL,
   birth_date            DATE,
   phone                 VARCHAR(50),
