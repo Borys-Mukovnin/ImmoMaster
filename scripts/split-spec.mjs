@@ -4,16 +4,20 @@
 //
 //   node scripts/split-spec.mjs [path/to/Pflichtenheft.pdf]
 //
-// Requires `pdftotext` (poppler) on PATH. Output: docs/spec/*.md (overwritten).
-// Do not edit generated files by hand; record interpretations in docs/decisions/.
+// Requires `pdftotext` on PATH (text extraction, raw mode keeps table rows together).
+// Optional `pdftoppm` (poppler) renders figure pages to docs/spec/figures/ if they are missing;
+// delete the PNGs to force re-rendering for a new spec version.
+// Output: docs/spec/*.md (overwritten). Do not edit generated files by hand; record
+// interpretations in docs/decisions/.
 
 import { execFileSync } from "node:child_process";
-import { mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { basename, join, relative } from "node:path";
 
 const ROOT = new URL("..", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1");
 const PDF = process.argv[2] ?? join(ROOT, "docs/spec/Pflichtenheft_ImmoMaster_v1.0.pdf");
 const OUT = join(ROOT, "docs/spec");
+const FIG_DIR = join(OUT, "figures");
 const PDF_REL = relative(ROOT, PDF).replaceAll("\\", "/");
 
 // [file name, display title, line prefix that starts the section]
@@ -51,20 +55,23 @@ const ID_PREFIXES = ["F", "E", "R", "BR", "UC", "NF", "S", "T", "RI"];
 const ID_RE = new RegExp(`\\b(${ID_PREFIXES.join("|")})-(\\d{2,3})\\b`, "g");
 
 const HEADER_RE = /^\s*Pflichtenheft ImmoMaster\s+Version/;
-const FOOTER_RE = /^\s*Projektteam FA_24_1 · LF12\s+Seite \d+ von \d+\s*$/;
+const FOOTER_RE = /^\s*Projektteam FA_24_1 · LF12(\s+Seite \d+ von \d+)?\s*$/;
+const PAGE_RE = /^\s*Seite \d+ von \d+\s*$/;
 const TOC_RE = /\.{6,}/;
 const FIRST_CONTENT_PAGE = 5; // pages 3–4 are the table of contents
 
-const text = execFileSync("pdftotext", ["-enc", "UTF-8", "-layout", PDF, "-"], {
+const text = execFileSync("pdftotext", ["-enc", "UTF-8", "-raw", PDF, "-"], {
   encoding: "utf8",
   maxBuffer: 64 * 1024 * 1024,
 });
 
 const lines = [];
 text.split("\f").forEach((pageText, i) => {
-  for (const line of pageText.split(/\r?\n/)) {
-    if (HEADER_RE.test(line) || FOOTER_RE.test(line) || TOC_RE.test(line)) continue;
-    lines.push({ page: i + 1, text: line.replace(/\s+$/, "") });
+  for (const raw of pageText.split(/\r?\n/)) {
+    // Captions sometimes carry the footer's page number on the same line
+    const line = raw.replace(/\s+Seite \d+ von \d+\s*$/, "").replace(/\s+$/, "");
+    if (HEADER_RE.test(line) || FOOTER_RE.test(line) || PAGE_RE.test(line) || TOC_RE.test(line)) continue;
+    lines.push({ page: i + 1, text: line });
   }
 });
 
@@ -80,13 +87,35 @@ for (const [file, , prefix] of SECTIONS.slice(1)) {
   cursor = idx;
 }
 
+// Figures: caption → page; rendered PNG if available (or renderable with pdftoppm).
+const figures = [];
+for (const l of lines) {
+  const m = l.text.match(/^Abbildung (\d+): (.+)$/);
+  if (m && !figures.some((f) => f.n === Number(m[1]))) {
+    figures.push({ n: Number(m[1]), caption: m[2].trim(), page: l.page });
+  }
+}
+const figName = (f) => `fig-${String(f.n).padStart(2, "0")}-p${f.page}`;
+mkdirSync(FIG_DIR, { recursive: true });
+let canRender = true;
+for (const f of figures) {
+  const png = join(FIG_DIR, `${figName(f)}.png`);
+  if (existsSync(png) || !canRender) continue;
+  try {
+    execFileSync("pdftoppm", ["-png", "-r", "144", "-f", `${f.page}`, "-l", `${f.page}`, "-singlefile", PDF, png.slice(0, -4)]);
+  } catch {
+    canRender = false;
+    console.warn("Note: pdftoppm not available, so missing figure PNGs were not rendered.");
+  }
+}
+for (const f of figures) f.png = existsSync(join(FIG_DIR, `${figName(f)}.png`)) ? `figures/${figName(f)}.png` : null;
+const figLink = (f) => (f.png ? `[Abbildung ${f.n}](${f.png})` : `Abbildung ${f.n} (PDF p. ${f.page}, not rendered)`);
+
 for (const f of readdirSync(OUT)) {
   if (/^\d\d.*\.md$/.test(f)) rmSync(join(OUT, f));
 }
-mkdirSync(OUT, { recursive: true });
 
 const idToFiles = new Map();
-const figures = [];
 const chapterRows = [];
 
 SECTIONS.forEach(([file, title], s) => {
@@ -105,11 +134,13 @@ SECTIONS.forEach(([file, title], s) => {
     if (!idToFiles.has(id)) idToFiles.set(id, []);
     idToFiles.get(id).push(file);
   }
-  for (const l of chunk) {
-    const m = l.text.match(/Abbildung (\d+): (.+?)(\s{2,}Seite \d+ von \d+)?$/);
-    if (m) figures.push({ n: Number(m[1]), caption: m[2].trim(), page: l.page, file });
-  }
+  const chapterFigures = figures.filter((f) => chunk.some((l) => l.text.startsWith(`Abbildung ${f.n}:`)));
+  for (const f of chapterFigures) f.file = file;
   chapterRows.push(`| [${file}.md](${file}.md) | ${title} | ${pageRange} |`);
+
+  const figLine = chapterFigures.length
+    ? `\n> **Figures in this chapter:** ${chapterFigures.map((f) => `${figLink(f)} (${f.caption})`).join(" · ")}`
+    : "";
 
   writeFileSync(
     join(OUT, `${file}.md`),
@@ -117,8 +148,9 @@ SECTIONS.forEach(([file, title], s) => {
 
 > **Source:** Pflichtenheft ImmoMaster v1.0, PDF pages ${pageRange} (\`${PDF_REL}\`).
 > Auto-generated by \`scripts/split-spec.mjs\`. **Do not edit by hand.**
-> Tables may be misaligned and figures are missing. If anything is unclear, read those PDF pages directly.
-> German term → code name: [docs/glossary.md](../glossary.md).
+> Tables are plain text: each row starts with its ID (F-xx, E-xx, R-xx …); long cells continue on the
+> following lines, and the release/source columns follow the description.
+> German term → code name: [docs/glossary.md](../glossary.md).${figLine}
 
 \`\`\`text
 ${body}
@@ -138,7 +170,7 @@ const idLines = [...idToFiles.keys()]
 
 const figureRows = figures
   .sort((a, b) => a.n - b.n)
-  .map((f) => `| ${f.n} | ${f.caption} | ${f.page} |`);
+  .map((f) => `| ${f.n} | ${f.caption} | ${f.png ? `[${figName(f)}.png](${f.png})` : "–"} | ${f.page} | ${f.file ? `[${f.file}](${f.file}.md)` : ""} |`);
 
 writeFileSync(
   join(OUT, "00-INDEX.md"),
@@ -146,14 +178,11 @@ writeFileSync(
 
 Auto-generated by \`scripts/split-spec.mjs\` from \`${PDF_REL}\`. **Do not edit by hand.**
 
-**How to use:** find the requirement ID below, open only the listed chapter file(s), and read
-the PDF page directly for figures or garbled tables. The first file listed for an ID is usually
-where it is defined; later files reference it.
-
-> **Warning:** in the function tables (\`02.1.4-funktionen-*.md\`) and other multi-column tables the ID
-> column is **not aligned** with the description text. Use the clean F-ID tables in
-> [docs/architecture/modules.md](../architecture/modules.md), and read the PDF page for exact wording,
-> formulas (2.1.5) and figures.
+**How to use:** find the requirement ID below (\`grep -n "F-22" docs/spec/00-INDEX.md\`) and open only the listed
+chapter file(s). The first file listed for an ID is usually where it is defined; later files reference it.
+Tables are plain text, with each row starting with its ID. Diagrams and UI mockups exist only as images, so
+open the PNG under [figures/](figures/) (any agent that can read images; the UI mockups are binding per 3.5).
+Need a single page as text? \`pdftotext -enc UTF-8 -raw -f <page> -l <page> ${PDF_REL} -\`
 
 ## ID prefixes
 
@@ -175,10 +204,10 @@ where it is defined; later files reference it.
 |---|---|---|
 ${chapterRows.join("\n")}
 
-## Figures (only in the PDF, so read the page)
+## Figures (images of the PDF pages)
 
-| # | Caption | PDF page |
-|---|---|---|
+| # | Caption | Image | PDF page | Chapter |
+|---|---|---|---|---|
 ${figureRows.join("\n")}
 
 ## Requirement ID → chapter files
@@ -188,5 +217,5 @@ ${idLines.join("\n")}
 );
 
 console.log(`Wrote ${SECTIONS.length} chapters + 00-INDEX.md to ${relative(ROOT, OUT) || OUT}`);
-console.log(`${idToFiles.size} requirement IDs indexed, ${figures.length} figures listed.`);
+console.log(`${idToFiles.size} requirement IDs indexed, ${figures.length} figures (${figures.filter((f) => f.png).length} with image).`);
 console.log(`Source PDF: ${basename(PDF)}`);

@@ -55,7 +55,9 @@ artifact `immomaster`, package `de.immomaster`), then add the build plugins.
 
 ## B-4 Baseline schema (Flyway) from ER model · suggested: Rawand
 
-- From spec 2.3 (ER diagrams PDF pages 23–24, entity tables pp. 25–26, status models p. 26): all **R1
+- From spec 2.3 (ER diagrams [figure 3](../spec/figures/fig-03-p23.png) and [figure 4](../spec/figures/fig-04-p24.png), class diagram
+  [figure 5](../spec/figures/fig-05-p27.png), entity tables and status models in [02.3-datenmodell.md](../spec/02.3-datenmodell.md)). Note: the
+  ER model says all tables also have `erstellt_am/von`, `geaendert_am/von`, `version`. Create: all **R1
   tables**, one migration per module, timestamps ordered so referenced tables come first
   (masterdata → lease → ledger → costs → settlement → admin). Names from [glossary.md](../glossary.md),
   ownership per [modules.md](../architecture/modules.md).
@@ -87,6 +89,9 @@ artifact `immomaster`, package `de.immomaster`), then add the build plugins.
 
 - Spring Security: form login (`templates/admin/login.html`), BCrypt, CSRF, roles from `common.security.Role`,
   session timeout 30 min, lock after 5 failed attempts (F-80 basics), initial admin user from env var.
+- Layout per the **binding UI mockups** (spec 3.5): [figure 7](../spec/figures/fig-07-p34.png) dashboard,
+  [figure 8](../spec/figures/fig-08-p35.png) ledger, [figure 9](../spec/figures/fig-09-p36.png) lease wizard: header with property selector, search,
+  alerts and user menu; left sidebar grouped (Übersicht, Stammdaten, Vermietung, Betriebskosten, Auswertung).
 - Thymeleaf base layout `templates/layout/main.html` (Bootstrap 5.3), German UI, navigation with an entry
   for **every** module URL (`/dashboard`, `/properties`, `/persons`, `/leases`, `/ledger`, `/costs`,
   `/settlements`, `/reports`, `/admin`), shown per role. Each entry points to a placeholder page owned by

@@ -87,7 +87,7 @@ gh issue list --label "module:lease" --state open                               
 
 The spec is binding, but it has gaps and contradictions. Procedure:
 
-1. **Search first:** `grep -ril "<ID or keyword>" docs/decisions/`, the spec chapter, the PDF page and
+1. **Search first:** `grep -ril "<ID or keyword>" docs/decisions/`, the spec chapter, the figure images (`docs/spec/figures/`) and
    [glossary](../glossary.md). Many "ambiguities" are answered in 1.4 (E-xx decisions) or 2.1.5/2.1.6.
 2. **Still unclear and it changes behaviour?** Comment on the issue: quote the spec location, list the
    options, recommend one. Add label `needs:decision`, @mention the module lead.

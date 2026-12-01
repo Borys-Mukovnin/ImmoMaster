@@ -73,8 +73,8 @@ Modules: `common`, `masterdata`, `lease`, `ledger`, `costs`, `settlement`, `repo
    [docs/process/workflow.md](docs/process/workflow.md). No issue means no work, and you never work on `main`.
 2. Read the **module card** for your module in [docs/architecture/modules.md](docs/architecture/modules.md).
 3. Look up the requirement IDs from the issue (`grep -n "F-22" docs/spec/00-INDEX.md`) and read only
-   those spec chapters. In `02.1.4-funktionen-*.md` the ID column is **not aligned** with the text, so use
-   the F-ID table in modules.md or read the PDF page given in the chapter header.
+   those spec chapters. Each table row starts with its ID. Diagrams and UI mockups are PNGs in
+   `docs/spec/figures/`, linked from the chapter header. The UI mockups are binding.
 4. Check [docs/decisions/](docs/decisions/) and [docs/architecture/decisions/](docs/architecture/decisions/)
    for decisions touching your topic.
 

@@ -60,5 +60,6 @@ src/                  (after B-1) Spring Boot application, one package per modul
 
 ## Updating the spec
 
-New Pflichtenheft version: replace the PDF in `docs/spec/` and run `node scripts/split-spec.mjs <pdf>`
-(needs `pdftotext` from poppler). Commit PDF + regenerated chapters in a `shared:` PR.
+New Pflichtenheft version: replace the PDF in `docs/spec/`, delete `docs/spec/figures/*.png`, and run
+`node scripts/split-spec.mjs <pdf>`. Needs `pdftotext`; figure images are rendered if `pdftoppm` (poppler) is
+installed. Commit PDF, chapters and figures in a `shared:` PR.

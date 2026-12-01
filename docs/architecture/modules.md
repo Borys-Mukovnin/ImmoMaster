@@ -1,7 +1,7 @@
 # Module cards
 
-One card per module: responsibility, **lead**, requirements (clean F-ID list; spec 2.1.4 has misaligned
-IDs, so trust this table and read the spec text for details), owned tables, public API & events, allowed
+One card per module: responsibility, **lead**, requirements (F-ID summary; the full wording is in
+the spec chapter `docs/spec/02.1.4-funktionen-<module>.md`), owned tables, public API & events, allowed
 dependencies.
 
 **Lead** = owns the module: reviews PRs touching it (CODEOWNERS), decides its API, answers questions about
@@ -136,8 +136,8 @@ replaced by SQL seed, (3) deletion run started manually, (4) alerts limited to a
   at release (immutable).
 - **Engine:** package `settlement.engine`, pure Java (no Spring, no DB), inputs/outputs as records, **≥ 90 %
   line coverage**, verified against the Excel reference 2025 (`src/test/resources/reference-2025/`, spec 3.8
-  and 7.3). Rules R-01 … R-15 in [02.1.5-berechnungsregeln.md](../spec/02.1.5-berechnungsregeln.md), but
-  **read PDF pages 17–18** for the formulas.
+  and 7.3). Rules and formulas R-01 … R-15 in [02.1.5-berechnungsregeln.md](../spec/02.1.5-berechnungsregeln.md);
+  results screen: [figure 6](../spec/figures/fig-06-p32.png).
 - **Public API (initial):** `SettlementService` (periods, status, open-deadline alerts for reporting).
 - **Implements ports:** `SettlementLock`.
 - **Listens to:** `LeaseChangedEvent`, `CostDataChangedEvent`, `LedgerChangedEvent` → CALCULATED back to OPEN.

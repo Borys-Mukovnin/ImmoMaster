@@ -11,7 +11,7 @@ argument-hint: <F-IDs | module name | bootstrap>
    - module name → all **R1** F-IDs of that module from `docs/architecture/modules.md`.
    - F-IDs → those requirements.
 2. Avoid duplicates: `gh issue list --state all --search "<ID> in:title,body" --json number,title`.
-3. Read the spec text for each ID (via `docs/spec/00-INDEX.md`; PDF page for tables) plus related E-/R-/BR-/T-IDs.
+3. Read the spec text for each ID (via `docs/spec/00-INDEX.md`; diagrams and UI mockups as PNGs in `docs/spec/figures/`) plus related E-/R-/BR-/T-IDs.
 4. Size: one issue ≈ one PR ≈ ≤ 1 day. Split large requirements (e.g. "service + tests" and "UI"),
    combine trivial ones of the same module.
 5. Each issue (use the structure of `.github/ISSUE_TEMPLATE/task.yml`):
