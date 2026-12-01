@@ -1,2 +1,9 @@
 # Module configuration for "admin": keys under immomaster.admin.*
 # Imported by application.yml (spring.config.import). Owned by the module; no shared PR needed.
+immomaster:
+  admin:
+    # B-6: first administrator, created on startup only if no ADMIN exists. Values come from the
+    # environment (IMMOMASTER_ADMIN_INITIAL_USER_LOGIN / _PASSWORD); never put a password here.
+    initial-user:
+      login: ${IMMOMASTER_ADMIN_INITIAL_USER_LOGIN:}
+      password: ${IMMOMASTER_ADMIN_INITIAL_USER_PASSWORD:}
