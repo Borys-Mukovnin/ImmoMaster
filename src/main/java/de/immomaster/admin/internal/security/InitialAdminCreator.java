@@ -3,6 +3,7 @@ package de.immomaster.admin.internal.security;
 import de.immomaster.admin.internal.AppUser;
 import de.immomaster.admin.internal.AppUserRepository;
 import de.immomaster.common.security.Role;
+import java.time.Instant;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.ApplicationArguments;
@@ -12,7 +13,11 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
-/** Creates the first administrator from environment variables if no ADMIN account exists (B-6). */
+/**
+ * Creates the first administrator from environment variables when no usable ADMIN exists (B-6).
+ * Also the documented recovery path: if every admin is locked or inactive, restarting with the env
+ * vars set restores the configured login as an active, unlocked admin with the new password.
+ */
 @Component
 @EnableConfigurationProperties(InitialAdminProperties.class)
 class InitialAdminCreator implements ApplicationRunner {
@@ -36,14 +41,14 @@ class InitialAdminCreator implements ApplicationRunner {
   @Override
   @Transactional
   public void run(ApplicationArguments args) {
-    if (users.existsByRole(Role.ADMIN)) {
+    if (users.existsByRoleAndActiveTrueAndLockedAtIsNull(Role.ADMIN)) {
       return;
     }
     String login = properties.login();
     String password = properties.password();
     if (login == null || login.isBlank() || password == null || password.isBlank()) {
       log.warn(
-          "No administrator exists. Set IMMOMASTER_ADMIN_INITIAL_USER_LOGIN and"
+          "No usable administrator exists. Set IMMOMASTER_ADMIN_INITIAL_USER_LOGIN and"
               + " IMMOMASTER_ADMIN_INITIAL_USER_PASSWORD to create one on startup.");
       return;
     }
@@ -53,9 +58,18 @@ class InitialAdminCreator implements ApplicationRunner {
               + MIN_PASSWORD_LENGTH
               + " characters (F-80)");
     }
-    users.save(
-        new AppUser(
-            login, passwordEncoder.encode(password), "Administrator", Role.ADMIN, "system"));
-    log.info("Initial administrator '{}' created.", login);
+    String hash = passwordEncoder.encode(password);
+    users
+        .findByLogin(login)
+        .ifPresentOrElse(
+            existing -> {
+              existing.restoreAsInitialAdmin(hash, Instant.now());
+              log.warn(
+                  "Administrator '{}' restored from environment (unlocked, new password).", login);
+            },
+            () -> {
+              users.save(new AppUser(login, hash, "Administrator", Role.ADMIN, "system"));
+              log.info("Initial administrator '{}' created.", login);
+            });
   }
 }

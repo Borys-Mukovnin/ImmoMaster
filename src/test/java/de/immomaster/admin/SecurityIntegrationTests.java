@@ -16,13 +16,23 @@ import de.immomaster.TestcontainersConfiguration;
 import de.immomaster.admin.internal.AppUser;
 import de.immomaster.admin.internal.AppUserRepository;
 import de.immomaster.common.security.Role;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.boot.ApplicationRunner;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
@@ -43,6 +53,11 @@ class SecurityIntegrationTests {
   @Autowired MockMvc mvc;
   @Autowired AppUserRepository users;
   @Autowired PasswordEncoder passwordEncoder;
+  @Autowired JdbcTemplate jdbc;
+
+  @Autowired
+  @Qualifier("initialAdminCreator")
+  ApplicationRunner initialAdminCreator;
 
   @BeforeEach
   void setUp() {
@@ -87,25 +102,89 @@ class SecurityIntegrationTests {
   }
 
   @Test
-  @DisplayName("F-80: account is locked after 5 failed attempts, even with the right password")
-  void locksAfterFiveFailedAttempts() throws Exception {
-    for (int i = 0; i < AppUser.MAX_FAILED_LOGIN_ATTEMPTS; i++) {
-      mvc.perform(formLogin().user("clerk").password("wrong-password"))
-          .andExpect(unauthenticated());
+  @DisplayName("F-80: 4 failed attempts keep the account open, the 5th locks it")
+  void locksExactlyOnFifthFailedAttempt() throws Exception {
+    for (int i = 1; i < AppUser.MAX_FAILED_LOGIN_ATTEMPTS; i++) {
+      failLogin("clerk");
     }
-    assertThat(users.findByLogin("clerk").orElseThrow().isLocked()).isTrue();
+    AppUser afterFour = users.findByLogin("clerk").orElseThrow();
+    assertThat(afterFour.getFailedLoginAttempts()).isEqualTo(4);
+    assertThat(afterFour.isLocked()).isFalse();
 
+    failLogin("clerk");
+    assertThat(users.findByLogin("clerk").orElseThrow().isLocked()).isTrue();
+  }
+
+  @Test
+  @DisplayName(
+      "F-80: a locked account is rejected even with the right password, with the generic message")
+  void lockedAccountRejectsCorrectPassword() throws Exception {
+    for (int i = 0; i < AppUser.MAX_FAILED_LOGIN_ATTEMPTS; i++) {
+      failLogin("clerk");
+    }
     mvc.perform(formLogin().user("clerk").password(PASSWORD))
         .andExpect(unauthenticated())
-        .andExpect(redirectedUrl("/login?locked"));
+        .andExpect(redirectedUrl("/login?error"));
+  }
+
+  @Test
+  @DisplayName("F-80: parallel failed logins are all counted and lock the account")
+  void countsConcurrentFailedLogins() throws Exception {
+    int attempts = 10;
+    ExecutorService pool = Executors.newFixedThreadPool(attempts);
+    CountDownLatch start = new CountDownLatch(1);
+    List<Future<Integer>> results = new ArrayList<>();
+    for (int i = 0; i < attempts; i++) {
+      results.add(
+          pool.submit(() -> {
+            start.await();
+            return mvc.perform(formLogin().user("clerk").password("wrong-password"))
+                .andReturn()
+                .getResponse()
+                .getStatus();
+          }));
+    }
+    start.countDown();
+    for (Future<Integer> result : results) {
+      assertThat(result.get(30, TimeUnit.SECONDS)).isEqualTo(302);
+    }
+    pool.shutdown();
+
+    AppUser user = users.findByLogin("clerk").orElseThrow();
+    assertThat(user.isLocked()).isTrue();
+    assertThat(user.getFailedLoginAttempts())
+        .isGreaterThanOrEqualTo(AppUser.MAX_FAILED_LOGIN_ATTEMPTS);
+  }
+
+  @Test
+  @DisplayName("F-80: unknown and inactive logins fail with the same generic message")
+  void unknownAndInactiveLoginsFailGenerically() throws Exception {
+    mvc.perform(formLogin().user("nobody").password(PASSWORD))
+        .andExpect(unauthenticated())
+        .andExpect(redirectedUrl("/login?error"));
+    jdbc.update("UPDATE app_user SET active = FALSE WHERE login = 'clerk'");
+    mvc.perform(formLogin().user("clerk").password(PASSWORD))
+        .andExpect(unauthenticated())
+        .andExpect(redirectedUrl("/login?error"));
   }
 
   @Test
   @DisplayName("F-80: a successful login resets the failure counter")
   void successResetsFailureCounter() throws Exception {
-    mvc.perform(formLogin().user("clerk").password("wrong-password"));
+    failLogin("clerk");
+    assertThat(users.findByLogin("clerk").orElseThrow().getFailedLoginAttempts()).isEqualTo(1);
     mvc.perform(formLogin().user("clerk").password(PASSWORD)).andExpect(authenticated());
     assertThat(users.findByLogin("clerk").orElseThrow().getFailedLoginAttempts()).isZero();
+  }
+
+  @Test
+  @DisplayName("F-80: restart with env vars restores a locked-out initial admin")
+  void restoresLockedInitialAdmin() throws Exception {
+    jdbc.update(
+        "UPDATE app_user SET locked_at = now(), failed_login_attempts = 5 WHERE login = 'initial-admin'");
+    initialAdminCreator.run(null);
+    mvc.perform(formLogin().user("initial-admin").password("initial-admin-pw-123"))
+        .andExpect(authenticated().withRoles("ADMIN"));
   }
 
   @Test
@@ -123,5 +202,11 @@ class SecurityIntegrationTests {
     mvc.perform(post("/logout").with(user("c").roles("CLERK"))).andExpect(status().isForbidden());
     mvc.perform(post("/logout").with(user("c").roles("CLERK")).with(csrf()))
         .andExpect(redirectedUrl("/login?logout"));
+  }
+
+  private void failLogin(String login) throws Exception {
+    mvc.perform(formLogin().user(login).password("wrong-password"))
+        .andExpect(unauthenticated())
+        .andExpect(redirectedUrl("/login?error"));
   }
 }
