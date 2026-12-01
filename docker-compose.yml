@@ -1,0 +1,75 @@
+# ImmoMaster stack: PostgreSQL 17, the application and Caddy (spec 2.1, NF-11, 6.2).
+#   Local DB only:  docker compose up -d db     (then ./mvnw spring-boot:run -Dspring-boot.run.profiles=dev)
+#   Whole stack:    docker compose up -d --build   →  https://localhost
+# Configuration comes from .env (copy .env.example). The defaults below match application-dev.yml so
+# `docker compose up -d db` also works without a .env file; production must set real values in .env.
+# docker-compose.override.yml adds development-only settings; servers skip it via COMPOSE_FILE in .env.
+
+name: immomaster
+
+services:
+  db:
+    image: postgres:17
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${DB_NAME:-immomaster}
+      POSTGRES_USER: ${DB_USER:-immomaster}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-immomaster}
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    # No published port: the DB is only reachable inside the Docker network (S-02). For local development
+    # docker-compose.override.yml (loaded automatically) publishes it on 127.0.0.1.
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  app:
+    build: .
+    image: immomaster-app:latest
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/${DB_NAME:-immomaster}
+      SPRING_DATASOURCE_USERNAME: ${DB_USER:-immomaster}
+      SPRING_DATASOURCE_PASSWORD: ${DB_PASSWORD:-immomaster}
+      # Behind Caddy: trust X-Forwarded-* so redirects use https and the session cookie is Secure.
+      SERVER_FORWARD_HEADERS_STRATEGY: native
+      # First administrator (B-6, spec 6.3); only used when no ADMIN exists yet.
+      IMMOMASTER_ADMIN_INITIAL_USER_LOGIN: ${IMMOMASTER_ADMIN_INITIAL_USER_LOGIN:-}
+      IMMOMASTER_ADMIN_INITIAL_USER_PASSWORD: ${IMMOMASTER_ADMIN_INITIAL_USER_PASSWORD:-}
+      # AES-256-GCM key for IBAN fields (spec 3.6), kept outside the database.
+      IMMOMASTER_COMMON_IBAN_ENCRYPTION_KEY: ${IMMOMASTER_COMMON_IBAN_ENCRYPTION_KEY:-}
+    volumes:
+      # Generated PDF letters (spec 2.1: "PDF-Dokumente liegen in einem Datei-Volume").
+      - pdf-storage:/app/pdf-storage
+    expose:
+      - "8080"
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    depends_on:
+      - app
+    environment:
+      IMMOMASTER_DOMAIN: ${IMMOMASTER_DOMAIN:-localhost}
+      HTTP_PORT: ${HTTP_PORT:-80}
+      HTTPS_PORT: ${HTTPS_PORT:-443}
+    # Same port inside and outside, see the global options in the Caddyfile.
+    ports:
+      - "${HTTP_PORT:-80}:${HTTP_PORT:-80}"
+      - "${HTTPS_PORT:-443}:${HTTPS_PORT:-443}"
+      - "${HTTPS_PORT:-443}:${HTTPS_PORT:-443}/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+
+volumes:
+  db-data:
+  pdf-storage:
+  caddy-data:
+  caddy-config:

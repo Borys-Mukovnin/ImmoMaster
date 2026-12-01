@@ -1,0 +1,7 @@
+# Only .mvn/, mvnw, pom.xml and src/ are needed for the image build.
+*
+!.mvn/
+!mvnw
+!pom.xml
+!src/
+src/test/

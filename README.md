@@ -22,12 +22,45 @@ Docker Compose + Caddy · GitHub Actions.
 
 Full onboarding + command cheat sheet: [docs/process/onboarding.md](docs/process/onboarding.md).
 
+## Run locally
+
+Needs Docker Desktop running (also for the tests). On Windows use Git Bash, or `mvnw.cmd` instead of `./mvnw`.
+
 ```bash
-# after bootstrap B-1/B-2:
+cp .env.example .env                                       # once; local defaults work as they are
+```
+
+**Development** (app on your machine, DB in Docker, hot reload via devtools):
+
+```bash
 docker compose up -d db
 ./mvnw spring-boot:run -Dspring-boot.run.profiles=dev     # http://localhost:8080
 ./mvnw verify                                             # everything CI checks
 ```
+
+No compose at all: `./mvnw spring-boot:test-run` starts the app with a throwaway PostgreSQL (Testcontainers).
+
+**Whole stack like production** (PostgreSQL, app image, Caddy with HTTPS):
+
+```bash
+docker compose up -d --build                              # https://localhost (accept the certificate once)
+docker compose logs -f app                                # follow the app log
+docker compose down                                       # stop; add -v to also delete DB, PDFs, certificates
+```
+
+Log in with `IMMOMASTER_ADMIN_INITIAL_USER_LOGIN` / `_PASSWORD` from `.env`. The first administrator is
+only created while no ADMIN account exists, so changing these values later has no effect.
+
+| Problem | Fix |
+|---|---|
+| Port 5432 already in use (local PostgreSQL) | Set `DB_HOST_PORT=5433` in `.env` and run the app with `DB_URL=jdbc:postgresql://localhost:5433/immomaster` |
+| Port 80/443 already in use (IIS, other proxy) | Set `HTTP_PORT` / `HTTPS_PORT` in `.env`, e.g. `8443` → `https://localhost:8443` |
+| `password authentication failed` after changing `DB_PASSWORD` | The DB volume keeps the first password. Locally: `docker compose down -v` (deletes the data) |
+| App keeps restarting: `Initial admin password must have at least 12 characters` | `IMMOMASTER_ADMIN_INITIAL_USER_PASSWORD` needs ≥ 12 characters (F-80) |
+
+**On a server**, the values in `.env.example` must not be used. In `.env`, change every line marked `server:`:
+`COMPOSE_FILE=docker-compose.yml` (so the DB port is not published), `DB_PASSWORD`, the admin password,
+a newly generated `IMMOMASTER_COMMON_IBAN_ENCRYPTION_KEY` (keep a copy off the server) and `IMMOMASTER_DOMAIN`.
 
 ## How we work
 
