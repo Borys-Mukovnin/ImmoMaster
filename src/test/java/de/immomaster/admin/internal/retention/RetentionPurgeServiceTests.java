@@ -16,6 +16,9 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.scheduling.config.CronTask;
+import org.springframework.scheduling.config.ScheduledTask;
+import org.springframework.scheduling.config.ScheduledTaskHolder;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -32,6 +35,7 @@ class RetentionPurgeServiceTests {
   private static final ZonedDateTime NOW = ZonedDateTime.of(2026, 12, 1, 3, 0, 0, 0, BERLIN);
 
   @Autowired JdbcTemplate jdbc;
+  @Autowired ScheduledTaskHolder scheduledTasks;
 
   private RetentionPurgeService service;
 
@@ -56,6 +60,26 @@ class RetentionPurgeServiceTests {
   }
 
   @Test
+  @DisplayName("F-82: audit log entry exactly at the 12-month cutoff is kept")
+  void keepsAuditLogEntryAtCutoff() {
+    long atCutoff = insertAuditEntry(NOW.minusMonths(12), null);
+
+    service.purge().orElseThrow();
+
+    assertThat(auditEntryExists(atCutoff)).isTrue();
+  }
+
+  @Test
+  @DisplayName("F-82: purge is scheduled monthly on the 1st at 03:00")
+  void isScheduledMonthly() {
+    assertThat(scheduledTasks.getScheduledTasks())
+        .map(ScheduledTask::getTask)
+        .filteredOn(CronTask.class::isInstance)
+        .map(task -> ((CronTask) task).getExpression())
+        .contains("0 0 3 1 * *");
+  }
+
+  @Test
   @DisplayName("F-82: user deactivated more than 12 months ago is deleted, a later one is kept")
   void deletesUsersDeactivatedLongerThanRetention() {
     long expired = insertUser("left2024", false, LocalDate.of(2025, 11, 30));
@@ -73,8 +97,8 @@ class RetentionPurgeServiceTests {
   @Test
   @DisplayName("F-82: active users are never deleted, even with an old deactivation date")
   void neverDeletesActiveUsers() {
-    long activeAdmin = insertUser("lastadmin", true, null);
-    long reactivated = insertUser("reactivated", true, LocalDate.of(2020, 1, 1));
+    long activeAdmin = insertUser("lastadmin", "ADMIN", true, null);
+    long reactivated = insertUser("reactivated", "CLERK", true, LocalDate.of(2020, 1, 1));
 
     service.purge().orElseThrow();
 
@@ -111,6 +135,17 @@ class RetentionPurgeServiceTests {
 
     assertThat(auditEntryExists(expiredEntry)).isTrue();
     assertThat(userExists(expiredUser)).isTrue();
+  }
+
+  @Test
+  @DisplayName("F-82: missing retention parameter skips the whole run, nothing is deleted")
+  void skipsRunWithMissingParameter() {
+    long expiredEntry = insertAuditEntry(NOW.minusYears(3), null);
+    jdbc.update(
+        "DELETE FROM system_parameter WHERE param_key = ?", RetentionPurgeService.AUDIT_LOG_MONTHS);
+
+    assertThat(service.purge()).isEmpty();
+    assertThat(auditEntryExists(expiredEntry)).isTrue();
   }
 
   @Test
@@ -157,11 +192,16 @@ class RetentionPurgeServiceTests {
   }
 
   private long insertUser(String login, boolean active, LocalDate deactivatedOn) {
+    return insertUser(login, "CLERK", active, deactivatedOn);
+  }
+
+  private long insertUser(String login, String role, boolean active, LocalDate deactivatedOn) {
     return jdbc.queryForObject(
         "INSERT INTO app_user (login, password_hash, role, active, deactivated_on)"
-            + " VALUES (?, 'x', 'CLERK', ?, ?) RETURNING id",
+            + " VALUES (?, 'x', ?, ?, ?) RETURNING id",
         Long.class,
         login,
+        role,
         active,
         deactivatedOn);
   }

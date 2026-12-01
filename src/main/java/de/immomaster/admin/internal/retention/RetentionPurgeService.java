@@ -3,12 +3,14 @@ package de.immomaster.admin.internal.retention;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
+import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.util.List;
 import java.util.Optional;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -20,20 +22,26 @@ import org.springframework.transaction.annotation.Transactional;
  * run, not here.
  */
 @Service
-public class RetentionPurgeService {
+class RetentionPurgeService {
 
   static final String AUDIT_LOG_MONTHS = "admin.retention.audit-log-months";
   static final String USER_MONTHS = "admin.retention.user-months";
   static final String ACTION = "RETENTION_PURGE";
+
+  private static final String EXPIRED_USERS =
+      "SELECT id FROM app_user WHERE active = FALSE AND deactivated_on IS NOT NULL"
+          + " AND deactivated_on < ?";
 
   private static final Logger log = LoggerFactory.getLogger(RetentionPurgeService.class);
 
   private final JdbcTemplate jdbc;
   private final Clock clock;
 
+  // Cutoffs are computed in the zone the job is scheduled in, independent of the server zone.
   @Autowired
-  RetentionPurgeService(JdbcTemplate jdbc) {
-    this(jdbc, Clock.systemDefaultZone());
+  RetentionPurgeService(
+      JdbcTemplate jdbc, @Value("${immomaster.admin.retention.purge-zone}") String zone) {
+    this(jdbc, Clock.system(ZoneId.of(zone)));
   }
 
   RetentionPurgeService(JdbcTemplate jdbc, Clock clock) {
@@ -64,18 +72,14 @@ public class RetentionPurgeService {
     // Only deactivated accounts are candidates, so an active (e.g. the last) administrator is never
     // touched. Remaining audit entries keep their row but lose the link to the deleted account.
     LocalDate userCutoff = LocalDate.now(clock).minusMonths(userMonths.get());
-    List<Long> userIds =
-        jdbc.queryForList(
-            "SELECT id FROM app_user WHERE active = FALSE AND deactivated_on IS NOT NULL"
-                + " AND deactivated_on < ?",
-            Long.class,
-            userCutoff);
-    for (Long userId : userIds) {
-      jdbc.update("UPDATE audit_log SET app_user_id = NULL WHERE app_user_id = ?", userId);
-      jdbc.update("DELETE FROM app_user WHERE id = ?", userId);
-    }
+    // Both statements carry the full condition, so an account reactivated meanwhile is not deleted.
+    jdbc.update(
+        "UPDATE audit_log SET app_user_id = NULL WHERE app_user_id IN (" + EXPIRED_USERS + ")",
+        userCutoff);
+    int userAccounts =
+        jdbc.update("DELETE FROM app_user WHERE id IN (" + EXPIRED_USERS + ")", userCutoff);
 
-    PurgeResult result = new PurgeResult(auditLogEntries, userIds.size());
+    PurgeResult result = new PurgeResult(auditLogEntries, userAccounts);
     jdbc.update(
         "INSERT INTO audit_log (occurred_at, action, object_type, details)"
             + " VALUES (?, ?, 'retention', CAST(? AS JSONB))",
@@ -90,7 +94,7 @@ public class RetentionPurgeService {
     return Optional.of(result);
   }
 
-  // Read directly from admin's own table until the SystemParameters port (B-5) is available.
+  // Read directly from admin's own table until F-84 implements the SystemParameters port.
   private Optional<Integer> months(String key) {
     List<String> values =
         jdbc.queryForList(
@@ -111,5 +115,5 @@ public class RetentionPurgeService {
   }
 
   /** Counts of one purge run. */
-  public record PurgeResult(int auditLogEntriesDeleted, int userAccountsDeleted) {}
+  record PurgeResult(int auditLogEntriesDeleted, int userAccountsDeleted) {}
 }
