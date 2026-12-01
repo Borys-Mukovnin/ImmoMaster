@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="de" xmlns:th="http://www.thymeleaf.org">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Audit-Log – ImmoMaster</title>
+  <!-- Standalone until the shared layout (templates/layout/main.html, B-6 layout part) exists. -->
+  <style>body{font-family:system-ui,sans-serif;margin:1.5rem;color:#222}h1{color:#1f5f9e;font-size:1.5rem}form{display:flex;flex-wrap:wrap;gap:1rem;align-items:flex-end;margin-bottom:1rem}label{display:flex;flex-direction:column;font-size:.85rem;gap:.25rem}input,select,button{padding:.35rem}button{background:#1f5f9e;color:#fff;border:0;border-radius:4px;padding:.45rem 1rem;cursor:pointer}table{border-collapse:collapse;width:100%;font-size:.9rem}th,td{border-bottom:1px solid #ddd;padding:.4rem;text-align:left;vertical-align:top}th{background:#f4f6f9}.msg{padding:.6rem;border-radius:4px;margin:1rem 0}.err{background:#fde8e8;color:#9b1c1c}.info{background:#eef4fb}nav.pages{margin-top:1rem;display:flex;gap:1rem;align-items:center}code{font-size:.8rem;white-space:pre-wrap}a{color:#1f5f9e}</style>
+</head>
+<body>
+<p><a th:href="@{/admin}">← Administration</a></p>
+<h1>Audit-Log</h1>
+
+<form method="get" th:action="@{/admin/audit}">
+  <label>Von
+    <input type="date" name="from" th:value="${filter.from}">
+  </label>
+  <label>Bis
+    <input type="date" name="to" th:value="${filter.to}">
+  </label>
+  <label>Benutzer
+    <select name="user">
+      <option value="">Alle</option>
+      <option th:each="u : ${users}" th:value="${u.id}" th:text="${u.login}"
+              th:selected="${filter.userId != null and filter.userId == u.id}"></option>
+    </select>
+  </label>
+  <label>Aktion
+    <select name="action">
+      <option value="">Alle</option>
+      <option th:each="a : ${actions}" th:value="${a}" th:text="${actionLabels.getOrDefault(a, a)}"
+              th:selected="${a == filter.action}"></option>
+    </select>
+  </label>
+  <button type="submit">Filtern</button>
+  <a th:href="@{/admin/audit}">Filter zurücksetzen</a>
+</form>
+
+<div th:if="${error}" class="msg err" role="alert" th:text="${error}"></div>
+
+<th:block th:if="${result != null}">
+  <div th:if="${result.rows.isEmpty()}" class="msg info" role="status">
+    Keine Einträge für die gewählten Filter.
+  </div>
+
+  <table th:unless="${result.rows.isEmpty()}">
+    <thead>
+    <tr>
+      <th>Zeitpunkt</th>
+      <th>Benutzer</th>
+      <th>Aktion</th>
+      <th>Objekt</th>
+      <th>Details</th>
+    </tr>
+    </thead>
+    <tbody>
+    <tr th:each="row : ${result.rows}" class="audit-row">
+      <td th:text="${time.format(row.occurredAt)}"></td>
+      <td th:text="${row.login != null ? row.login : (row.action == 'LOGIN_FAILURE' ? 'Unbekannter Benutzer' : 'System')}"></td>
+      <td th:text="${actionLabels.getOrDefault(row.action, row.action)}" th:title="${row.action}"></td>
+      <td th:text="${row.objectType != null ? row.objectType + (row.objectId != null ? ' ' + row.objectId : '') : ''}"></td>
+      <td><code th:if="${row.details != null}" th:text="${row.details}"></code></td>
+    </tr>
+    </tbody>
+  </table>
+
+  <nav class="pages" th:if="${result.pageCount() > 1}" aria-label="Seiten">
+    <a th:if="${result.page > 0}"
+       th:href="@{/admin/audit(from=${filter.from},to=${filter.to},user=${filter.userId},action=${filter.action},page=${result.page - 1})}">← Neuere</a>
+    <span th:text="|Seite ${result.page + 1} von ${result.pageCount()} (${result.total} ${result.total == 1 ? 'Eintrag' : 'Einträge'})|"></span>
+    <a th:if="${result.page + 1 < result.pageCount()}"
+       th:href="@{/admin/audit(from=${filter.from},to=${filter.to},user=${filter.userId},action=${filter.action},page=${result.page + 1})}">Ältere →</a>
+  </nav>
+</th:block>
+</body>
+</html>
