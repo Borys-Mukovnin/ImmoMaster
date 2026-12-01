@@ -1,5 +1,6 @@
 package de.immomaster.lease.internal;
 
+import de.immomaster.common.Money;
 import jakarta.persistence.Column;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
@@ -10,6 +11,7 @@ import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Version;
 import java.time.Instant;
 import org.hibernate.envers.Audited;
+import org.springframework.security.authentication.AnonymousAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 
@@ -55,11 +57,29 @@ public abstract class LeaseEntity {
     modifiedBy = currentUser();
   }
 
+  // Same rules as the Envers revision user (admin AuditRevisionListener), so created_by/modified_by
+  // and revinfo.username always agree.
   private static String currentUser() {
     Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
-    return authentication == null || !authentication.isAuthenticated()
-        ? SYSTEM
-        : authentication.getName();
+    if (authentication == null
+        || !authentication.isAuthenticated()
+        || authentication instanceof AnonymousAuthenticationToken
+        || authentication.getName() == null
+        || authentication.getName().isBlank()) {
+      return SYSTEM;
+    }
+    return authentication.getName();
+  }
+
+  /**
+   * Rejects amounts with more than two decimals: the column is {@code NUMERIC(14,2)} and PostgreSQL
+   * would round silently, bypassing the explicit rounding of R-12/R-14.
+   */
+  static Money requireCents(Money amount) {
+    if (amount != null && amount.amount().stripTrailingZeros().scale() > Money.SCALE) {
+      throw new IllegalArgumentException("Amount must be rounded to cents: " + amount);
+    }
+    return amount;
   }
 
   public Long getId() {

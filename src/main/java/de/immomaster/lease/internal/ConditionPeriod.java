@@ -59,7 +59,19 @@ public class ConditionPeriod extends LeaseEntity {
     this.lease = lease;
   }
 
+  /**
+   * Ends this period on the given day (F-11: the previous period ends the day before the new one
+   * starts).
+   */
+  public void endOn(LocalDate lastDay) {
+    this.validTo = lastDay;
+  }
+
   public RentComponent addRentComponent(RentComponent rentComponent) {
+    LeaseUnit leaseUnit = rentComponent.getLeaseUnit();
+    if (leaseUnit != null && leaseUnit.getLease() != lease) {
+      throw new IllegalArgumentException("Lease unit belongs to another lease");
+    }
     rentComponent.assignTo(this);
     rentComponents.add(rentComponent);
     return rentComponent;

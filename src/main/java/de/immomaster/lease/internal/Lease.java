@@ -20,6 +20,13 @@ import org.hibernate.envers.Audited;
  * condition periods (with their rent components) and deposits (with their payments) are composed
  * parts: they are saved, versioned and deleted only through the lease. The status (2.3.3) is
  * derived, only the draft flag is stored.
+ *
+ * <p><b>Locking rule (F-85):</b> the version of the lease is the lock of the whole aggregate. A
+ * change to an existing part (e.g. ending a condition period) does not raise it by itself, so every
+ * service that changes a lease loads it with {@link LeaseRepository#findForChangeById(Long)}, which
+ * raises the lease version on commit. Forms carry this version; a stale one is rejected.
+ *
+ * <p>The collections are bags: fetch at most one of them per query (fetch join or entity graph).
  */
 @Entity
 @Table(name = "lease")
@@ -144,8 +151,9 @@ public class Lease extends LeaseEntity {
     return draft;
   }
 
-  public void setDraft(boolean draft) {
-    this.draft = draft;
+  /** Completes the draft (F-10): the lease is then fully recorded and no longer a draft. */
+  public void finishDraft() {
+    this.draft = false;
   }
 
   public LocalDate getAnonymizedOn() {

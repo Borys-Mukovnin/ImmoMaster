@@ -41,7 +41,7 @@ public class RentComponent extends LeaseEntity {
 
   public RentComponent(RentComponentType componentType, Money monthlyAmount, LeaseUnit leaseUnit) {
     this.componentType = componentType;
-    this.monthlyAmount = monthlyAmount;
+    this.monthlyAmount = requireCents(monthlyAmount);
     this.leaseUnit = leaseUnit;
   }
 

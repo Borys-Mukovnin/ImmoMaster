@@ -53,7 +53,14 @@ public class Deposit extends LeaseEntity {
 
   public Deposit(DepositType depositType, Money amount) {
     this.depositType = depositType;
-    this.amount = amount;
+    this.amount = requireCents(amount);
+  }
+
+  /** Records the refund at the end of the lease (F-14), with an optional note on offset claims. */
+  public void recordRefund(LocalDate refundDate, Money refundAmount, String offsetNote) {
+    this.refundDate = refundDate;
+    this.refundAmount = requireCents(refundAmount);
+    this.offsetNote = offsetNote;
   }
 
   void assignTo(Lease lease) {

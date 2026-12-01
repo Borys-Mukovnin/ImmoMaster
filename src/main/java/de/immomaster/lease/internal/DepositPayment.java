@@ -30,7 +30,7 @@ public class DepositPayment extends LeaseEntity {
 
   public DepositPayment(LocalDate receivedOn, Money amount) {
     this.receivedOn = receivedOn;
-    this.amount = amount;
+    this.amount = requireCents(amount);
   }
 
   void assignTo(Deposit deposit) {
