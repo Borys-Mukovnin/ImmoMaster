@@ -37,6 +37,48 @@ class LedgerApiRecordsTest {
   }
 
   @Test
+  @DisplayName("E-02: VZ_IST is capped at VZ_SOLL, so a downward correction can't credit twice")
+  void prepaymentPaidCappedAtDue() {
+    assertThatThrownBy(() ->
+            new PrepaymentSummary(ChargeType.PREPAYMENT_OPERATING, Money.of("80"), Money.of("100")))
+        .isInstanceOf(IllegalArgumentException.class);
+    assertThatThrownBy(() ->
+            new PrepaymentSummary(ChargeType.PREPAYMENT_OPERATING, Money.of("80"), Money.of("-1")))
+        .isInstanceOf(IllegalArgumentException.class);
+    assertThat(
+            new PrepaymentSummary(ChargeType.PREPAYMENT_OPERATING, Money.of("80"), Money.of("80"))
+                .difference())
+        .isEqualTo(Money.ZERO);
+  }
+
+  @Test
+  @DisplayName("T-14: cost share 1,000 and VZ_IST 900 give balance -100, booked as receivable 100")
+  void t14SettlementReceivable() {
+    Money vzIst = Money.of("900");
+    Money costShare = Money.of("1000");
+    Money balance = vzIst.minus(costShare); // R-11
+
+    SettlementBooking booking =
+        new SettlementBooking(14, 2025, 1, balance, LocalDate.of(2026, 7, 31));
+    assertThat(booking.isCredit()).isFalse();
+    assertThat(booking.chargeAmount()).isEqualTo(Money.of("100"));
+  }
+
+  @Test
+  @DisplayName("R-12/F-25: settlement booking needs a balance rounded to cents and real IDs")
+  void settlementBookingValidation() {
+    LocalDate due = LocalDate.of(2026, 7, 31);
+    assertThatThrownBy(() -> new SettlementBooking(1, 7, 1, Money.of("10.005"), due))
+        .isInstanceOf(IllegalArgumentException.class);
+    assertThat(new SettlementBooking(1, 7, 1, Money.of("10.5"), due).balance())
+        .isEqualTo(Money.of("10.50"));
+    assertThatThrownBy(() -> new SettlementBooking(0, 7, 1, Money.ZERO, due))
+        .isInstanceOf(IllegalArgumentException.class);
+    assertThatThrownBy(() -> new SettlementBooking(1, 0, 1, Money.ZERO, due))
+        .isInstanceOf(IllegalArgumentException.class);
+  }
+
+  @Test
   @DisplayName("R-11/F-25: positive settlement balance is a credit, booked as negative charge")
   void settlementBookingSigns() {
     SettlementBooking credit =
@@ -109,10 +151,13 @@ class LedgerApiRecordsTest {
   @Test
   @DisplayName("F-23: lease balance = paid - due; arrears never negative")
   void leaseBalance() {
-    LeaseBalance balance = new LeaseBalance(3, Money.of("1300"), Money.of("1350"), Money.ZERO);
+    LocalDate referenceDate = LocalDate.of(2025, 12, 31);
+    LeaseBalance balance =
+        new LeaseBalance(3, referenceDate, Money.of("1300"), Money.of("1350"), Money.ZERO);
     assertThat(balance.balance()).isEqualTo(Money.of("50"));
 
-    assertThatThrownBy(() -> new LeaseBalance(3, Money.ZERO, Money.ZERO, Money.of("-1")))
+    assertThatThrownBy(
+            () -> new LeaseBalance(3, referenceDate, Money.ZERO, Money.ZERO, Money.of("-1")))
         .isInstanceOf(IllegalArgumentException.class);
   }
 

@@ -1,6 +1,7 @@
 package de.immomaster.ledger.internal;
 
 import de.immomaster.common.DateRange;
+import de.immomaster.common.Money;
 import de.immomaster.ledger.Arrears;
 import de.immomaster.ledger.LeaseBalance;
 import de.immomaster.ledger.LedgerService;
@@ -47,6 +48,11 @@ class LedgerServiceStub implements LedgerService {
 
   @Override
   public List<MonthlyIncome> incomeByMonth(long propertyId, Year year) {
+    throw notYet("#15");
+  }
+
+  @Override
+  public List<Money> unassignedPaymentsByMonth(Year year) {
     throw notYet("#15");
   }
 

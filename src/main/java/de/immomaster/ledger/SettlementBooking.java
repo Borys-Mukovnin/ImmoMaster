@@ -5,16 +5,14 @@ import java.time.LocalDate;
 import java.util.Objects;
 
 /**
- * Settlement result of one lease to book into the ledger on release (F-25).
- *
- * <p>Bookings are idempotent per (settlement period, lease, letter version). When a reopened period
- * is released again with a new letter version, the ledger books only the difference to what is
- * already booked for that settlement period and lease (as a CORRECTION charge).
+ * Settlement result of one lease to book into the ledger on release (F-25). See {@link
+ * LedgerService#bookSettlementResult(SettlementBooking)} for idempotency and re-release.
  *
  * @param settlementPeriodId the released settlement period
  * @param letterVersion version of the settlement letter, starting at 1 (F-46)
- * @param balance settlement balance with the sign of R-11: {@code > 0} credit for the tenant
- *     (booked as credit note), {@code < 0} amount due (booked as receivable), {@code 0} nothing
+ * @param balance settlement balance with the sign of R-11 ({@code > 0} credit for the tenant,
+ *     {@code < 0} amount due), already rounded to cents as printed in the letter (R-12). It is the
+ *     total for this period and lease; the ledger books the difference to what is already booked
  * @param dueDate due date of the receivable or credit note
  */
 public record SettlementBooking(
@@ -23,8 +21,14 @@ public record SettlementBooking(
   public SettlementBooking {
     Objects.requireNonNull(balance, "balance");
     Objects.requireNonNull(dueDate, "dueDate");
+    if (leaseId <= 0 || settlementPeriodId <= 0) {
+      throw new IllegalArgumentException("leaseId and settlementPeriodId must be positive");
+    }
     if (letterVersion < 1) {
       throw new IllegalArgumentException("letterVersion must be >= 1, was " + letterVersion);
+    }
+    if (!balance.equals(balance.rounded())) {
+      throw new IllegalArgumentException("balance must be rounded to cents (R-12), was " + balance);
     }
   }
 
@@ -34,8 +38,8 @@ public record SettlementBooking(
   }
 
   /**
-   * Amount of the SETTLEMENT_BALANCE charge in the ledger's sign convention: positive = the tenant
-   * owes it (receivable), negative = credit note. This is the R-11 balance negated.
+   * The balance in the ledger's charge sign: positive = the tenant owes it (receivable), negative =
+   * credit note. This is the R-11 balance negated.
    */
   public Money chargeAmount() {
     return balance.negate();

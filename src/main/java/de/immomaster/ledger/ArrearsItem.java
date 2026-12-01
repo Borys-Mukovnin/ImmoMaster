@@ -6,11 +6,13 @@ import java.time.YearMonth;
 import java.util.Objects;
 
 /**
- * One charge that is due and not (fully) paid (R-14).
+ * The open part of one month and charge type of a lease (R-14). Monthly charges and corrections of
+ * the same month and type are netted into one item.
  *
- * @param month month the charge belongs to
- * @param due the charge amount
- * @param paid payments allocated to the charge so far
+ * @param month month the charges belong to
+ * @param dueDate earliest due date among the netted charges
+ * @param due net amount of the charges of this month and type
+ * @param paid settled by payments (dated on or before the reference date) or credits
  */
 public record ArrearsItem(
     YearMonth month, ChargeType type, LocalDate dueDate, Money due, Money paid) {
@@ -23,7 +25,7 @@ public record ArrearsItem(
     Objects.requireNonNull(paid, "paid");
   }
 
-  /** The still open part of the charge: due minus paid. */
+  /** The still open part: due minus paid. */
   public Money open() {
     return due.minus(paid);
   }
