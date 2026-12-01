@@ -22,12 +22,43 @@ Docker Compose + Caddy · GitHub Actions.
 
 Full onboarding + command cheat sheet: [docs/process/onboarding.md](docs/process/onboarding.md).
 
+## Run locally
+
+Needs Docker Desktop running (also for the tests). On Windows use Git Bash, or `mvnw.cmd` instead of `./mvnw`.
+
 ```bash
-# after bootstrap B-1/B-2:
+cp .env.example .env                                       # once; local defaults work as they are
+```
+
+**Development** (app on your machine, DB in Docker, hot reload via devtools):
+
+```bash
 docker compose up -d db
 ./mvnw spring-boot:run -Dspring-boot.run.profiles=dev     # http://localhost:8080
 ./mvnw verify                                             # everything CI checks
 ```
+
+No compose at all: `./mvnw spring-boot:test-run` starts the app with a throwaway PostgreSQL (Testcontainers).
+
+**Whole stack like production** (PostgreSQL, app image, Caddy with HTTPS):
+
+```bash
+docker compose up -d --build                              # https://localhost (accept the certificate once)
+docker compose logs -f app                                # follow the app log
+docker compose down                                       # stop; add -v to also delete DB, PDFs, certificates
+```
+
+Log in with `IMMOMASTER_ADMIN_INITIAL_USER_LOGIN` / `_PASSWORD` from `.env`. The first administrator is
+only created while no ADMIN account exists, so changing these values later has no effect.
+
+| Problem | Fix |
+|---|---|
+| Port 5432 already in use (local PostgreSQL) | Set `DB_HOST_PORT=5433` in `.env` and run the app with `DB_URL=jdbc:postgresql://localhost:5433/immomaster` |
+| Port 80/443 already in use (IIS, other proxy) | Set `HTTP_PORT` / `HTTPS_PORT` in `.env`, e.g. `8443` → `https://localhost:8443` |
+| `password authentication failed` after changing `DB_PASSWORD` | The DB volume keeps the first password. Locally: `docker compose down -v` (deletes the data) |
+
+On a server: set real values for every `change-me` and for `DB_PASSWORD` in `.env`, and set
+`IMMOMASTER_DOMAIN` to the server's domain.
 
 ## How we work
 
