@@ -36,9 +36,20 @@ class CostApiTest {
         null,
         null,
         "NHN",
+        "Wohnfläche",
         AllocationMethod.NHN,
         bd(factor),
+        1,
         Money.of(amount));
+  }
+
+  // Months needed for T-05: January 170, February 150, March 130; the rest adds up to 1000.
+  private static DegreeDayTable t05Table(int validFrom) {
+    return new DegreeDayTable(
+        validFrom,
+        List.of("170", "150", "130", "70", "70", "70", "60", "60", "60", "60", "50", "50").stream()
+            .map(BigDecimal::new)
+            .toList());
   }
 
   // Synthetic table: 10 × 80 + 2 × 100 = 1000 (January and February 100).
@@ -57,6 +68,27 @@ class CostApiTest {
     assertThat(item(1, 2025, 2, "Wasser", "0.333333", "100.00").allocationAmount())
         .isEqualTo(Money.of("33.3333"));
     assertThatThrownBy(() -> item(1, 2025, 2, "Wasser", "0", "1.00"))
+        .isInstanceOf(IllegalArgumentException.class);
+    assertThatThrownBy(() ->
+            new CostItemSummary(
+                1,
+                1,
+                2025,
+                10,
+                "Kostenart",
+                2,
+                true,
+                false,
+                "Wasser",
+                null,
+                null,
+                null,
+                "NHN",
+                "Wohnfläche",
+                AllocationMethod.NHN,
+                BigDecimal.ONE,
+                -1,
+                Money.ZERO))
         .isInstanceOf(IllegalArgumentException.class);
   }
 
@@ -118,10 +150,24 @@ class CostApiTest {
                 Money.of("300"),
                 Money.of("699")))
         .isInstanceOf(IllegalArgumentException.class);
+    // parts add up, but do not match v = 70 %
+    assertThatThrownBy(() ->
+            new HeatingCostSplit(
+                1,
+                2025,
+                fuel,
+                Money.ZERO,
+                fuel,
+                bd("70"),
+                AllocationMethod.AGT,
+                Money.of("400"),
+                Money.of("600")))
+        .isInstanceOf(IllegalArgumentException.class);
   }
 
   @Test
-  @DisplayName("T-23: CO2 costs 1,000 € at 20 % → landlord 200.00 €, tenants 800.00 €")
+  @DisplayName(
+      "T-23 (split part): 1,000 € at 20 % → landlord 200.00 €, tenants 800.00 €; tier lookup in #67")
   void co2SplitT23() {
     Co2CostSplit split =
         Co2CostSplit.of(1, 2025, Money.of("1000"), bd("19000"), bd("19"), bd("20"));
@@ -143,6 +189,11 @@ class CostApiTest {
     assertThatThrownBy(() ->
             new Co2CostSplit(
                 1, 2025, Money.of("10"), bd("1"), bd("1"), bd("10"), Money.of("1"), Money.of("8")))
+        .isInstanceOf(IllegalArgumentException.class);
+    // shares add up, but the landlord share does not match 10 %
+    assertThatThrownBy(() ->
+            new Co2CostSplit(
+                1, 2025, Money.of("10"), bd("1"), bd("1"), bd("10"), Money.of("2"), Money.of("8")))
         .isInstanceOf(IllegalArgumentException.class);
   }
 
@@ -172,6 +223,44 @@ class CostApiTest {
     negative.set(1, bd("-1"));
     assertThatThrownBy(() -> new DegreeDayTable(2025, negative))
         .isInstanceOf(IllegalArgumentException.class);
+    assertThatThrownBy(() -> table(2025).forMonth(0)).isInstanceOf(IllegalArgumentException.class);
+    assertThatThrownBy(() -> table(2025).forMonth(13)).isInstanceOf(IllegalArgumentException.class);
+  }
+
+  @Test
+  @DisplayName("T-05: degree days of month parts, a single day and a leap-year February")
+  void degreeDaysT05() {
+    DegreeDayTable table = t05Table(2025);
+    assertThat(table.degreeDays(DateRange.ofMonth(YearMonth.of(2025, 1))))
+        .isEqualByComparingTo("170");
+    assertThat(
+            table
+                .degreeDays(DateRange.of(LocalDate.of(2025, 3, 10), LocalDate.of(2025, 3, 20)))
+                .setScale(2, java.math.RoundingMode.HALF_UP))
+        .isEqualByComparingTo("46.13");
+    LocalDate day = LocalDate.of(2025, 2, 15);
+    assertThat(table.degreeDays(DateRange.of(day, day)).setScale(2, java.math.RoundingMode.HALF_UP))
+        .isEqualByComparingTo("5.36");
+    assertThat(table.degreeDays(DateRange.ofMonth(YearMonth.of(2028, 2))))
+        .isEqualByComparingTo("150");
+    assertThatThrownBy(() -> table.degreeDays(DateRange.from(day)))
+        .isInstanceOf(IllegalStateException.class);
+  }
+
+  @Test
+  @DisplayName("R-04/R-01: CostService.degreeDays uses the table valid in each year of the period")
+  void degreeDaysAcrossTables() {
+    CostService costs =
+        new InMemoryCostService()
+            .withDegreeDayTable(table(2024))
+            .withDegreeDayTable(t05Table(2025));
+    // 1–31 Dec 2024 with the 2024 table (80) + 1–31 Jan 2025 with the 2025 table (170)
+    assertThat(costs.degreeDays(DateRange.of(LocalDate.of(2024, 12, 1), LocalDate.of(2025, 1, 31))))
+        .isEqualByComparingTo("250");
+    assertThatThrownBy(() ->
+            costs.degreeDays(DateRange.of(LocalDate.of(2023, 12, 1), LocalDate.of(2024, 1, 31))))
+        .isInstanceOf(IllegalStateException.class)
+        .hasMessageContaining("2023");
   }
 
   @Test

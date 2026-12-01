@@ -6,8 +6,12 @@ import java.util.Objects;
 
 /**
  * CO2 costs of a property and year split into landlord and tenant share by the tier model (F-35,
- * R-09, E-07). The tenant share is allocated like the heating costs; the landlord share is shown
- * separately in the letter.
+ * R-09, E-07). The landlord share is shown separately in the letter. The tenant share is allocated
+ * like the heating costs: with the same consumption share v and the same keys as {@link
+ * HeatingCostSplit} (WVZ for the consumption part, AGT/NHN for the base part), but it is not added
+ * to the heating costs H.
+ *
+ * <p>Create it with {@link #of}; the constructor only accepts values that match that calculation.
  *
  * @param propertyId the property
  * @param year the settlement year
@@ -48,6 +52,9 @@ public record Co2CostSplit(
     }
     if (landlordSharePercent.signum() < 0 || landlordSharePercent.compareTo(HUNDRED) > 0) {
       throw new IllegalArgumentException("landlord share must be 0–100 %: " + landlordSharePercent);
+    }
+    if (!landlordShare.equals(amount.times(landlordSharePercent).dividedBy(HUNDRED))) {
+      throw new IllegalArgumentException("landlordShare must equal amount × landlord percentage");
     }
     if (!landlordShare.plus(tenantShare).equals(amount)) {
       throw new IllegalArgumentException("landlord + tenant share must equal the amount");

@@ -7,16 +7,18 @@ import java.util.Objects;
 /**
  * Heating costs of a property and year split into base and consumption costs (F-34, R-07, E-06).
  *
- * <p>Use {@link #of} to create it: the split is calculated there, so base and consumption costs
- * always add up to the heating costs.
+ * <p>Create it with {@link #of}; the constructor only accepts values that match that calculation.
+ * The CO2 tenant share is <b>not</b> included here: it is reported separately in {@link
+ * Co2CostSplit} and allocated with the same keys and share (R-09).
  *
  * @param propertyId the property
  * @param year the settlement year
  * @param fuelCosts fuel costs per FIFO (F-33, R-08)
- * @param heatingAncillaryCosts sum of the cost items flagged "Heizkosten"
+ * @param heatingAncillaryCosts Σ {@link CostItemSummary#allocationAmount()} of the year's cost
+ *     items flagged "Heizkosten"
  * @param heatingCosts H = fuel costs + heating ancillary costs
- * @param consumptionSharePercent v in percent, 50–70 (BR-07)
- * @param baseCostMethod key for the base costs: {@link AllocationMethod#AGT} or {@link
+ * @param heatingConsumptionShare v in percent, 50–70 (BR-07), from the property (E-06)
+ * @param baseCostAllocationKey key for the base costs: {@link AllocationMethod#AGT} or {@link
  *     AllocationMethod#NHN}
  * @param baseCosts H × (1 − v), allocated by the base-cost key
  * @param consumptionCosts H × v, allocated by {@link AllocationMethod#WVZ}
@@ -27,8 +29,8 @@ public record HeatingCostSplit(
     Money fuelCosts,
     Money heatingAncillaryCosts,
     Money heatingCosts,
-    BigDecimal consumptionSharePercent,
-    AllocationMethod baseCostMethod,
+    BigDecimal heatingConsumptionShare,
+    AllocationMethod baseCostAllocationKey,
     Money baseCosts,
     Money consumptionCosts) {
 
@@ -44,7 +46,7 @@ public record HeatingCostSplit(
    * Validates the split.
    *
    * @throws IllegalArgumentException if v is outside 50–70 %, the base-cost key is neither AGT nor
-   *     NHN, or the parts do not add up
+   *     NHN, or the amounts do not match the R-07 calculation
    */
   public HeatingCostSplit {
     Objects.requireNonNull(fuelCosts, "fuelCosts");
@@ -52,12 +54,17 @@ public record HeatingCostSplit(
     Objects.requireNonNull(heatingCosts, "heatingCosts");
     Objects.requireNonNull(baseCosts, "baseCosts");
     Objects.requireNonNull(consumptionCosts, "consumptionCosts");
-    requireValidShare(consumptionSharePercent);
-    if (baseCostMethod != AllocationMethod.AGT && baseCostMethod != AllocationMethod.NHN) {
-      throw new IllegalArgumentException("base-cost key must be AGT or NHN: " + baseCostMethod);
+    requireValidShare(heatingConsumptionShare);
+    if (baseCostAllocationKey != AllocationMethod.AGT
+        && baseCostAllocationKey != AllocationMethod.NHN) {
+      throw new IllegalArgumentException(
+          "base-cost key must be AGT or NHN: " + baseCostAllocationKey);
     }
     if (!fuelCosts.plus(heatingAncillaryCosts).equals(heatingCosts)) {
       throw new IllegalArgumentException("heatingCosts must equal fuel + ancillary costs");
+    }
+    if (!consumptionCosts.equals(consumptionPart(heatingCosts, heatingConsumptionShare))) {
+      throw new IllegalArgumentException("consumptionCosts must equal heatingCosts × v");
     }
     if (!baseCosts.plus(consumptionCosts).equals(heatingCosts)) {
       throw new IllegalArgumentException("base + consumption costs must equal heatingCosts");
@@ -70,9 +77,9 @@ public record HeatingCostSplit(
    * @param propertyId the property
    * @param year the settlement year
    * @param fuelCosts fuel costs per FIFO
-   * @param heatingAncillaryCosts sum of heating ancillary cost items
-   * @param consumptionSharePercent v in percent, 50–70
-   * @param baseCostMethod AGT or NHN
+   * @param heatingAncillaryCosts Σ allocation amounts of the heating cost items
+   * @param heatingConsumptionShare v in percent, 50–70
+   * @param baseCostAllocationKey AGT or NHN
    * @return the split
    * @throws IllegalArgumentException if v is outside 50–70 % or the key is neither AGT nor NHN
    */
@@ -81,26 +88,29 @@ public record HeatingCostSplit(
       int year,
       Money fuelCosts,
       Money heatingAncillaryCosts,
-      BigDecimal consumptionSharePercent,
-      AllocationMethod baseCostMethod) {
-    requireValidShare(consumptionSharePercent);
+      BigDecimal heatingConsumptionShare,
+      AllocationMethod baseCostAllocationKey) {
+    requireValidShare(heatingConsumptionShare);
     Money heatingCosts = fuelCosts.plus(heatingAncillaryCosts);
-    Money consumptionCosts = heatingCosts.times(consumptionSharePercent).dividedBy(HUNDRED);
-    Money baseCosts = heatingCosts.minus(consumptionCosts);
+    Money consumptionCosts = consumptionPart(heatingCosts, heatingConsumptionShare);
     return new HeatingCostSplit(
         propertyId,
         year,
         fuelCosts,
         heatingAncillaryCosts,
         heatingCosts,
-        consumptionSharePercent,
-        baseCostMethod,
-        baseCosts,
+        heatingConsumptionShare,
+        baseCostAllocationKey,
+        heatingCosts.minus(consumptionCosts),
         consumptionCosts);
   }
 
+  private static Money consumptionPart(Money heatingCosts, BigDecimal percent) {
+    return heatingCosts.times(percent).dividedBy(HUNDRED);
+  }
+
   private static void requireValidShare(BigDecimal percent) {
-    Objects.requireNonNull(percent, "consumptionSharePercent");
+    Objects.requireNonNull(percent, "heatingConsumptionShare");
     if (percent.compareTo(MIN_CONSUMPTION_SHARE) < 0
         || percent.compareTo(MAX_CONSUMPTION_SHARE) > 0) {
       throw new IllegalArgumentException("consumption share must be 50–70 %: " + percent);

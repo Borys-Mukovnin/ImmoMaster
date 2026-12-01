@@ -52,12 +52,16 @@ public record DegreeDayTable(int validFromYear, List<BigDecimal> perMille) {
    * @return the per-mille value
    */
   public BigDecimal forMonth(int month) {
+    if (month < 1 || month > 12) {
+      throw new IllegalArgumentException("month must be 1-12: " + month);
+    }
     return perMille.get(month - 1);
   }
 
   /**
    * Degree days of a period per R-04: Σ over all months touched of value_m × used days_m / days of
-   * month_m (February 28 or 29). Correct within a month and across year boundaries.
+   * month_m (February 28 or 29), correct within a month. This table is used for all months of the
+   * period; for periods spanning years with different tables use {@link CostService#degreeDays}.
    *
    * @param period a closed period
    * @return the degree days in per mille, 10 decimal places
