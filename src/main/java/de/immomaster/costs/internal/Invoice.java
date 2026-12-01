@@ -61,7 +61,8 @@ public class Invoice extends CostsEntity {
     this.invoiceDate = Objects.requireNonNull(invoiceDate, "invoiceDate");
     this.invoiceNumber = invoiceNumber;
     setServicePeriod(servicePeriod);
-    this.amount = Objects.requireNonNull(amount, "amount");
+    // Credit notes may be negative (baseline schema); only whole cents are enforced here.
+    this.amount = requireCents(amount, "amount");
   }
 
   public CostItem getCostItem() {

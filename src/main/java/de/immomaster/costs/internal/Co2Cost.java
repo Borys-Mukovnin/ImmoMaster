@@ -42,8 +42,12 @@ public class Co2Cost extends CostsEntity {
   public Co2Cost(long propertyId, int year, Money amount, BigDecimal emissionsKg) {
     this.propertyId = propertyId;
     this.year = year;
-    this.amount = Objects.requireNonNull(amount, "amount");
-    this.emissionsKg = Objects.requireNonNull(emissionsKg, "emissionsKg");
+    this.amount = requireNonNegativeCents(amount, "amount");
+    Objects.requireNonNull(emissionsKg, "emissionsKg");
+    if (emissionsKg.signum() < 0) {
+      throw new IllegalArgumentException("emissionsKg must not be negative: " + emissionsKg);
+    }
+    this.emissionsKg = emissionsKg;
   }
 
   public Long getPropertyId() {

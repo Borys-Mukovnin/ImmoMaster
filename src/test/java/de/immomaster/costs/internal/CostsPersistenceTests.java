@@ -139,8 +139,16 @@ class CostsPersistenceTests {
     assertThat(loaded.getPropertyId()).isEqualTo(propertyId);
     assertThat(loaded.getYear()).isEqualTo(2025);
 
-    assertThat(invoices.sumAmount(loaded.getId())).isEqualTo(Money.of("600.00"));
-    assertThat(invoices.sumAmount(empty.getId())).isEqualTo(Money.ZERO);
+    List<InvoiceRepository.InvoiceTotal> totals = invoices.totalsPerCostItem(propertyId, 2025);
+    assertThat(totals).hasSize(2);
+    InvoiceRepository.InvoiceTotal waterTotal =
+        totals.stream().filter(t -> t.getCostItemId().equals(water.getId())).findFirst().get();
+    assertThat(waterTotal.getInvoiceCount()).isEqualTo(2);
+    assertThat(waterTotal.getTotal()).isEqualByComparingTo("600.00");
+    InvoiceRepository.InvoiceTotal emptyTotal =
+        totals.stream().filter(t -> t.getCostItemId().equals(empty.getId())).findFirst().get();
+    assertThat(emptyTotal.getInvoiceCount()).isZero();
+    assertThat(emptyTotal.getTotal()).isEqualByComparingTo("0");
     Invoice first = invoices.findByCostItemIdOrderByInvoiceDateAsc(loaded.getId()).getFirst();
     assertThat(first.getServicePeriod())
         .isEqualTo(DateRange.of(LocalDate.of(2025, 1, 1), LocalDate.of(2025, 2, 28)));
@@ -149,11 +157,12 @@ class CostsPersistenceTests {
     assertThat(first.getFilePath()).isNull();
     assertThat(first.getCostItem().getId()).isEqualTo(loaded.getId());
     assertThat(invoices.findByPropertyAndYear(propertyId, 2025)).hasSize(2);
-    assertThat(
-            invoices.findByPropertyAndInvoiceDateBetween(
-                propertyId, LocalDate.of(2026, 1, 1), LocalDate.of(2026, 12, 31)))
-        .extracting(Invoice::getInvoiceNumber)
-        .containsExactly("R-2");
+    List<InvoiceRepository.MonthlyTotal> months =
+        invoices.totalsPerMonth(propertyId, LocalDate.of(2025, 1, 1), LocalDate.of(2026, 12, 31));
+    assertThat(months)
+        .extracting(m -> m.getYear() * 100 + m.getMonth())
+        .containsExactly(202503, 202601);
+    assertThat(months.getLast().getTotal()).isEqualByComparingTo("479.50");
   }
 
   @Test
@@ -170,6 +179,38 @@ class CostsPersistenceTests {
                 DateRange.from(LocalDate.of(2025, 1, 1)),
                 Money.ZERO))
         .isInstanceOf(IllegalArgumentException.class);
+  }
+
+  @Test
+  @DisplayName(
+      "R-12/BR-09: amounts must be whole cents; fuel and CO2 not negative, credit notes allowed")
+  void amountGuards() {
+    CostItem item = newItem("Wasser", 2, "NHN");
+    DateRange year = DateRange.ofYear(2025);
+    LocalDate day = LocalDate.of(2025, 1, 1);
+    assertThatThrownBy(() -> new Invoice(item, day, null, year, Money.of("1.005")))
+        .isInstanceOf(IllegalArgumentException.class)
+        .hasMessageContaining("cents");
+    // credit notes may be negative
+    assertThat(new Invoice(item, day, null, year, Money.of("-12.30")).getAmount())
+        .isEqualTo(Money.of("-12.30"));
+    assertThat(new Invoice(item, day, null, year, Money.of("1.500")).getAmount())
+        .isEqualTo(Money.of("1.5"));
+    assertThatThrownBy(
+            () -> new FuelDelivery(propertyId, day, null, BigDecimal.ZERO, "kg", Money.ZERO))
+        .isInstanceOf(IllegalArgumentException.class);
+    assertThatThrownBy(
+            () -> new FuelDelivery(propertyId, day, null, BigDecimal.ONE, "kg", Money.of("0.001")))
+        .isInstanceOf(IllegalArgumentException.class);
+    assertThatThrownBy(() -> new Co2Cost(propertyId, 2025, Money.of("-1"), BigDecimal.ONE))
+        .isInstanceOf(IllegalArgumentException.class);
+    assertThatThrownBy(() -> new Co2Cost(propertyId, 2025, Money.ZERO, new BigDecimal("-1")))
+        .isInstanceOf(IllegalArgumentException.class);
+    FuelStockReading reading = new FuelStockReading(propertyId, day, BigDecimal.ONE);
+    assertThatThrownBy(() -> reading.setStockValue(Money.of("3273.8812")))
+        .isInstanceOf(IllegalArgumentException.class);
+    reading.setStockValue(null);
+    assertThat(reading.getStockValue()).isNull();
   }
 
   @Test
@@ -300,7 +341,7 @@ class CostsPersistenceTests {
   }
 
   @Test
-  @DisplayName("CostDataChangedEvent is published for a property and year")
+  @DisplayName("2.3.3: CostDataChangedEvent is published for a property and year")
   void publishesEvent() {
     publisher.changed(propertyId, 2025);
     assertThat(events.stream(CostDataChangedEvent.class))

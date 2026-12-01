@@ -55,9 +55,13 @@ public class FuelDelivery extends CostsEntity {
     this.propertyId = propertyId;
     this.deliveryDate = Objects.requireNonNull(deliveryDate, "deliveryDate");
     this.supplier = supplier;
-    this.quantity = Objects.requireNonNull(quantity, "quantity");
+    Objects.requireNonNull(quantity, "quantity");
+    if (quantity.signum() <= 0) {
+      throw new IllegalArgumentException("quantity must be > 0: " + quantity);
+    }
+    this.quantity = quantity;
     this.unit = Objects.requireNonNull(unit, "unit");
-    this.amount = Objects.requireNonNull(amount, "amount");
+    this.amount = requireNonNegativeCents(amount, "amount");
   }
 
   public Long getPropertyId() {

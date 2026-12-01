@@ -67,8 +67,14 @@ public class FuelStockReading extends CostsEntity {
     return stockValue;
   }
 
+  /**
+   * Sets the stock value, rounded to cents by the caller (R-12).
+   *
+   * @param stockValue the value, or null if not valued yet
+   * @throws IllegalArgumentException if the value is negative or not in whole cents
+   */
   public void setStockValue(Money stockValue) {
-    this.stockValue = stockValue;
+    this.stockValue = stockValue == null ? null : requireNonNegativeCents(stockValue, "stockValue");
   }
 
   public BigDecimal getCapacity() {
