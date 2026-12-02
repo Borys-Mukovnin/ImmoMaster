@@ -120,6 +120,29 @@ class ArrearsServiceImplTest {
   }
 
   @Test
+  @DisplayName("F-61: within a level by amount (highest first), then by lease number")
+  void orderWithinLevel() {
+    when(queries.propertyIds(null)).thenReturn(List.of(PROPERTY_A, PROPERTY_B));
+    when(ledger.arrearsOfProperty(PROPERTY_A, REFERENCE_DATE))
+        .thenReturn(
+            List.of(
+                arrears(11, open(NOV, NOV_DUE, "30.00")),
+                arrears(10, open(NOV, NOV_DUE, "30.00"))));
+    when(ledger.arrearsOfProperty(PROPERTY_B, REFERENCE_DATE))
+        .thenReturn(List.of(arrears(20, open(NOV, NOV_DUE, "40.00"))));
+    rent(10, "650.00");
+    rent(11, "650.00");
+    rent(20, NOV, "700.00");
+
+    assertThat(service().arrears(null, REFERENCE_DATE))
+        .extracting(ArrearsEntry::leaseNumber, ArrearsEntry::level)
+        .containsExactly(
+            tuple("V-20", AlertLevel.INFO),
+            tuple("V-10", AlertLevel.INFO),
+            tuple("V-11", AlertLevel.INFO));
+  }
+
+  @Test
   @DisplayName("F-61: a given property only asks the ledger about that property")
   void oneProperty() {
     when(queries.propertyIds(PROPERTY_A)).thenReturn(List.of(PROPERTY_A));

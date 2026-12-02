@@ -187,6 +187,37 @@ class ArrearsLevelsTest {
   }
 
   @Test
+  @DisplayName(
+      "E-23: two monthly rents open in a single month (rent lowered since) → not kritisch,"
+          + " only one due date is in arrears")
+  void twoRentsInOneMonthIsNotCritical() {
+    Arrears arrears = arrears(NOV_DUE.plusDays(10), open(NOV, NOV_DUE, "1300.00"));
+
+    assertThat(level(arrears, RENT)).contains(AlertLevel.WARNING);
+  }
+
+  @Test
+  @DisplayName("E-23: consecutive due dates across the turn of the year (December, January)")
+  void consecutiveAcrossYearEnd() {
+    YearMonth jan = YearMonth.of(2026, 1);
+    LocalDate janDue = LocalDate.of(2026, 1, 6);
+    Arrears arrears =
+        arrears(janDue.plusDays(1), open(DEC, DEC_DUE, "400.00"), open(jan, janDue, "400.00"));
+
+    assertThat(level(arrears, RENT)).contains(AlertLevel.CRITICAL);
+  }
+
+  @Test
+  @DisplayName("E-23: the highest matching level wins (Hinweis, Warnung and kritisch all match)")
+  void highestLevelWins() {
+    // Past the grace period (Hinweis), ≥ 1 rent (Warnung), two consecutive months > 1 rent.
+    Arrears arrears =
+        arrears(DEC_DUE.plusDays(6), open(NOV, NOV_DUE, "650.00"), open(DEC, DEC_DUE, "650.00"));
+
+    assertThat(level(arrears, RENT)).contains(AlertLevel.CRITICAL);
+  }
+
+  @Test
   @DisplayName("E-23: without a known monthly rent only Hinweis applies")
   void unknownRentOnlyNotice() {
     Arrears arrears =

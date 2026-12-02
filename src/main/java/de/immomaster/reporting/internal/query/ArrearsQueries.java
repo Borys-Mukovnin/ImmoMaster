@@ -49,7 +49,8 @@ public class ArrearsQueries {
   /**
    * Lease number, main tenants and units of leases, as of the reference date or the lease end if
    * that is earlier. Without a main tenant or unit on that day (e.g. all given back earlier), the
-   * ones of the last day they had are used, so every lease gets a label.
+   * ones of the last day they had are used. If none of them has ended either (e.g. only one that
+   * starts later), the name or the unit codes are empty.
    *
    * @param leaseIds the leases
    * @param referenceDate the reference date
