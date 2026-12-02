@@ -47,6 +47,7 @@ class SettlementBookingIntegrationTests {
   @Autowired MonthlyChargeService monthlyCharges;
   @Autowired PaymentService paymentService;
   @Autowired ChargeRepository charges;
+  @Autowired org.springframework.jdbc.core.JdbcTemplate jdbc;
 
   @BeforeEach
   void yearWithNinePaidPrepayments() {
@@ -128,7 +129,7 @@ class SettlementBookingIntegrationTests {
   }
 
   @Test
-  @DisplayName("F-25/F-46: a re-release books only the difference; a 0-booking reverses the result")
+  @DisplayName("F-25/F-46: a re-release books only the difference; result 0 keeps the closing")
   void reRelease() {
     ledger.bookSettlementResult(booking(1, "-100"));
     ledger.bookSettlementResult(booking(2, "-60"));
@@ -136,14 +137,73 @@ class SettlementBookingIntegrationTests {
     assertThat(balanceLines())
         .extracting(Charge::getAmount, Charge::getReleaseNumber)
         .containsExactly(tuple(Money.of("100"), 1), tuple(Money.of("-40"), 2));
-    assertThat(ofOrigin(ChargeOrigin.SETTLEMENT))
-        .as("closing unchanged: same open prepayments")
-        .filteredOn(c -> c.getChargeType() == ChargeType.PREPAYMENT_OPERATING)
-        .hasSize(3);
+    assertThat(closingLines()).as("closing unchanged: same open prepayments").hasSize(3);
 
     ledger.bookSettlementResult(booking(3, "0"));
-    assertThat(Money.sum(balanceLines().stream().map(Charge::getAmount).toList()))
-        .isEqualTo(Money.ZERO);
+    assertThat(sum(balanceLines())).isEqualTo(Money.ZERO);
+    assertThat(sum(closingLines())).isEqualTo(Money.of("-300"));
+  }
+
+  @Test
+  @DisplayName("F-25/F-46: reversing a lease taken out of the period reopens its prepayments")
+  void reversal() {
+    ledger.bookSettlementResult(booking(1, "-100"));
+
+    ledger.reverseSettlementResult(LEASE, PERIOD, 2);
+
+    assertThat(sum(balanceLines())).isEqualTo(Money.ZERO);
+    assertThat(sum(closingLines())).isEqualTo(Money.ZERO);
+    LocalDate reversedOn =
+        LocalDate.now(java.time.ZoneId.of("Europe/Berlin")); // due date of the reversal
+    assertThat(ledger.arrearsFor(LEASE, reversedOn).total())
+        .as("the 300 open prepayments are arrears again, the receivable is gone")
+        .isEqualTo(Money.of("300"));
+    int count = charges.findByLease(LEASE).size();
+    ledger.reverseSettlementResult(LEASE, PERIOD, 2);
+    assertThat(charges.findByLease(LEASE)).as("same release again").hasSize(count);
+  }
+
+  @Test
+  @DisplayName("F-46: a release that books nothing is still recorded, so a replay can't change it")
+  void releaseWithoutLinesIsRecorded() {
+    for (int month = 10; month <= 12; month++) {
+      paymentService.record(
+          new PaymentInput(LocalDate.of(2025, month, 5), new BigDecimal("100"), null, null, LEASE));
+    }
+    ledger.bookSettlementResult(booking(1, "0"));
+    assertThat(ofOrigin(ChargeOrigin.SETTLEMENT)).isEmpty();
+
+    ledger.bookSettlementResult(booking(1, "0"));
+    assertThatThrownBy(() -> ledger.bookSettlementResult(booking(1, "-10")))
+        .isInstanceOf(IllegalStateException.class);
+  }
+
+  @Test
+  @DisplayName("F-43/rule 3: the period's own credit note never counts as VZ_IST")
+  void ownCreditNoteIgnored() {
+    for (int month = 10; month <= 12; month++) {
+      paymentService.record(
+          new PaymentInput(LocalDate.of(2025, month, 5), new BigDecimal("100"), null, null, LEASE));
+    }
+    ledger.bookSettlementResult(booking(1, "200"));
+    jdbc.update(
+        "INSERT INTO charge (lease_id, month, due_date, charge_type, amount, origin)"
+            + " VALUES (?, '2025-12-01', '2026-09-01', 'PREPAYMENT_OPERATING', 100, 'CORRECTION')",
+        LEASE);
+
+    assertThat(ledger.prepaymentsFor(LEASE, YEAR_2025).get(0))
+        .extracting(PrepaymentSummary::due, PrepaymentSummary::paid)
+        .containsExactly(Money.of("1300"), Money.of("1200"));
+  }
+
+  private List<Charge> closingLines() {
+    return ofOrigin(ChargeOrigin.SETTLEMENT).stream()
+        .filter(c -> c.getChargeType() == ChargeType.PREPAYMENT_OPERATING)
+        .toList();
+  }
+
+  private static Money sum(List<Charge> lines) {
+    return Money.sum(lines.stream().map(Charge::getAmount).toList());
   }
 
   private SettlementBooking booking(int release, String balance) {

@@ -56,15 +56,27 @@ public interface LedgerService {
    * <p><b>Idempotent per release.</b> The key is (settlement period, lease, release number). The
    * ledger books the difference between {@link SettlementBooking#balance()} and what is already
    * booked for this period and lease, and recomputes the closing the same way. The same release
-   * number with the same balance again is a no-op. A balance of 0 after an earlier booking reverses
-   * it, so settlement sends a 0-booking for a lease that is no longer part of a re-released period.
-   * Publishes {@link LedgerChangedEvent}; settlement must not treat that event for its own booking
-   * as a data change.
+   * number with the same balance again is a no-op. A balance of 0 means "settled with result 0":
+   * the earlier balance is taken back, the closing stays. For a lease that is no longer part of a
+   * re-released period, use {@link #reverseSettlementResult}. Publishes {@link LedgerChangedEvent};
+   * settlement must not treat that event for its own booking as a data change.
    *
    * @throws IllegalStateException if this period and lease already have a higher release number
    *     booked, or the same release number with a different balance
    */
   void bookSettlementResult(SettlementBooking booking);
+
+  /**
+   * Takes back an earlier settlement booking of a lease that is no longer part of a re-released
+   * period (F-25, F-46): the balance and the closing of open prepayments are reversed with lines of
+   * this release, so the prepayments are open again. Nothing happens if the period was never booked
+   * for the lease; the same release again is a no-op.
+   *
+   * @param releaseNumber the new release of the period, higher than the booked one
+   * @throws IllegalStateException if a higher release is already booked, or this release was booked
+   *     as a result
+   */
+  void reverseSettlementResult(long leaseId, long settlementPeriodId, int releaseNumber);
 
   /**
    * Balances of all leases of a property at a reference date (F-23, R-14), e.g. for the property

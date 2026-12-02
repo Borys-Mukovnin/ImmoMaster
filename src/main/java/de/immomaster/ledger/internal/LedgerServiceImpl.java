@@ -70,6 +70,12 @@ class LedgerServiceImpl implements LedgerService {
   }
 
   @Override
+  @Transactional
+  public void reverseSettlementResult(long leaseId, long settlementPeriodId, int releaseNumber) {
+    settlement.reverse(leaseId, settlementPeriodId, releaseNumber);
+  }
+
+  @Override
   public List<LeaseBalance> balancesFor(long propertyId, LocalDate referenceDate) {
     List<LeaseBalance> result = new ArrayList<>();
     for (LeaseSummary lease : leasesUpTo(propertyId, referenceDate)) {

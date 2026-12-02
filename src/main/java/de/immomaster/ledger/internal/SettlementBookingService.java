@@ -8,12 +8,17 @@ import de.immomaster.ledger.LedgerChangedEvent;
 import de.immomaster.ledger.PrepaymentSummary;
 import de.immomaster.ledger.SettlementBooking;
 import de.immomaster.ledger.internal.Allocator.Result;
+import java.time.Clock;
+import java.time.LocalDate;
 import java.time.YearMonth;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -24,9 +29,11 @@ import org.springframework.transaction.annotation.Transactional;
  *
  * <ul>
  *   <li>VZ_SOLL and VZ_IST per month and prepayment type, at least 0 and VZ_IST ≤ VZ_SOLL, never
- *       counting the period's own settlement bookings (so a re-release sees the same values).
- *   <li>The settlement balance is booked per release: the difference to what earlier releases of
- *       the period booked. The open prepayments of the period are closed with negative lines.
+ *       counting the bookings of the settlement periods that cover these months (so a re-release
+ *       sees the same values).
+ *   <li>Every release is recorded ({@link SettlementBookingRecord}); the balance is booked as the
+ *       difference to earlier releases and the open prepayments of the period are closed. A
+ *       reversal (lease no longer part of the period) takes back both.
  * </ul>
  */
 @Service
@@ -41,29 +48,44 @@ class SettlementBookingService {
 
   private final ChargeRepository charges;
   private final PaymentRepository payments;
+  private final SettlementBookingRecordRepository records;
   private final AllocationService allocation;
   private final LeaseLock lock;
   private final ApplicationEventPublisher events;
+  private final Clock clock;
 
   SettlementBookingService(
       ChargeRepository charges,
       PaymentRepository payments,
+      SettlementBookingRecordRepository records,
       AllocationService allocation,
       LeaseLock lock,
-      ApplicationEventPublisher events) {
+      ApplicationEventPublisher events,
+      ObjectProvider<Clock> clock) {
     this.charges = charges;
     this.payments = payments;
+    this.records = records;
     this.allocation = allocation;
     this.lock = lock;
     this.events = events;
+    this.clock = clock.getIfAvailable(() -> Clock.system(ZoneId.of("Europe/Berlin")));
   }
 
   /** See {@link de.immomaster.ledger.LedgerService#prepaymentsFor}. */
   List<PrepaymentSummary> prepaymentsFor(long leaseId, DateRange period) {
     List<YearMonth> months = months(period);
-    List<Charge> all = charges.findByLease(leaseId);
-    Set<Long> ownPeriods = settlementPeriodsClosing(all, months);
-    List<Charge> considered = all.stream().filter(c -> !isOwnBooking(c, ownPeriods)).toList();
+    Set<Long> ownPeriods = new HashSet<>();
+    for (SettlementBookingRecord record : records.findByLease(leaseId)) {
+      if (record.getPeriod().overlaps(period)) {
+        ownPeriods.add(record.getSettlementPeriodId());
+      }
+    }
+    List<Charge> considered =
+        charges.findByLease(leaseId).stream()
+            .filter(c ->
+                !(c.getOrigin() == ChargeOrigin.SETTLEMENT
+                    && ownPeriods.contains(c.getSettlementPeriodId())))
+            .toList();
     Result result = allocate(leaseId, considered);
 
     List<PrepaymentSummary> summaries = new ArrayList<>();
@@ -92,75 +114,121 @@ class SettlementBookingService {
   /** See {@link de.immomaster.ledger.LedgerService#bookSettlementResult}. */
   @Transactional
   void book(SettlementBooking booking) {
-    long leaseId = booking.leaseId();
+    apply(
+        booking.leaseId(),
+        booking.settlementPeriodId(),
+        booking.releaseNumber(),
+        booking.period(),
+        booking.balance(),
+        booking.dueDate(),
+        false);
+  }
+
+  /** See {@link de.immomaster.ledger.LedgerService#reverseSettlementResult}. */
+  @Transactional
+  void reverse(long leaseId, long settlementPeriodId, int releaseNumber) {
+    SettlementBookingRecord latest =
+        records
+            .findFirstByLeaseIdAndSettlementPeriodIdOrderByReleaseNumberDesc(
+                leaseId, settlementPeriodId)
+            .orElse(null);
+    if (latest == null) {
+      return; // never booked: nothing to reverse
+    }
+    apply(
+        leaseId,
+        settlementPeriodId,
+        releaseNumber,
+        latest.getPeriod(),
+        Money.ZERO,
+        LocalDate.now(clock),
+        true);
+  }
+
+  private void apply(
+      long leaseId,
+      long periodId,
+      int releaseNumber,
+      DateRange period,
+      Money balance,
+      LocalDate dueDate,
+      boolean reversal) {
     lock.lock(leaseId);
+    Optional<SettlementBookingRecord> latest =
+        records.findFirstByLeaseIdAndSettlementPeriodIdOrderByReleaseNumberDesc(leaseId, periodId);
+    if (latest.isPresent()) {
+      SettlementBookingRecord last = latest.get();
+      if (releaseNumber < last.getReleaseNumber()) {
+        throw new IllegalStateException(
+            "Release "
+                + last.getReleaseNumber()
+                + " of settlement period "
+                + periodId
+                + " is already booked for lease "
+                + leaseId
+                + "; "
+                + releaseNumber
+                + " is older");
+      }
+      if (releaseNumber == last.getReleaseNumber()) {
+        if (last.isReversed() == reversal && last.getBalance().equals(balance)) {
+          return; // the same release again: nothing to do
+        }
+        throw new IllegalStateException(
+            "Release "
+                + releaseNumber
+                + " of settlement period "
+                + periodId
+                + " was booked for lease "
+                + leaseId
+                + " with another result");
+      }
+    }
+    records.save(
+        new SettlementBookingRecord(leaseId, periodId, releaseNumber, period, balance, reversal));
+
     List<Charge> all = charges.findByLease(leaseId);
     List<Charge> own =
         all.stream()
             .filter(c -> c.getOrigin() == ChargeOrigin.SETTLEMENT)
-            .filter(c -> Objects.equals(c.getSettlementPeriodId(), booking.settlementPeriodId()))
+            .filter(c -> Objects.equals(c.getSettlementPeriodId(), periodId))
             .toList();
+    Set<YearMonth> changed = new HashSet<>();
+
+    // Rule 6: the balance as the difference to what earlier releases booked.
     Money bookedBalance =
         Money.sum(
             own.stream()
                 .filter(c -> c.getChargeType() == ChargeType.SETTLEMENT_BALANCE)
                 .map(Charge::getAmount)
                 .toList());
-    Integer latest = own.stream().map(Charge::getReleaseNumber).max(Integer::compare).orElse(null);
-    if (latest != null) {
-      if (booking.releaseNumber() < latest) {
-        throw new IllegalStateException(
-            "Release "
-                + latest
-                + " of settlement period "
-                + booking.settlementPeriodId()
-                + " is already booked for lease "
-                + leaseId
-                + "; "
-                + booking.releaseNumber()
-                + " is older");
-      }
-      if (booking.releaseNumber() == latest) {
-        if (bookedBalance.equals(booking.chargeAmount())) {
-          return; // the same release again: nothing to do
-        }
-        throw new IllegalStateException(
-            "Release "
-                + latest
-                + " of settlement period "
-                + booking.settlementPeriodId()
-                + " was booked for lease "
-                + leaseId
-                + " with another balance");
-      }
-    }
-
-    Set<YearMonth> changed = new HashSet<>();
-    Money balanceDifference = booking.chargeAmount().minus(bookedBalance);
+    Money balanceDifference = balance.negate().minus(bookedBalance);
     if (!balanceDifference.isZero()) {
-      YearMonth month = YearMonth.from(booking.dueDate());
+      YearMonth month = YearMonth.from(dueDate);
       charges.save(
           Charge.settlement(
               leaseId,
               month,
-              booking.dueDate(),
+              dueDate,
               ChargeType.SETTLEMENT_BALANCE,
               balanceDifference,
-              booking.settlementPeriodId(),
-              booking.releaseNumber()));
+              periodId,
+              releaseNumber));
       changed.add(month);
     }
 
-    // Rule 5: close the open prepayments of the period; computed without the period's own lines.
-    List<YearMonth> months = months(booking.period());
+    // Rule 5: close the open prepayments of the period (computed without the period's own lines);
+    // a reversal takes the closing back.
     List<Charge> others = all.stream().filter(c -> !own.contains(c)).toList();
     Result result = allocate(leaseId, others);
-    for (YearMonth month : months) {
+    for (YearMonth month : months(period)) {
       for (ChargeType type : PREPAYMENT_TYPES) {
         Money open = Money.ZERO;
-        for (Charge c : others) {
-          if (c.getChargeType() == type && c.getMonth().equals(month)) {
-            open = open.plus(result.open().getOrDefault(c.getId(), Money.ZERO));
+        if (!reversal) {
+          for (Charge c : others) {
+            if (c.getChargeType() == type && c.getMonth().equals(month)) {
+              open = open.plus(result.open().getOrDefault(c.getId(), Money.ZERO));
+            }
           }
         }
         Money bookedClosing =
@@ -173,13 +241,7 @@ class SettlementBookingService {
         if (!difference.isZero()) {
           charges.save(
               Charge.settlement(
-                  leaseId,
-                  month,
-                  booking.dueDate(),
-                  type,
-                  difference,
-                  booking.settlementPeriodId(),
-                  booking.releaseNumber()));
+                  leaseId, month, dueDate, type, difference, periodId, releaseNumber));
           changed.add(month);
         }
       }
@@ -194,24 +256,6 @@ class SettlementBookingService {
         AllocationService.rows(considered),
         AllocationService.paymentRows(payments.findByLease(leaseId)),
         allocation.order());
-  }
-
-  /** Settlement periods that closed prepayments in these months: the period's own bookings. */
-  private static Set<Long> settlementPeriodsClosing(List<Charge> all, List<YearMonth> months) {
-    Set<Long> periods = new HashSet<>();
-    for (Charge c : all) {
-      if (c.getOrigin() == ChargeOrigin.SETTLEMENT
-          && c.getChargeType().isPrepayment()
-          && months.contains(c.getMonth())) {
-        periods.add(c.getSettlementPeriodId());
-      }
-    }
-    return periods;
-  }
-
-  private static boolean isOwnBooking(Charge c, Set<Long> ownPeriods) {
-    return c.getOrigin() == ChargeOrigin.SETTLEMENT
-        && ownPeriods.contains(c.getSettlementPeriodId());
   }
 
   /** The months that overlap the (closed) period, e.g. August for 15.08.–31.12. */

@@ -64,6 +64,15 @@ and `docs/spec/01.4-fachliche-entscheidungen.md`):
    recomputes the closing of rule 5 the same way. The same number with the same balance is a no-op; the same
    number with a different balance or a lower number is rejected. Settlement keeps the release counter in its
    own table (`settlement_period.release_number`, #101).
+   Every booked release is recorded (ledger table `settlement_booking`), also one that books no line, so a
+   replay can never change it, and the period's own lines (rule 3) are found by the recorded period dates.
+7. **Result 0 vs. reversal (F-46).** A booking with balance 0 means "settled with result 0": an earlier
+   balance of the period is taken back, the closing of rule 5 stays. A lease that is **no longer part** of a
+   re-released period is taken back with `reverseSettlementResult(lease, period, release)` instead: balance
+   and closing are reversed with lines of the new release (due today), so the prepayments are open arrears
+   again. Reversing a period that was never booked for the lease does nothing; the same release again is a
+   no-op; a release that is already booked as a result is rejected. Added 2026-12-02 in #17 (ledger lead);
+   settlement (#93) calls it for leases dropped from a re-release.
 
 ## Consequences
 - ledger #11/#12/#14/#15/#17 implement exactly this; the `LedgerService` Javadoc states it.
