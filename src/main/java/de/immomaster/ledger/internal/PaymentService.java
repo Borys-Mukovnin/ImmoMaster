@@ -6,6 +6,7 @@ import de.immomaster.common.iban.Iban;
 import de.immomaster.lease.LeasePartySummary;
 import de.immomaster.lease.LeaseService;
 import de.immomaster.lease.LeaseSummary;
+import de.immomaster.ledger.ChargeType;
 import de.immomaster.ledger.PaymentRecordedEvent;
 import de.immomaster.masterdata.PersonService;
 import de.immomaster.masterdata.PersonSummary;
@@ -47,16 +48,19 @@ public class PaymentService {
   private final LeaseService leases;
   private final PersonService persons;
   private final ApplicationEventPublisher events;
+  private final AllocationService allocation;
 
   PaymentService(
       PaymentRepository payments,
       LeaseService leases,
       PersonService persons,
-      ApplicationEventPublisher events) {
+      ApplicationEventPublisher events,
+      AllocationService allocation) {
     this.payments = payments;
     this.leases = leases;
     this.persons = persons;
     this.events = events;
+    this.allocation = allocation;
   }
 
   /**
@@ -81,8 +85,39 @@ public class PaymentService {
                 input.payerIban(),
                 input.remittanceInfo(),
                 input.leaseId()));
+    payment.designate(input.designation());
+    if (payment.getLeaseId() != null) {
+      allocation.reallocate(payment.getLeaseId()); // UC-07 step 3, E-03
+    }
     events.publishEvent(new PaymentRecordedEvent(payment.getId(), payment.getLeaseId()));
     return payment.getId();
+  }
+
+  /**
+   * Sets or removes the payment designation of a payment (UC-07 step 4, § 366 Abs. 1 BGB) and
+   * recomputes the allocation of its lease.
+   *
+   * @param designation e.g. {@code BASE_RENT} for "base rent only"; null = allocation per E-03
+   * @param version the version the clerk saw (F-85)
+   * @throws BusinessException if the payment doesn't exist
+   * @throws OptimisticLockingFailureException if the payment changed meanwhile
+   */
+  @Transactional
+  @PreAuthorize(WRITE_ROLES)
+  public void changeDesignation(long paymentId, ChargeType designation, long version) {
+    Payment payment =
+        payments
+            .findById(paymentId)
+            .orElseThrow(() -> new BusinessException("Die Zahlung wurde nicht gefunden."));
+    if (payment.getVersion() != version) {
+      throw new OptimisticLockingFailureException("payment " + paymentId + " changed meanwhile");
+    }
+    payment.designate(designation);
+    if (payment.getLeaseId() != null) {
+      payments.flush();
+      allocation.reallocate(payment.getLeaseId());
+    }
+    events.publishEvent(new PaymentRecordedEvent(paymentId, payment.getLeaseId()));
   }
 
   /**
@@ -108,6 +143,8 @@ public class PaymentService {
     }
     requireAssignableLease(leaseId);
     payment.assignTo(leaseId);
+    payments.flush();
+    allocation.reallocate(leaseId);
     events.publishEvent(new PaymentRecordedEvent(paymentId, leaseId));
   }
 
