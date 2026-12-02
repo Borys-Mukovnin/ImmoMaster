@@ -16,8 +16,8 @@ import java.util.stream.Collectors;
  * The settlement engine (Abrechnungs-Engine, F-42): pure calculation per spec 2.1.5, without Spring
  * or database access. Stateless and thread-safe.
  *
- * <p>Implemented so far: settlement period days (R-01) and usage segments including vacancy (R-02,
- * E-04).
+ * <p>Implemented so far: settlement period days (R-01), usage segments including vacancy (R-02,
+ * E-04), key units per segment (R-03) with degree days (R-04) and total units (R-05).
  */
 public final class SettlementEngine {
 
@@ -32,10 +32,13 @@ public final class SettlementEngine {
    * @param input the data of one settlement period
    * @return the result
    * @throws IllegalArgumentException if the input is inconsistent (see {@link
-   *     #usageSegments(SettlementInput)})
+   *     #usageSegments(SettlementInput)}), a WVZ value has no matching usage, or a degree-day table
+   *     is missing for a year of the period
    */
   public SettlementResult calculate(SettlementInput input) {
-    return new SettlementResult(periodDays(input.period()), usageSegments(input));
+    List<UsageSegment> segments = usageSegments(input);
+    return new SettlementResult(
+        periodDays(input.period()), segments, new KeyUnitCalculator(input).calculate(segments));
   }
 
   /**
