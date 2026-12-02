@@ -5,9 +5,12 @@ import java.math.BigDecimal;
 import java.util.Objects;
 
 /**
- * Fuel consumption and fuel costs of a property and year per FIFO (F-33, R-08, E-08). Amounts are
- * unrounded (R-12); {@link #closingValue()} is rounded to cents when it is stored as the next
- * year's opening stock.
+ * Fuel consumption and fuel costs of a property and year per FIFO (F-33, R-08, E-08).
+ *
+ * <p>The closing value is rounded to cents, because it is carried over as the next year's opening
+ * value (as in the Excel solution, 3,273.88 €). The fuel costs use the same rounded value, so the
+ * costs of consecutive years add up exactly to opening value plus deliveries (R-12: rounding on
+ * booking).
  *
  * @param propertyId the property
  * @param year the settlement year
@@ -16,8 +19,8 @@ import java.util.Objects;
  * @param deliveredQuantity sum of the deliveries in the year
  * @param deliveredAmount sum of the delivery amounts
  * @param closingQuantity stock read at 31.12.
- * @param closingValue value of the closing stock per FIFO: assigned backwards to the latest
- *     deliveries at their unit price, the rest to the opening stock at its average price
+ * @param closingValue value of the closing stock per FIFO, rounded to cents: assigned backwards to
+ *     the latest deliveries at their unit price, the rest to the opening stock at its average price
  * @param consumption opening + delivered − closing quantity
  * @param fuelCosts opening value + delivered amount − closing value
  */

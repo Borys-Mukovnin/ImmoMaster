@@ -72,6 +72,8 @@ final class FifoValuation {
     if (remaining.signum() > 0) {
       closingValue = closingValue.plus(openingValue.times(remaining).dividedBy(openingQuantity));
     }
+    // Rounded once, because it is carried over as next year's opening value (see FuelCosts).
+    closingValue = closingValue.rounded();
 
     return new FuelCosts(
         propertyId,
