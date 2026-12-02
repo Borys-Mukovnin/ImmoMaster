@@ -3,9 +3,9 @@ package de.immomaster.reporting.internal;
 import de.immomaster.reporting.Alert;
 import de.immomaster.reporting.AlertLevel;
 import de.immomaster.reporting.ArrearsEntry;
+import de.immomaster.reporting.internal.ArrearsEvaluator.EvaluatedArrears;
+import de.immomaster.reporting.internal.ArrearsEvaluator.LedgerNotReadyException;
 import de.immomaster.reporting.internal.ArrearsLevels.Evaluation;
-import de.immomaster.reporting.internal.ArrearsServiceImpl.EvaluatedArrears;
-import de.immomaster.reporting.internal.ArrearsServiceImpl.LedgerNotReadyException;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.time.format.DateTimeFormatter;
@@ -30,9 +30,9 @@ class ArrearsAlertSource implements AlertSource {
   private static final Logger log = LoggerFactory.getLogger(ArrearsAlertSource.class);
   private static final DateTimeFormatter GERMAN_DATE = DateTimeFormatter.ofPattern("dd.MM.yyyy");
 
-  private final ArrearsServiceImpl arrears;
+  private final ArrearsEvaluator arrears;
 
-  ArrearsAlertSource(ArrearsServiceImpl arrears) {
+  ArrearsAlertSource(ArrearsEvaluator arrears) {
     this.arrears = arrears;
   }
 

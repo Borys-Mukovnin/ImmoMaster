@@ -47,6 +47,15 @@
     .legend{font-size:.75rem;color:#555;margin:.25rem 0 0;display:flex;flex-wrap:wrap;gap:.4rem 1rem;align-items:center}
     .key-paid{display:inline-block;width:10px;height:10px;background:#1f5f9e;margin-right:-.6rem}
     .key-due{display:inline-block;width:14px;height:0;border-top:2px solid #222;margin-right:-.6rem}
+    table.mini{border-collapse:collapse;width:100%;font-size:.85rem}
+    table.mini th{background:#1f5f9e;color:#fff;text-align:left;padding:.35rem .5rem}
+    table.mini td{border-bottom:1px solid #d5dbe3;padding:.35rem .5rem;vertical-align:top}
+    table.mini .num{text-align:right}
+    table.mini .detail{font-size:.75rem;color:#555}
+    .badge{display:inline-block;border-radius:3px;padding:.1rem .45rem;font-size:.75rem;font-weight:600;white-space:nowrap}
+    .level-critical{background:#fde8e8;color:#8a1c1c}
+    .level-warning{background:#fff5d6;color:#6b4e00}
+    .level-info{background:#eaf2fb;color:#174a7c}
     .msg{padding:.6rem;border-radius:4px;margin:1rem 0}
     .err{background:#fde8e8;color:#8a1c1c}
     .info{background:#eaf2fb}
@@ -153,8 +162,23 @@
     </div>
     <div>
       <section class="card" id="arrears">
-        <h2>Rückstände</h2>
-        <p class="placeholder">Diese Übersicht wird noch ergänzt.</p>
+        <div class="card-head">
+          <h2>Rückstände</h2>
+          <a th:href="@{/reporting/arrears(propertyId=${propertyId},referenceDate=${referenceDate})}">Alle anzeigen ›</a>
+        </div>
+        <p th:if="${arrearsInfo}" class="placeholder" th:text="${arrearsInfo}"></p>
+        <p th:if="${arrearsRows != null and arrearsRows.isEmpty()}" class="placeholder">Keine Rückstände zum Stichtag.</p>
+        <table th:if="${arrearsRows != null and !arrearsRows.isEmpty()}" class="mini">
+          <thead><tr><th scope="col">Mietpartei</th><th scope="col" class="num">Betrag</th><th scope="col">Stufe</th></tr></thead>
+          <tbody>
+          <tr th:each="r : ${arrearsRows}">
+            <td><a th:href="@{/ledger/leases/{id}(id=${r.leaseId})}" th:text="${r.partyName}">Mietergemeinschaft2</a>
+              <div class="detail" th:text="${r.unitCodes} + ' · seit ' + ${r.since}">OG2_R · seit 05.01.2026</div></td>
+            <td class="num" th:text="${r.amount}">1.250,00 €</td>
+            <td><span th:class="'badge ' + ${r.levelCss}" th:text="${r.levelLabel}">kritisch</span></td>
+          </tr>
+          </tbody>
+        </table>
       </section>
       <section class="card" id="upcoming" style="margin-top:.75rem">
         <h2>Anstehende Termine</h2>

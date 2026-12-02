@@ -48,8 +48,8 @@ class ArrearsServiceImplTest {
   private SystemParameters parameters =
       SystemParameters.of(
           Map.of(
-              ArrearsServiceImpl.NOTICE_DAYS, "5",
-              ArrearsServiceImpl.WARNING_MONTHLY_RENTS, "1"));
+              ArrearsEvaluator.NOTICE_DAYS, "5",
+              ArrearsEvaluator.WARNING_MONTHLY_RENTS, "1"));
 
   @BeforeEach
   void labels() {
@@ -196,8 +196,8 @@ class ArrearsServiceImplTest {
     parameters =
         SystemParameters.of(
             Map.of(
-                ArrearsServiceImpl.NOTICE_DAYS, "10",
-                ArrearsServiceImpl.WARNING_MONTHLY_RENTS, "1"));
+                ArrearsEvaluator.NOTICE_DAYS, "10",
+                ArrearsEvaluator.WARNING_MONTHLY_RENTS, "1"));
     when(queries.propertyIds(null)).thenReturn(List.of(PROPERTY_A));
     when(ledger.arrearsOfProperty(PROPERTY_A, REFERENCE_DATE))
         .thenReturn(List.of(arrears(11, open(DEC, DEC_DUE, "650.00"))));
@@ -208,7 +208,7 @@ class ArrearsServiceImplTest {
   }
 
   private ArrearsServiceImpl service() {
-    return new ArrearsServiceImpl(ledger, leases, queries, parameters);
+    return new ArrearsServiceImpl(new ArrearsEvaluator(ledger, leases, queries, parameters));
   }
 
   private void rent(long leaseId, String amount) {

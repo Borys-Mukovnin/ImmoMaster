@@ -66,6 +66,60 @@ class DashboardPageTests {
   @MockitoBean DashboardService dashboard;
   @MockitoBean AlertService alerts;
   @MockitoBean PropertyService properties;
+  @MockitoBean ArrearsService arrears;
+
+  @Test
+  @DisplayName(
+      "F-61: dashboard card 'Rückstände' shows the top 5 by level and amount with 'Alle"
+          + " anzeigen ›' (figure 7)")
+  void arrearsCard() throws Exception {
+    List<ArrearsEntry> entries = new java.util.ArrayList<>();
+    entries.add(
+        new ArrearsEntry(
+            6,
+            "V-2017-001",
+            9001,
+            "Mietergemeinschaft2",
+            "OG2_R",
+            Money.of("1250.00"),
+            LocalDate.of(2026, 1, 6),
+            AlertLevel.CRITICAL));
+    for (int i = 1; i <= 5; i++) {
+      entries.add(
+          new ArrearsEntry(
+              100 + i,
+              "V-INFO-" + i,
+              9001,
+              "Mieter" + (10 + i),
+              "EG_" + i,
+              Money.of("30.00"),
+              LocalDate.of(2026, 2, 4),
+              AlertLevel.INFO));
+    }
+    when(arrears.arrears(9001L, DATE)).thenReturn(entries);
+
+    String html = page("/dashboard?propertyId=9001&referenceDate=2026-02-28", "CLERK");
+
+    assertThat(html)
+        .contains("Mietergemeinschaft2", "OG2_R · seit 06.01.2026", "1.250,00 €")
+        .contains("badge level-critical", ">kritisch<", "href=\"/ledger/leases/6\"")
+        .contains("Mieter14", "badge level-info")
+        .doesNotContain("Mieter15")
+        .contains(
+            "/reporting/arrears?propertyId=9001&amp;referenceDate=2026-02-28", "Alle anzeigen ›");
+  }
+
+  @Test
+  @DisplayName("F-61: while the ledger is not ready the card says so instead of failing (#15)")
+  void arrearsCardWithoutLedger() throws Exception {
+    when(arrears.arrears(any(), any()))
+        .thenThrow(
+            new ArrearsUnavailableException(
+                new UnsupportedOperationException("Ledger not implemented yet: TODO #15")));
+
+    assertThat(page("/dashboard", "CLERK"))
+        .contains("Rückstände können angezeigt werden, sobald das Mietkonto fertig ist.");
+  }
 
   @BeforeEach
   void setUp() {
