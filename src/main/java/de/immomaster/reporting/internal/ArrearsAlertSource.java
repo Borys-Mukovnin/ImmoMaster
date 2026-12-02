@@ -5,6 +5,7 @@ import de.immomaster.reporting.AlertLevel;
 import de.immomaster.reporting.ArrearsEntry;
 import de.immomaster.reporting.internal.ArrearsLevels.Evaluation;
 import de.immomaster.reporting.internal.ArrearsServiceImpl.EvaluatedArrears;
+import de.immomaster.reporting.internal.ArrearsServiceImpl.LedgerNotReadyException;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.time.format.DateTimeFormatter;
@@ -40,7 +41,7 @@ class ArrearsAlertSource implements AlertSource {
     List<EvaluatedArrears> evaluated;
     try {
       evaluated = arrears.evaluate(propertyId, referenceDate);
-    } catch (UnsupportedOperationException e) {
+    } catch (LedgerNotReadyException e) {
       // TODO #15: the ledger's arrears API is still a stub; without this the dashboard would fail.
       log.debug("Arrears alerts skipped: {}", e.getMessage());
       return List.of();

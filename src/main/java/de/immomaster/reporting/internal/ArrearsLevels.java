@@ -78,12 +78,13 @@ record ArrearsLevels(int noticeDays, BigDecimal warningMonthlyRents) {
 
   /**
    * § 543 Abs. 2 Nr. 3 BGB: (a) two consecutive due dates with open rent of more than one monthly
-   * rent together (§ 569 Abs. 3 Nr. 1 BGB), or (b) open rent of at least two monthly rents.
+   * rent together (§ 569 Abs. 3 Nr. 1 BGB), or (b) open rent in at least two months (so over more
+   * than two due dates) of at least two monthly rents.
    */
   private static boolean isTerminationGround(
       TreeMap<YearMonth, Money> openRentByMonth, Money monthlyRent) {
     Money total = Money.sum(openRentByMonth.values());
-    if (total.compareTo(monthlyRent.times(2)) >= 0) {
+    if (openRentByMonth.size() >= 2 && total.compareTo(monthlyRent.times(2)) >= 0) {
       return true;
     }
     for (Map.Entry<YearMonth, Money> month : openRentByMonth.entrySet()) {

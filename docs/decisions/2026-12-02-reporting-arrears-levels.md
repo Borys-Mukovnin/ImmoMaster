@@ -31,7 +31,7 @@ which rent applies after the lease has ended.
    (`ChargeType.isRent()`; a settlement back payment is not rent), grouped by the month they belong to
    (one month = one due date of the rent):
    - (a) two consecutive months both have open rent, and their sum is **more than** one monthly rent; or
-   - (b) the open rent of all months together is **at least** two monthly rents.
+   - (b) rent is open in at least two months (so the arrears span more than two due dates), and the open rent of all months together is **at least** two monthly rents.
 
    The same rule applies to garage/parking leases. § 569 Abs. 3 Nr. 1 only covers housing, but the
    "nicht unerheblicher Teil" of § 543 is read the same way in practice, and a stricter rule there

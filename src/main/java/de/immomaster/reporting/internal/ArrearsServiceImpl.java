@@ -33,9 +33,8 @@ class ArrearsServiceImpl implements ArrearsService {
   static final String WARNING_MONTHLY_RENTS = "reporting.arrears-warning-monthly-rents";
 
   private static final Comparator<EvaluatedArrears> ORDER =
-      Comparator.comparing((EvaluatedArrears a) -> a.entry().level().ordinal())
-          .reversed()
-          .thenComparing((EvaluatedArrears a) -> a.entry().amount(), Comparator.reverseOrder())
+      Comparator.comparing((EvaluatedArrears a) -> a.entry().level(), Comparator.reverseOrder())
+          .thenComparing(a -> a.entry().amount(), Comparator.reverseOrder())
           .thenComparing(a -> a.entry().leaseNumber());
 
   private final LedgerService ledger;
@@ -63,9 +62,14 @@ class ArrearsServiceImpl implements ArrearsService {
   /**
    * Like {@link #arrears(Long, LocalDate)}, with what led to each level, for the alert texts.
    *
+   * <p>Deliberately not {@code @Transactional}: it runs in the caller's transaction (the alert
+   * service's or {@link #arrears}'s). An interceptor here would mark the alert service's
+   * transaction rollback-only on {@link LedgerNotReadyException}, and the dashboard would fail on
+   * commit although the alert source handles the exception.
+   *
    * @return in the order of {@link #arrears(Long, LocalDate)}
+   * @throws LedgerNotReadyException while the ledger's arrears API is still a stub (#15)
    */
-  @Transactional(readOnly = true)
   List<EvaluatedArrears> evaluate(Long propertyId, LocalDate referenceDate) {
     Objects.requireNonNull(referenceDate, "referenceDate");
     // Read on every call, so a threshold the administrator changes applies at once (F-84).
@@ -74,7 +78,7 @@ class ArrearsServiceImpl implements ArrearsService {
             parameters.getInt(NOTICE_DAYS), parameters.getDecimal(WARNING_MONTHLY_RENTS));
     List<PropertyArrears> found = new ArrayList<>();
     for (long property : queries.propertyIds(propertyId)) {
-      for (Arrears arrears : ledger.arrearsOfProperty(property, referenceDate)) {
+      for (Arrears arrears : arrearsOfProperty(property, referenceDate)) {
         found.add(new PropertyArrears(property, arrears));
       }
     }
@@ -121,6 +125,22 @@ class ArrearsServiceImpl implements ArrearsService {
             .filter(component -> component.validWithinMonth().contains(day))
             .map(MonthlyRentComponent::monthlyAmount)
             .toList());
+  }
+
+  // TODO #15: remove the catch and LedgerNotReadyException once the ledger stub is replaced.
+  private List<Arrears> arrearsOfProperty(long propertyId, LocalDate referenceDate) {
+    try {
+      return ledger.arrearsOfProperty(propertyId, referenceDate);
+    } catch (UnsupportedOperationException e) {
+      throw new LedgerNotReadyException(e);
+    }
+  }
+
+  /** The ledger does not provide arrears yet (stub until #15). */
+  static final class LedgerNotReadyException extends RuntimeException {
+    LedgerNotReadyException(UnsupportedOperationException cause) {
+      super(cause.getMessage(), cause);
+    }
   }
 
   private record PropertyArrears(long propertyId, Arrears arrears) {}
