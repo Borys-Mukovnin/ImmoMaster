@@ -45,6 +45,7 @@ class LedgerServiceIntegrationTests {
   @Autowired LedgerService ledger;
   @Autowired MonthlyChargeService chargeService;
   @Autowired PaymentService paymentService;
+  @Autowired org.springframework.jdbc.core.JdbcTemplate jdbc;
 
   @BeforeEach
   void octoberAndNovemberWithT20Payment() {
@@ -78,6 +79,39 @@ class LedgerServiceIntegrationTests {
         .isEqualTo(Money.of("700"));
     assertThat(ledger.arrearsFor(LEASE, LocalDate.of(2025, 9, 30)).isEmpty()).isTrue();
     assertThat(ledger.balancesFor(PROPERTY, LocalDate.of(2025, 9, 30))).isEmpty();
+  }
+
+  @Test
+  @DisplayName("R-14/rule 1: a correction is its own arrears item, counted only from its due date")
+  void correctionWithOwnDueDate() {
+    jdbc.update(
+        "INSERT INTO charge (lease_id, month, due_date, charge_type, amount, origin)"
+            + " VALUES (?, '2025-10-01', '2026-01-15', 'BASE_RENT', 25, 'CORRECTION')",
+        LEASE);
+
+    assertThat(ledger.arrearsFor(LEASE, LocalDate.of(2026, 1, 14)).items())
+        .extracting(ArrearsItem::month, ArrearsItem::dueDate)
+        .doesNotContain(tuple(YearMonth.of(2025, 10), LocalDate.of(2026, 1, 15)));
+    assertThat(ledger.arrearsFor(LEASE, LocalDate.of(2026, 1, 15)).items())
+        .extracting(ArrearsItem::month, ArrearsItem::dueDate, ArrearsItem::due)
+        .contains(
+            tuple(YearMonth.of(2025, 10), LocalDate.of(2025, 10, 6), Money.of("500")),
+            tuple(YearMonth.of(2025, 10), LocalDate.of(2026, 1, 15), Money.of("25")));
+  }
+
+  @Test
+  @DisplayName("R-14/rule 4: a credit (negative charge) due after the reference date isn't applied")
+  void creditAfterReferenceDate() {
+    jdbc.update(
+        "INSERT INTO charge (lease_id, month, due_date, charge_type, amount, origin)"
+            + " VALUES (?, '2025-10-01', '2025-12-10', 'BASE_RENT', -50, 'CORRECTION')",
+        LEASE);
+
+    assertThat(ledger.arrearsFor(LEASE, LocalDate.of(2025, 10, 31)).total())
+        .isEqualTo(Money.of("50"));
+    assertThat(ledger.arrearsFor(LEASE, LocalDate.of(2025, 12, 10)).items())
+        .as("the -50 now reduces October's base rent")
+        .noneMatch(i -> i.month().equals(YearMonth.of(2025, 10)));
   }
 
   @Test

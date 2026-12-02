@@ -6,6 +6,7 @@ import de.immomaster.lease.LeaseService;
 import de.immomaster.lease.LeaseSummary;
 import de.immomaster.ledger.Arrears;
 import de.immomaster.ledger.ArrearsItem;
+import de.immomaster.ledger.ChargeOrigin;
 import de.immomaster.ledger.LeaseBalance;
 import de.immomaster.ledger.LedgerService;
 import de.immomaster.ledger.MonthlyIncome;
@@ -40,19 +41,16 @@ class LedgerServiceImpl implements LedgerService {
 
   private final ChargeRepository charges;
   private final PaymentRepository payments;
-  private final PaymentAllocationRepository allocations;
   private final AllocationService allocation;
   private final LeaseService leases;
 
   LedgerServiceImpl(
       ChargeRepository charges,
       PaymentRepository payments,
-      PaymentAllocationRepository allocations,
       AllocationService allocation,
       LeaseService leases) {
     this.charges = charges;
     this.payments = payments;
-    this.allocations = allocations;
     this.allocation = allocation;
     this.leases = leases;
   }
@@ -102,25 +100,32 @@ class LedgerServiceImpl implements LedgerService {
     Map<YearMonth, Money> due = new HashMap<>();
     Map<YearMonth, Money> paid = new HashMap<>();
     for (LeaseSummary lease : leasesUpTo(propertyId, year.atMonth(12).atEndOfMonth())) {
-      for (Payment payment : payments.findByLease(lease.id())) {
+      List<Payment> leasePayments = payments.findByLease(lease.id());
+      for (Payment payment : leasePayments) {
         if (payment.getPaymentDate().getYear() == year.getValue()) {
           received.merge(
               YearMonth.from(payment.getPaymentDate()), payment.getAmount(), Money::plus);
         }
       }
-      Map<Long, Money> allocatedPerCharge = new HashMap<>();
-      allocations
-          .findByLease(lease.id())
-          .forEach(a -> allocatedPerCharge.merge(a.getChargeId(), a.getAmount(), Money::plus));
-      for (Charge charge : charges.findByLease(lease.id())) {
-        if (charge.getMonth().getYear() != year.getValue() || !charge.getChargeType().isRent()) {
+      // Rent charges without settlement lines (results and closings); paid = settled by payments
+      // and credits, as the allocation computes it (net - open).
+      List<Charge> rentCharges =
+          charges.findByLease(lease.id()).stream()
+              .filter(c -> c.getChargeType().isRent() && c.getOrigin() != ChargeOrigin.SETTLEMENT)
+              .toList();
+      Result result =
+          Allocator.allocate(
+              AllocationService.rows(rentCharges),
+              AllocationService.paymentRows(leasePayments),
+              allocation.order());
+      for (Charge charge : rentCharges) {
+        if (charge.getMonth().getYear() != year.getValue()) {
           continue;
         }
-        due.merge(charge.getMonth(), charge.getAmount(), Money::plus);
-        paid.merge(
-            charge.getMonth(),
-            allocatedPerCharge.getOrDefault(charge.getId(), Money.ZERO),
-            Money::plus);
+        Money net = result.net().getOrDefault(charge.getId(), Money.ZERO);
+        Money open = result.open().getOrDefault(charge.getId(), Money.ZERO);
+        due.merge(charge.getMonth(), net, Money::plus);
+        paid.merge(charge.getMonth(), net.minus(open), Money::plus);
       }
     }
     List<MonthlyIncome> result = new ArrayList<>();
