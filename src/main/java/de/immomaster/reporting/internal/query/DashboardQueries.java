@@ -2,6 +2,7 @@ package de.immomaster.reporting.internal.query;
 
 import de.immomaster.masterdata.UnitType;
 import java.math.BigDecimal;
+import java.sql.Types;
 import java.time.LocalDate;
 import java.time.Year;
 import java.util.List;
@@ -22,8 +23,19 @@ public class DashboardQueries {
   private static final String ACTIVE_LEASE =
       "l.draft = FALSE AND l.start_date <= :date AND (l.end_date IS NULL OR l.end_date >= :date)";
 
+  /**
+   * One property if an ID is given (even a deactivated one: the user chose it), otherwise all
+   * <em>active</em> properties. A deactivated (e.g. sold) property no longer counts in "all"
+   * (F-01).
+   */
   private static final String PROPERTY_FILTER =
-      "(CAST(:propertyId AS BIGINT) IS NULL OR ru.property_id = :propertyId)";
+      "(ru.property_id = :propertyId OR (CAST(:propertyId AS BIGINT) IS NULL"
+          + " AND EXISTS (SELECT 1 FROM property p WHERE p.id = ru.property_id AND p.active)))";
+
+  /** Unit is part of the stock on the date (rentable from/until, F-02). */
+  private static final String RENTABLE =
+      "(ru.rentable_from IS NULL OR ru.rentable_from <= :date)"
+          + " AND (ru.rentable_until IS NULL OR ru.rentable_until >= :date)";
 
   private final NamedParameterJdbcTemplate jdbc;
 
@@ -40,8 +52,8 @@ public class DashboardQueries {
         "SELECT ru.id, ru.unit_type, ru.living_area FROM rental_unit ru"
             + " WHERE "
             + PROPERTY_FILTER
-            + " AND (ru.rentable_from IS NULL OR ru.rentable_from <= :date)"
-            + " AND (ru.rentable_until IS NULL OR ru.rentable_until >= :date)";
+            + " AND "
+            + RENTABLE;
     return jdbc.query(
         sql,
         params(propertyId).addValue("date", date),
@@ -52,7 +64,11 @@ public class DashboardQueries {
                 rs.getBigDecimal("living_area")));
   }
 
-  /** Lease units valid on the date that belong to active leases. */
+  /**
+   * Lease units valid on the date that belong to active leases. Not limited to units in stock: a
+   * lease and its rent count while the contract runs (as in the ledger); a unit outside its
+   * rentable period only drops out of the area and vacancy figures.
+   */
   public List<OccupancyRow> occupancies(Long propertyId, LocalDate date) {
     String sql =
         "SELECT l.id AS lease_id, l.lease_type, lu.rental_unit_id, lu.share"
@@ -130,7 +146,7 @@ public class DashboardQueries {
   }
 
   private static MapSqlParameterSource params(Long propertyId) {
-    return new MapSqlParameterSource().addValue("propertyId", propertyId, java.sql.Types.BIGINT);
+    return new MapSqlParameterSource().addValue("propertyId", propertyId, Types.BIGINT);
   }
 
   /** A unit in stock on the reference date. */

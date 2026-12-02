@@ -30,6 +30,7 @@ class DashboardKeyFiguresIntegrationTests {
 
   private static final long REFERENCE_PROPERTY = 9001;
   private static final long VACANCY_PROPERTY = 9002;
+  private static final long DEACTIVATED_PROPERTY = 9003;
   private static final LocalDate END_2025 = LocalDate.of(2025, 12, 31);
 
   @Autowired DashboardService dashboard;
@@ -114,11 +115,11 @@ class DashboardKeyFiguresIntegrationTests {
   }
 
   @Test
-  @DisplayName("F-60: 'all properties' adds up the figures of every property")
+  @DisplayName("F-60: 'all properties' adds up the figures of every active property")
   void allPropertiesIsSumOfProperties() {
     DashboardFigures all = dashboard.keyFigures(null, END_2025);
     List<DashboardFigures> perProperty =
-        jdbc.queryForList("SELECT id FROM property", Long.class).stream()
+        jdbc.queryForList("SELECT id FROM property WHERE active", Long.class).stream()
             .map(id -> dashboard.keyFigures(id, END_2025))
             .toList();
 
@@ -137,6 +138,37 @@ class DashboardKeyFiguresIntegrationTests {
             perProperty.stream()
                 .map(DashboardFigures::rentedArea)
                 .reduce(BigDecimal.ZERO, BigDecimal::add));
+  }
+
+  @Test
+  @DisplayName("F-60/F-01: a deactivated property is left out of 'all' but shows when chosen")
+  void deactivatedProperty() {
+    DashboardFigures sold = dashboard.keyFigures(DEACTIVATED_PROPERTY, END_2025);
+    DashboardFigures all = dashboard.keyFigures(null, END_2025);
+    List<DashboardFigures> everyProperty =
+        jdbc.queryForList("SELECT id FROM property", Long.class).stream()
+            .map(id -> dashboard.keyFigures(id, END_2025))
+            .toList();
+
+    assertThat(sold.activeLeases()).isEqualTo(1);
+    assertThat(sold.persons()).isZero();
+    assertThat(sold.unitCount()).isEqualTo(1);
+    assertThat(sold.baseRent()).isEqualTo(Money.of("500"));
+    assertThat(all.activeLeases())
+        .isEqualTo(
+            everyProperty.stream().mapToInt(DashboardFigures::activeLeases).sum()
+                - sold.activeLeases());
+    assertThat(all.unitCount())
+        .isEqualTo(
+            everyProperty.stream().mapToInt(DashboardFigures::unitCount).sum() - sold.unitCount());
+    assertThat(all.baseRent())
+        .isEqualTo(
+            Money.sum(everyProperty.stream().map(DashboardFigures::baseRent).toList())
+                .minus(sold.baseRent()));
+    assertThat(all.yearlyBaseRentDue())
+        .isEqualTo(
+            Money.sum(everyProperty.stream().map(DashboardFigures::yearlyBaseRentDue).toList())
+                .minus(sold.yearlyBaseRentDue()));
   }
 
   @Test

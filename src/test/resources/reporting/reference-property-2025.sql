@@ -108,3 +108,20 @@ VALUES (9411, 9311, '2024-01-01', 1, 'NEW_LEASE'), (9412, 9312, '2025-01-01', 1,
 
 INSERT INTO rent_component (condition_period_id, component_type, monthly_amount) VALUES
   (9411, 'BASE_RENT', 400), (9412, 'BASE_RENT', 350), (9413, 'BASE_RENT', 350), (9414, 'BASE_RENT', 999);
+
+-- Third property, deactivated (sold, F-01): one let flat. Counts only when chosen explicitly, never in "all".
+INSERT INTO property (id, name, street, house_number, postal_code, city, active) OVERRIDING SYSTEM VALUE
+VALUES (9003, 'Verkauftes Haus', 'Teststraße', '3', '42651', 'Solingen', FALSE);
+
+INSERT INTO rental_unit (id, property_id, code, unit_type, living_area) OVERRIDING SYSTEM VALUE
+VALUES (9141, 9003, 'A', 'APARTMENT', 70);
+
+INSERT INTO lease (id, lease_number, lease_type, start_date, draft) OVERRIDING SYSTEM VALUE
+VALUES (9321, 'V-2023-200', 'RESIDENTIAL', '2023-01-01', FALSE);
+
+INSERT INTO lease_unit (lease_id, rental_unit_id, share, valid_from) VALUES (9321, 9141, 1, '2023-01-01');
+
+INSERT INTO condition_period (id, lease_id, valid_from, household_size, change_reason) OVERRIDING SYSTEM VALUE
+VALUES (9421, 9321, '2023-01-01', 1, 'NEW_LEASE');
+
+INSERT INTO rent_component (condition_period_id, component_type, monthly_amount) VALUES (9421, 'BASE_RENT', 500);
