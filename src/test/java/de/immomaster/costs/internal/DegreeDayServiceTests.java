@@ -28,6 +28,7 @@ import org.mockito.Mockito;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.test.context.support.WithMockUser;
@@ -78,7 +79,7 @@ class DegreeDayServiceTests {
   @Test
   @DisplayName("F-37: a table with 12 values summing to 1,000 is stored and read back")
   void saveAndRead() {
-    degreeDays.saveTable(2025, TABLE_2025);
+    degreeDays.saveTable(2025, TABLE_2025, null);
     em.flush();
     em.clear();
     assertThat(degreeDays.validFromYears()).containsExactly(2025);
@@ -92,8 +93,10 @@ class DegreeDayServiceTests {
   @DisplayName("F-37: the table valid for a year is the newest one not after that year")
   void tableFor() {
     degreeDays.saveTable(
-        2020, values("100", "100", "80", "80", "80", "80", "80", "80", "80", "80", "80", "80"));
-    degreeDays.saveTable(2025, TABLE_2025);
+        2020,
+        values("100", "100", "80", "80", "80", "80", "80", "80", "80", "80", "80", "80"),
+        null);
+    degreeDays.saveTable(2025, TABLE_2025, null);
     assertThat(degreeDays.tableFor(2019)).isEmpty();
     assertThat(degreeDays.tableFor(2024))
         .get()
@@ -110,21 +113,51 @@ class DegreeDayServiceTests {
   }
 
   @Test
-  @DisplayName("F-37/F-85: saving again replaces the 12 rows and bumps every row's version")
+  @DisplayName("F-37: saving again with the current version replaces the 12 rows")
   void replace() {
-    degreeDays.saveTable(2025, TABLE_2025);
+    degreeDays.saveTable(2025, TABLE_2025, null);
     em.flush();
-    long versionBefore = factors.findByValidFromYearOrderByMonthAsc(2025).getFirst().getVersion();
+    long versionBefore = degreeDays.tableVersion(2025).orElseThrow();
     List<BigDecimal> changed = new ArrayList<>(TABLE_2025);
     changed.set(0, new BigDecimal("160"));
     changed.set(1, new BigDecimal("160"));
-    degreeDays.saveTable(2025, changed);
+    degreeDays.saveTable(2025, changed, versionBefore);
     em.flush();
     em.clear();
     List<DegreeDayFactor> rows = factors.findByValidFromYearOrderByMonthAsc(2025);
     assertThat(rows).hasSize(12);
     assertThat(rows.getFirst().getPerMille()).isEqualByComparingTo("160");
-    assertThat(rows.getFirst().getVersion()).isEqualTo(versionBefore + 1);
+    assertThat(degreeDays.tableVersion(2025)).contains(versionBefore + 1);
+    assertThat(degreeDays.tableVersion(2024)).isEmpty();
+  }
+
+  @Test
+  @DisplayName("F-85: a save based on an outdated version is rejected instead of overwriting")
+  void optimisticLocking() {
+    degreeDays.saveTable(2025, TABLE_2025, null);
+    em.flush();
+    long seenByBoth = degreeDays.tableVersion(2025).orElseThrow();
+    List<BigDecimal> firstUsersChange = new ArrayList<>(TABLE_2025);
+    firstUsersChange.set(0, new BigDecimal("160"));
+    firstUsersChange.set(1, new BigDecimal("160"));
+    degreeDays.saveTable(2025, firstUsersChange, seenByBoth); // first user saves a change
+    em.flush();
+    assertThatThrownBy(() -> degreeDays.saveTable(2025, TABLE_2025, seenByBoth))
+        .isInstanceOf(OptimisticLockingFailureException.class);
+    // two users creating the same new year: the second one is told, no unique-key error
+    assertThatThrownBy(() -> degreeDays.saveTable(2025, TABLE_2025, null))
+        .isInstanceOf(OptimisticLockingFailureException.class);
+  }
+
+  @Test
+  @DisplayName("BR-07: a value above 1,000 is rejected")
+  void valueAbove1000() {
+    List<BigDecimal> tooHigh = new ArrayList<>(java.util.Collections.nCopies(12, BigDecimal.ZERO));
+    tooHigh.set(0, new BigDecimal("1001"));
+    tooHigh.set(1, new BigDecimal("-1"));
+    assertThatThrownBy(() -> degreeDays.saveTable(2025, tooHigh, null))
+        .isInstanceOf(BusinessException.class)
+        .hasMessageContaining("zwischen 0 und 1.000");
   }
 
   @Test
@@ -132,30 +165,30 @@ class DegreeDayServiceTests {
   void br07() {
     List<BigDecimal> sum999 = new ArrayList<>(TABLE_2025);
     sum999.set(0, new BigDecimal("169"));
-    assertThatThrownBy(() -> degreeDays.saveTable(2025, sum999))
+    assertThatThrownBy(() -> degreeDays.saveTable(2025, sum999, null))
         .isInstanceOf(BusinessException.class)
         .hasMessageContaining("genau 1.000")
         .hasMessageContaining("999");
     List<BigDecimal> negative = new ArrayList<>(TABLE_2025);
     negative.set(0, new BigDecimal("-1"));
     negative.set(1, new BigDecimal("321"));
-    assertThatThrownBy(() -> degreeDays.saveTable(2025, negative))
+    assertThatThrownBy(() -> degreeDays.saveTable(2025, negative, null))
         .isInstanceOf(BusinessException.class)
         .hasMessageContaining("zwischen 0 und 1.000");
-    assertThatThrownBy(() -> degreeDays.saveTable(2025, TABLE_2025.subList(0, 11)))
+    assertThatThrownBy(() -> degreeDays.saveTable(2025, TABLE_2025.subList(0, 11), null))
         .isInstanceOf(BusinessException.class)
         .hasMessageContaining("12 Monate");
     List<BigDecimal> withNull = new ArrayList<>(TABLE_2025);
     withNull.set(5, null);
-    assertThatThrownBy(() -> degreeDays.saveTable(2025, withNull))
+    assertThatThrownBy(() -> degreeDays.saveTable(2025, withNull, null))
         .isInstanceOf(BusinessException.class);
     List<BigDecimal> tooPrecise = new ArrayList<>(TABLE_2025);
     tooPrecise.set(0, new BigDecimal("169.9995"));
     tooPrecise.set(1, new BigDecimal("150.0005"));
-    assertThatThrownBy(() -> degreeDays.saveTable(2025, tooPrecise))
+    assertThatThrownBy(() -> degreeDays.saveTable(2025, tooPrecise, null))
         .isInstanceOf(BusinessException.class)
         .hasMessageContaining("Nachkommastellen");
-    assertThatThrownBy(() -> degreeDays.saveTable(1999, TABLE_2025))
+    assertThatThrownBy(() -> degreeDays.saveTable(1999, TABLE_2025, null))
         .isInstanceOf(BusinessException.class)
         .hasMessageContaining("Gültigkeitsjahr");
     assertThat(degreeDays.validFromYears()).isEmpty();
@@ -164,24 +197,24 @@ class DegreeDayServiceTests {
   @Test
   @DisplayName("BR-08: a table is rejected if a property has a released period in its years")
   void settlementLock() {
-    degreeDays.saveTable(2026, TABLE_2025);
+    degreeDays.saveTable(2026, TABLE_2025, null);
     // 2025 is released: a table from 2025 applies to 2025 only (2026 has its own table)
     Mockito.doReturn(true)
         .when(lock)
         .isLocked(eq(propertyId), argThat((DateRange r) -> r.contains(LocalDate.of(2025, 6, 1))));
-    assertThatThrownBy(() -> degreeDays.saveTable(2025, TABLE_2025))
+    assertThatThrownBy(() -> degreeDays.saveTable(2025, TABLE_2025, null))
         .isInstanceOf(SettlementPeriodLockedException.class);
     // a table from 2027 does not touch 2025
-    degreeDays.saveTable(2027, TABLE_2025);
+    degreeDays.saveTable(2027, TABLE_2025, null);
     assertThat(degreeDays.validFromYears()).containsExactly(2026, 2027);
   }
 
   @Test
   @DisplayName("2.3.3: saving notifies settlement for every property and affected year")
   void events() {
-    degreeDays.saveTable(2026, TABLE_2025);
+    degreeDays.saveTable(2026, TABLE_2025, null);
     events.clear();
-    degreeDays.saveTable(2024, TABLE_2025);
+    degreeDays.saveTable(2024, TABLE_2025, null);
     // the 2024 table applies to 2024 and 2025 (2026 has its own)
     assertThat(events.stream(CostDataChangedEvent.class).filter(e -> e.propertyId() == propertyId))
         .containsExactlyInAnyOrder(
@@ -193,7 +226,7 @@ class DegreeDayServiceTests {
   @DisplayName("3.3.1: management may read the table but not change it")
   void managementReadOnly() {
     assertThat(degreeDays.validFromYears()).isEmpty();
-    assertThatThrownBy(() -> degreeDays.saveTable(2025, TABLE_2025))
+    assertThatThrownBy(() -> degreeDays.saveTable(2025, TABLE_2025, null))
         .isInstanceOf(AccessDeniedException.class);
   }
 }

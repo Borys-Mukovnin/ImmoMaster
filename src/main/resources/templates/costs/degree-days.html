@@ -25,8 +25,15 @@
 <div th:if="${success}" class="msg ok" role="status" th:text="${success}"></div>
 <div th:if="${error}" class="msg err" role="alert" th:text="${error}"></div>
 
+<p class="msg info" th:if="${requestedYear != null}">
+  <span th:if="${appliesFrom != null}"
+        th:text="|Für ${requestedYear} gibt es keine eigene Tabelle; es gilt die Tabelle ab ${appliesFrom}.|">…</span>
+  <span th:if="${appliesFrom == null}" th:text="|Für ${requestedYear} ist noch keine Tabelle gültig.|">…</span>
+</p>
+
 <form method="post" th:action="@{/costs/degree-days}" th:object="${form}">
-  <label sec:authorize="hasAnyRole('ADMIN','CLERK')">Gültig ab Jahr
+  <input type="hidden" name="version" th:value="*{version}">
+  <label sec:authorize="hasAnyRole('ADMIN','CLERK')">Gültig ab Jahr *
     <input type="number" name="validFromYear" min="2000" max="2100" step="1" required
            th:value="*{validFromYear}">
   </label>
@@ -34,7 +41,7 @@
     Gültig ab <strong th:text="*{validFromYear}">2025</strong></p>
 
   <table>
-    <thead><tr><th>Monat</th><th class="num">Promille</th></tr></thead>
+    <thead><tr><th>Monat</th><th class="num">Promille <span sec:authorize="hasAnyRole('ADMIN','CLERK')">*</span></th></tr></thead>
     <tbody>
     <tr th:each="m, it : ${months}">
       <td th:text="${m}">Januar</td>
@@ -42,8 +49,7 @@
         <input sec:authorize="hasAnyRole('ADMIN','CLERK')" type="number" min="0" max="1000" step="0.001" required
                th:name="|perMille[${it.index}]|" th:value="*{perMille[__${it.index}__]}"
                th:attr="aria-label=${m}">
-        <span sec:authorize="!hasAnyRole('ADMIN','CLERK')"
-              th:text="*{perMille[__${it.index}__]} != null ? *{perMille[__${it.index}__]} : '–'">170</span>
+        <span sec:authorize="!hasAnyRole('ADMIN','CLERK')" th:text="${display[it.index]}">170</span>
       </td>
     </tr>
     </tbody>
@@ -58,8 +64,14 @@
   <button sec:authorize="hasAnyRole('ADMIN','CLERK')" type="submit">Speichern</button>
 </form>
 
-<p sec:authorize="hasAnyRole('ADMIN','CLERK')" th:if="${!years.isEmpty()}">
-  Für ein neues Gültigkeitsjahr das Jahr ändern und die Werte anpassen; die Werte der neuesten Tabelle sind vorbelegt.
-</p>
+<form sec:authorize="hasAnyRole('ADMIN','CLERK')" th:if="${!years.isEmpty()}" method="get"
+      th:action="@{/costs/degree-days}">
+  <label>Neues Gültigkeitsjahr anlegen
+    <input type="number" name="year" min="2000" max="2100" step="1" required>
+  </label>
+  <button type="submit">Öffnen</button>
+  <small>Die Werte der bis dahin geltenden Tabelle werden vorbelegt.</small>
+</form>
+<p sec:authorize="hasAnyRole('ADMIN','CLERK')"><small>* Pflichtfeld</small></p>
 </body>
 </html>

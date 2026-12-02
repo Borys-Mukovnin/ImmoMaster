@@ -11,19 +11,22 @@ import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.Year;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Degree-day table maintenance (F-37, BR-07). The 12 rows of a validity year are always updated
- * together, so each save bumps the version of every row (F-85).
+ * together. Optimistic locking (F-85) compares the version the user started from with the current
+ * one, so a later save by someone else is rejected instead of being overwritten.
  *
  * <p>{@link SettlementLock} comes from the settlement module. TODO(#93): inject it directly once
  * the bean exists, so a missing bean fails at startup.
@@ -34,6 +37,9 @@ class DegreeDayServiceImpl implements DegreeDayService {
 
   private static final int MIN_YEAR = 2000;
   private static final int MAX_YEAR = 2100;
+
+  /** The business time zone, so the current year switches at midnight in Germany. */
+  private static final ZoneId BERLIN = ZoneId.of("Europe/Berlin");
 
   private final DegreeDayFactorRepository factors;
   private final PropertyService properties;
@@ -76,9 +82,16 @@ class DegreeDayServiceImpl implements DegreeDayService {
   }
 
   @Override
+  public Optional<Long> tableVersion(int validFromYear) {
+    return factors.findByValidFromYearOrderByMonthAsc(validFromYear).stream()
+        .map(DegreeDayFactor::getVersion)
+        .max(Long::compare);
+  }
+
+  @Override
   @Transactional
   @PreAuthorize("hasAnyRole('ADMIN', 'CLERK')")
-  public void saveTable(int validFromYear, List<BigDecimal> perMille) {
+  public void saveTable(int validFromYear, List<BigDecimal> perMille, Long expectedVersion) {
     if (validFromYear < MIN_YEAR || validFromYear > MAX_YEAR) {
       throw new BusinessException(
           "Das Gültigkeitsjahr muss zwischen " + MIN_YEAR + " und " + MAX_YEAR + " liegen.");
@@ -91,9 +104,17 @@ class DegreeDayServiceImpl implements DegreeDayService {
       settlementLock.assertNotLocked(property.id(), affected);
     }
 
+    List<DegreeDayFactor> rows = factors.findByValidFromYearOrderByMonthAsc(validFromYear);
+    // F-85: the user edited what they saw; if someone saved this year since, reject. A new year
+    // that meanwhile exists counts as a concurrent change too (instead of a unique-key error).
+    Optional<Long> currentVersion =
+        rows.stream().map(DegreeDayFactor::getVersion).max(Long::compare);
+    if (!currentVersion.equals(Optional.ofNullable(expectedVersion))) {
+      throw new OptimisticLockingFailureException(
+          "degree-day table " + validFromYear + " was changed in the meantime");
+    }
     Map<Integer, DegreeDayFactor> existing =
-        factors.findByValidFromYearOrderByMonthAsc(validFromYear).stream()
-            .collect(Collectors.toMap(DegreeDayFactor::getMonth, Function.identity()));
+        rows.stream().collect(Collectors.toMap(DegreeDayFactor::getMonth, Function.identity()));
     for (int month = 1; month <= 12; month++) {
       BigDecimal value = table.forMonth(month);
       DegreeDayFactor row = existing.get(month);
@@ -150,7 +171,7 @@ class DegreeDayServiceImpl implements DegreeDayService {
     int first = affected.start().getYear();
     int last =
         affected.isOpen()
-            ? Math.max(first, Year.now(clock.getIfAvailable(Clock::systemDefaultZone)).getValue())
+            ? Math.max(first, Year.now(clock.getIfAvailable(() -> Clock.system(BERLIN))).getValue())
             : affected.end().getYear();
     for (PropertySummary property : allProperties) {
       for (int year = first; year <= last; year++) {

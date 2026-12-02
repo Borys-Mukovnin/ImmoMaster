@@ -36,14 +36,26 @@ public interface DegreeDayService {
   Optional<DegreeDayTable> tableFor(int year);
 
   /**
+   * Returns the version of the stored table of a validity year, for optimistic locking (F-85).
+   *
+   * @param validFromYear the validity year
+   * @return the version, or empty if no table is stored for that year
+   */
+  Optional<Long> tableVersion(int validFromYear);
+
+  /**
    * Creates or replaces the table of a validity year.
    *
    * @param validFromYear the first year the table applies to (2000–2100)
    * @param perMille the 12 monthly values, January first, each 0–1,000, sum exactly 1,000 (BR-07)
+   * @param expectedVersion the version the user started from ({@link #tableVersion}), or null if
+   *     the user creates a new validity year
    * @throws de.immomaster.common.error.BusinessException with a German message if the values break
    *     BR-07 or the year is out of range
    * @throws de.immomaster.common.period.SettlementPeriodLockedException if a property has a
    *     released settlement period in a year the table applies to (BR-08)
+   * @throws org.springframework.dao.OptimisticLockingFailureException if another user saved the
+   *     table of this year in the meantime (F-85)
    */
-  void saveTable(int validFromYear, List<BigDecimal> perMille);
+  void saveTable(int validFromYear, List<BigDecimal> perMille, Long expectedVersion);
 }
