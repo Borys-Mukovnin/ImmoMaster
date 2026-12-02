@@ -42,6 +42,9 @@ class PaymentServiceIntegrationTests {
 
   private static final String IBAN_A = "DE89370400440532013000";
   private static final String IBAN_B = "DE02120300000000202051";
+  private static final String IBAN_DRAFT = "GB82WEST12345698765432";
+  private static final String IBAN_FORMER = "DE75512108001245126199";
+  private static final String IBAN_UNKNOWN = "NL91ABNA0417164300";
   private static final LocalDate MARCH = LocalDate.of(2025, 3, 3);
 
   @Autowired PaymentService service;
@@ -53,6 +56,8 @@ class PaymentServiceIntegrationTests {
     IbanCipher cipher = IbanCipher.fromBase64(KEY);
     jdbc.update("UPDATE person SET iban = ? WHERE id = 8021", cipher.encrypt(IBAN_A));
     jdbc.update("UPDATE person SET iban = ? WHERE id = 8022", cipher.encrypt(IBAN_B));
+    jdbc.update("UPDATE person SET iban = ? WHERE id = 8023", cipher.encrypt(IBAN_DRAFT));
+    jdbc.update("UPDATE person SET iban = ? WHERE id = 8024", cipher.encrypt(IBAN_FORMER));
   }
 
   @Test
@@ -80,14 +85,25 @@ class PaymentServiceIntegrationTests {
 
   @Test
   @WithMockUser(roles = "CLERK")
+  @DisplayName("F-21: a former tenant paying arrears after the lease end still gets the lease")
+  void suggestsEndedLeaseAsFallback() {
+    assertThat(service.suggestLeases(IBAN_FORMER, "Nachzahlung", MARCH))
+        .extracting(LeaseSuggestion::leaseId, LeaseSuggestion::reason)
+        .containsExactly(tuple(8036L, LeaseSuggestion.Reason.IBAN));
+  }
+
+  @Test
+  @WithMockUser(roles = "CLERK")
   @DisplayName(
       "F-21: an IBAN of two leases is ambiguous (both suggested); nothing matching -> empty")
   void ambiguousAndNone() {
     assertThat(service.suggestLeases(IBAN_B, "", MARCH))
         .extracting(LeaseSuggestion::leaseId)
         .containsExactlyInAnyOrder(8032L, 8033L);
-    assertThat(service.suggestLeases("DE75512108001245126199", "Miete 03/2025", MARCH)).isEmpty();
-    assertThat(service.suggestLeases(null, "V-P-DRAFT", MARCH)).as("drafts never").isEmpty();
+    assertThat(service.suggestLeases(IBAN_UNKNOWN, "Miete 03/2025", MARCH)).isEmpty();
+    assertThat(service.suggestLeases(IBAN_DRAFT, "Miete #V-P-009", MARCH))
+        .as("drafts never, neither by number nor by IBAN")
+        .isEmpty();
   }
 
   @Test
@@ -152,6 +168,12 @@ class PaymentServiceIntegrationTests {
 
     assertThatThrownBy(() -> service.assign(id, 8031L, open.version() + 1))
         .isInstanceOf(OptimisticLockingFailureException.class);
+    assertThatThrownBy(() -> service.assign(id, -1L, open.version()))
+        .isInstanceOf(BusinessException.class)
+        .hasMessage("Der Vertrag wurde nicht gefunden.");
+    assertThatThrownBy(() -> service.assign(id, 8035L, open.version()))
+        .isInstanceOf(BusinessException.class)
+        .hasMessageContaining("Entwurf");
     service.assign(id, 8031L, open.version());
 
     assertThat(service.openPayments()).extracting(PaymentView::id).doesNotContain(id);
@@ -165,7 +187,8 @@ class PaymentServiceIntegrationTests {
 
   @Test
   @WithMockUser(roles = "MANAGEMENT")
-  @DisplayName("F-21/3.3.1: MANAGEMENT reads payments with a masked IBAN and may not record")
+  @DisplayName(
+      "F-21/3.3.1: MANAGEMENT reads payments with a masked IBAN, may not record or look up")
   void managementReadsMasked() {
     jdbc.update(
         "INSERT INTO payment (payment_date, amount, payer_iban, source) VALUES (?, 10, ?, 'MANUAL')",
@@ -181,6 +204,9 @@ class PaymentServiceIntegrationTests {
             () -> service.record(new PaymentInput(MARCH, BigDecimal.ONE, null, null, null)))
         .isInstanceOf(AccessDeniedException.class);
     assertThatThrownBy(() -> service.assign(1, 8031L, 0)).isInstanceOf(AccessDeniedException.class);
+    assertThatThrownBy(() -> service.suggestLeases(IBAN_A, null, MARCH))
+        .as("would reveal which lease an IBAN belongs to")
+        .isInstanceOf(AccessDeniedException.class);
   }
 
   private static java.util.List<String> messages(Throwable e) {

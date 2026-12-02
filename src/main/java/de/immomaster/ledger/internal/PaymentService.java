@@ -115,15 +115,20 @@ public class PaymentService {
    * Suggests the lease of a payment (F-21, UC-07 step 2):
    *
    * <ol>
-   *   <li>a lease number in the remittance information → that lease (spaces and case ignored);
-   *   <li>otherwise leases running on the payment date in which a person with the payer IBAN is a
-   *       party on that date (several = ambiguous, the clerk chooses);
+   *   <li>a lease number in the remittance information → that lease (case and surrounding
+   *       punctuation ignored);
+   *   <li>otherwise the leases of persons with the payer IBAN: those running on the payment date
+   *       with the person as party then; if there are none, the person's other leases, newest first
+   *       (a former tenant paying arrears, or a payment just before the start). Several =
+   *       ambiguous, the clerk chooses;
    *   <li>none → empty, the payment stays open.
    * </ol>
    *
-   * @return the suggestions, lease numbers first; empty if nothing matches
+   * <p>Only for roles that record payments: it reveals which lease an IBAN belongs to (3.3.1).
+   *
+   * @return the suggestions; empty if nothing matches
    */
-  @PreAuthorize(READ_ROLES)
+  @PreAuthorize(WRITE_ROLES)
   public List<LeaseSuggestion> suggestLeases(
       String payerIban, String remittanceInfo, LocalDate paymentDate) {
     Objects.requireNonNull(paymentDate, "paymentDate");
@@ -182,7 +187,7 @@ public class PaymentService {
    */
   static List<String> candidates(String remittanceInfo) {
     List<String> result = new ArrayList<>();
-    for (String word : remittanceInfo.split("[\\s,;:/()\\[\\]]+")) {
+    for (String word : remittanceInfo.split("[\\s,;:/()\\[\\]#]+")) {
       String trimmed = word.replaceAll("^[.\\-]+|[.\\-]+$", "");
       if (trimmed.length() >= 3
           && trimmed.chars().anyMatch(Character::isDigit)
@@ -200,28 +205,30 @@ public class PaymentService {
     if (!Iban.isValid(payerIban)) {
       return List.of();
     }
-    Map<Long, LeaseSuggestion> found = new LinkedHashMap<>();
+    Map<Long, LeaseSuggestion> current = new LinkedHashMap<>();
+    Map<Long, LeaseSuggestion> other = new LinkedHashMap<>();
     for (PersonSummary person : persons.findByIban(payerIban)) {
       for (LeaseSummary lease : leases.leasesOfPerson(person.id())) {
-        if (lease.draft() || !lease.term().contains(date) || found.containsKey(lease.id())) {
+        if (lease.draft() || current.containsKey(lease.id())) {
           continue;
         }
+        LeaseSuggestion suggestion =
+            new LeaseSuggestion(
+                lease.id(), lease.leaseNumber(), lease.propertyId(), LeaseSuggestion.Reason.IBAN);
         boolean partyOnDate =
-            leases.partiesOf(lease.id()).stream()
-                .anyMatch((LeasePartySummary p) ->
-                    p.personId() == person.id() && p.validity().contains(date));
+            lease.term().contains(date)
+                && leases.partiesOf(lease.id()).stream()
+                    .anyMatch((LeasePartySummary p) ->
+                        p.personId() == person.id() && p.validity().contains(date));
         if (partyOnDate) {
-          found.put(
-              lease.id(),
-              new LeaseSuggestion(
-                  lease.id(),
-                  lease.leaseNumber(),
-                  lease.propertyId(),
-                  LeaseSuggestion.Reason.IBAN));
+          current.put(lease.id(), suggestion);
+          other.remove(lease.id());
+        } else {
+          other.putIfAbsent(lease.id(), suggestion);
         }
       }
     }
-    return List.copyOf(found.values());
+    return List.copyOf(current.isEmpty() ? other.values() : current.values());
   }
 
   private void requireAssignableLease(long leaseId) {
