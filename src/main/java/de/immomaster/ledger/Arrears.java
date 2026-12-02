@@ -14,8 +14,8 @@ import java.util.Optional;
  * {@link ChargeType#isRent()} items count; a settlement back payment is not rent. Whether an item
  * due exactly on the reference date is already "in Verzug" is reporting's decision.
  *
- * @param items open amounts per month and charge type, ordered by due date, then type; only items
- *     with an open amount &gt; 0 (credits are already applied, decision
+ * @param items open amounts per month, charge type and due date, ordered by due date, then month,
+ *     then type; only items with an open amount &gt; 0 (credits are already applied, decision
  *     2026-12-01-ledger-negative-charges-and-reference-date)
  */
 public record Arrears(long leaseId, LocalDate referenceDate, List<ArrearsItem> items) {
@@ -24,7 +24,10 @@ public record Arrears(long leaseId, LocalDate referenceDate, List<ArrearsItem> i
     Objects.requireNonNull(referenceDate, "referenceDate");
     items =
         items.stream()
-            .sorted(Comparator.comparing(ArrearsItem::dueDate).thenComparing(ArrearsItem::type))
+            .sorted(
+                Comparator.comparing(ArrearsItem::dueDate)
+                    .thenComparing(ArrearsItem::month)
+                    .thenComparing(ArrearsItem::type))
             .toList();
     for (ArrearsItem item : items) {
       if (!item.open().isPositive()) {

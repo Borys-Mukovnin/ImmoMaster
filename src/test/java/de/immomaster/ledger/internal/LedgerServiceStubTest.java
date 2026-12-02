@@ -22,9 +22,9 @@ class LedgerServiceStubTest {
     assertThatThrownBy(() -> stub.prepaymentsFor(1, DateRange.ofYear(2025)))
         .isInstanceOf(UnsupportedOperationException.class)
         .hasMessageContaining("#17");
-    assertThatThrownBy(
-            () -> stub.bookSettlementResult(new SettlementBooking(1, 1, 1, Money.ZERO, today)))
-        .hasMessageContaining("#17");
+    SettlementBooking booking =
+        new SettlementBooking(1, 1, 1, DateRange.ofYear(2025), Money.ZERO, today);
+    assertThatThrownBy(() -> stub.bookSettlementResult(booking)).hasMessageContaining("#17");
   }
 
   @Test

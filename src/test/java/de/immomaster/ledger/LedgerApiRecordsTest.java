@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 
+import de.immomaster.common.DateRange;
 import de.immomaster.common.Money;
 import java.time.LocalDate;
 import java.time.YearMonth;
@@ -14,6 +15,7 @@ import org.junit.jupiter.api.Test;
 
 class LedgerApiRecordsTest {
 
+  private static final DateRange Y2025 = DateRange.ofYear(2025);
   private static final YearMonth NOV = YearMonth.of(2025, 11);
   private static final YearMonth DEC = YearMonth.of(2025, 12);
   private static final LocalDate NOV_DUE = LocalDate.of(2025, 11, 5);
@@ -52,14 +54,14 @@ class LedgerApiRecordsTest {
   }
 
   @Test
-  @DisplayName("T-14: cost share 1,000 and VZ_IST 900 give balance -100, booked as receivable 100")
-  void t14SettlementReceivable() {
+  @DisplayName("F-25/R-11: cost share 1,000 and VZ_IST 900 give balance -100, receivable 100")
+  void settlementReceivableArithmetic() {
     Money vzIst = Money.of("900");
     Money costShare = Money.of("1000");
     Money balance = vzIst.minus(costShare); // R-11
 
     SettlementBooking booking =
-        new SettlementBooking(14, 2025, 1, balance, LocalDate.of(2026, 7, 31));
+        new SettlementBooking(14, 2025, 1, Y2025, balance, LocalDate.of(2026, 7, 31));
     assertThat(booking.isCredit()).isFalse();
     assertThat(booking.chargeAmount()).isEqualTo(Money.of("100"));
   }
@@ -68,31 +70,67 @@ class LedgerApiRecordsTest {
   @DisplayName("R-12/F-25: settlement booking needs a balance rounded to cents and real IDs")
   void settlementBookingValidation() {
     LocalDate due = LocalDate.of(2026, 7, 31);
-    assertThatThrownBy(() -> new SettlementBooking(1, 7, 1, Money.of("10.005"), due))
+    assertThatThrownBy(() -> new SettlementBooking(1, 7, 1, Y2025, Money.of("10.005"), due))
         .isInstanceOf(IllegalArgumentException.class);
-    assertThat(new SettlementBooking(1, 7, 1, Money.of("10.5"), due).balance())
+    assertThat(new SettlementBooking(1, 7, 1, Y2025, Money.of("10.5"), due).balance())
         .isEqualTo(Money.of("10.50"));
-    assertThatThrownBy(() -> new SettlementBooking(0, 7, 1, Money.ZERO, due))
+    assertThatThrownBy(() -> new SettlementBooking(0, 7, 1, Y2025, Money.ZERO, due))
         .isInstanceOf(IllegalArgumentException.class);
-    assertThatThrownBy(() -> new SettlementBooking(1, 0, 1, Money.ZERO, due))
+    assertThatThrownBy(() -> new SettlementBooking(1, 0, 1, Y2025, Money.ZERO, due))
         .isInstanceOf(IllegalArgumentException.class);
+  }
+
+  @Test
+  @DisplayName("F-46/E-02: settlement booking needs a release number >= 1 and a closed period")
+  void settlementBookingReleaseAndPeriod() {
+    LocalDate due = LocalDate.of(2026, 7, 31);
+    DateRange shortPeriod = DateRange.of(LocalDate.of(2025, 8, 15), LocalDate.of(2025, 12, 31));
+
+    SettlementBooking reRelease = new SettlementBooking(1, 7, 2, shortPeriod, Money.ZERO, due);
+    assertThat(reRelease.releaseNumber()).isEqualTo(2);
+    assertThat(reRelease.period()).isEqualTo(shortPeriod);
+    assertThatThrownBy(() -> new SettlementBooking(1, 7, 0, Y2025, Money.ZERO, due))
+        .isInstanceOf(IllegalArgumentException.class);
+    assertThatThrownBy(() ->
+            new SettlementBooking(
+                1, 7, 1, DateRange.from(LocalDate.of(2025, 1, 1)), Money.ZERO, due))
+        .isInstanceOf(IllegalArgumentException.class);
+    assertThatThrownBy(() -> new SettlementBooking(1, 7, 1, null, Money.ZERO, due))
+        .isInstanceOf(NullPointerException.class);
   }
 
   @Test
   @DisplayName("R-11/F-25: positive settlement balance is a credit, booked as negative charge")
   void settlementBookingSigns() {
     SettlementBooking credit =
-        new SettlementBooking(1, 7, 1, Money.of("84.10"), LocalDate.of(2026, 7, 31));
+        new SettlementBooking(1, 7, 1, Y2025, Money.of("84.10"), LocalDate.of(2026, 7, 31));
     assertThat(credit.isCredit()).isTrue();
     assertThat(credit.chargeAmount()).isEqualTo(Money.of("-84.10"));
 
     SettlementBooking amountDue =
-        new SettlementBooking(1, 7, 2, Money.of("-120.00"), LocalDate.of(2026, 7, 31));
+        new SettlementBooking(1, 7, 2, Y2025, Money.of("-120.00"), LocalDate.of(2026, 7, 31));
     assertThat(amountDue.isCredit()).isFalse();
     assertThat(amountDue.chargeAmount()).isEqualTo(Money.of("120.00"));
+  }
 
-    assertThatThrownBy(() -> new SettlementBooking(1, 7, 0, Money.ZERO, LocalDate.of(2026, 7, 31)))
-        .isInstanceOf(IllegalArgumentException.class);
+  @Test
+  @DisplayName("R-14: a correction keeps its own due date, so it is not overdue since the month's")
+  void correctionKeepsOwnDueDate() {
+    LocalDate correctionDue = LocalDate.of(2026, 2, 10);
+    Arrears arrears =
+        new Arrears(
+            3,
+            LocalDate.of(2026, 2, 28),
+            List.of(
+                item(NOV, ChargeType.BASE_RENT, correctionDue, "25", "0"),
+                item(NOV, ChargeType.BASE_RENT, NOV_DUE, "500", "450"),
+                item(DEC, ChargeType.BASE_RENT, DEC_DUE, "500", "0")));
+
+    assertThat(arrears.total()).isEqualTo(Money.of("575"));
+    assertThat(arrears.oldestOpenDueDate()).contains(NOV_DUE);
+    assertThat(arrears.items())
+        .extracting(ArrearsItem::month, ArrearsItem::dueDate)
+        .containsExactly(tuple(NOV, NOV_DUE), tuple(DEC, DEC_DUE), tuple(NOV, correctionDue));
   }
 
   @Test

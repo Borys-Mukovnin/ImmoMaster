@@ -19,10 +19,22 @@ public interface LedgerService {
   /**
    * Prepayments of a lease in a period, per prepayment type (F-43, R-10, E-02).
    *
-   * <p>A charge counts if its month lies in {@code period} (for monthly charges this equals "due in
-   * P"; corrections count in the month they correct). VZ_SOLL is the net sum of those prepayment
-   * charges; VZ_IST is what was paid on them, regardless of when the payment arrived, capped at
-   * VZ_SOLL per month and type. Types without charges are returned with zero amounts.
+   * <p>A charge counts if its month overlaps {@code period} (inclusive), e.g. August for a period
+   * from 15.08. to 31.12. For monthly charges this equals "due in P"; corrections count in the
+   * month they correct. Per month and type:
+   *
+   * <ul>
+   *   <li>VZ_SOLL is the net sum of the prepayment charges, but at least 0. A net-negative month is
+   *       a credit in the ledger (decision rule 2), not a negative prepayment.
+   *   <li>VZ_IST is what settled those charges, capped at the month's VZ_SOLL, regardless of when
+   *       the payment arrived. It counts payments and credits applied to them (e.g. last year's
+   *       credit note).
+   *   <li>Both ignore the bookings of this period's own settlement (its credit note and the closing
+   *       of open prepayments, see {@link #bookSettlementResult}), so the result does not depend on
+   *       an earlier release of the same period.
+   * </ul>
+   *
+   * Types without charges are returned with zero amounts.
    *
    * @param period usually the settlement period
    * @return one summary per prepayment type, in the order of {@link ChargeType}
@@ -34,15 +46,23 @@ public interface LedgerService {
    * Books a released settlement result into the ledger (F-25): an amount due as a receivable, a
    * credit as a credit note (charge type SETTLEMENT_BALANCE, month of the due date).
    *
-   * <p>Idempotent: the ledger books the difference between {@link SettlementBooking#balance()} and
-   * what is already booked for this settlement period and lease. The same letter version again is a
-   * no-op; a lower one is rejected. A balance of 0 after an earlier booking reverses it, so
-   * settlement sends a 0-booking for a lease that is no longer part of a re-released period.
+   * <p><b>Open prepayments are closed (E-02, E-03).</b> The open part of the lease's prepayment
+   * charges in the months that overlap {@link SettlementBooking#period()} is closed: the claim to
+   * prepayments ends once the settlement is due, and the settlement balance already contains what
+   * was not paid. They are neither arrears nor credit afterwards. Example (T-14 extended): cost
+   * share 1,000, VZ_SOLL 1,200, VZ_IST 900: receivable 100, and the 300 open prepayments are
+   * closed, so the tenant owes 100 in total, not 400.
+   *
+   * <p><b>Idempotent per release.</b> The key is (settlement period, lease, release number). The
+   * ledger books the difference between {@link SettlementBooking#balance()} and what is already
+   * booked for this period and lease, and recomputes the closing the same way. The same release
+   * number with the same balance again is a no-op. A balance of 0 after an earlier booking reverses
+   * it, so settlement sends a 0-booking for a lease that is no longer part of a re-released period.
    * Publishes {@link LedgerChangedEvent}; settlement must not treat that event for its own booking
    * as a data change.
    *
-   * @throws IllegalStateException if a higher letter version is already booked for this period and
-   *     lease
+   * @throws IllegalStateException if this period and lease already have a higher release number
+   *     booked, or the same release number with a different balance
    */
   void bookSettlementResult(SettlementBooking booking);
 
