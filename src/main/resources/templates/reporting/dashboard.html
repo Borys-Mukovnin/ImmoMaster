@@ -36,6 +36,17 @@
     .card{border:1px solid #d5dbe3;border-radius:4px;padding:.75rem;min-height:6rem}
     .card h2{font-size:1rem;margin:0 0 .5rem}
     .placeholder{color:#555;font-size:.85rem}
+    .card-head{display:flex;justify-content:space-between;align-items:baseline;gap:1rem}
+    .card-head a{font-size:.8rem;white-space:nowrap}
+    svg.chart{width:100%;height:auto;display:block}
+    svg.chart .grid line{stroke:#e3e7ec;stroke-width:1}
+    svg.chart .tick{font-size:9px;fill:#555}
+    svg.chart rect.paid{fill:#1f5f9e}
+    svg.chart line.due{stroke:#222;stroke-width:2}
+    svg.chart .diff{font-size:9px;fill:#8a1c1c}
+    .legend{font-size:.75rem;color:#555;margin:.25rem 0 0;display:flex;flex-wrap:wrap;gap:.4rem 1rem;align-items:center}
+    .key-paid{display:inline-block;width:10px;height:10px;background:#1f5f9e;margin-right:-.6rem}
+    .key-due{display:inline-block;width:14px;height:0;border-top:2px solid #222;margin-right:-.6rem}
     .msg{padding:.6rem;border-radius:4px;margin:1rem 0}
     .err{background:#fde8e8;color:#8a1c1c}
     .info{background:#eaf2fb}
@@ -65,8 +76,6 @@
     <button type="submit" class="primary">Anzeigen</button>
     <a class="button" th:unless="${noProperties}"
        th:href="@{/dashboard/export(propertyId=${propertyId},referenceDate=${referenceDate})}">CSV-Export</a>
-    <a class="button" th:unless="${noProperties}"
-       th:href="@{/reporting/cashflow(propertyId=${propertyId},year=${referenceDate.year})}">Cashflow-Bericht</a>
   </form>
 </header>
 
@@ -104,8 +113,38 @@
   <div class="cards">
     <div>
       <section class="card" id="monthly-chart">
-        <h2>Warmmiete je Monat – Soll und Ist</h2>
-        <p class="placeholder">Diese Übersicht wird noch ergänzt.</p>
+        <div class="card-head">
+          <h2>Warmmiete je Monat – Soll und Ist</h2>
+          <a th:href="@{/reporting/cashflow(propertyId=${propertyId},year=${referenceDate.year})}">Cashflow-Bericht ›</a>
+        </div>
+        <p th:if="${rentChartInfo}" class="placeholder" th:text="${rentChartInfo}"></p>
+        <p th:if="${rentChart != null and rentChart.empty}" class="placeholder">
+          In den letzten 6 Monaten gibt es keine Sollstellungen und keine Zahlungen.</p>
+        <th:block th:if="${rentChart != null and !rentChart.empty}">
+          <svg class="chart" viewBox="0 0 460 200" role="img" aria-labelledby="rent-chart-title rent-chart-desc">
+            <title id="rent-chart-title">Warmmiete je Monat – Soll und Ist</title>
+            <desc id="rent-chart-desc" th:text="${rentChart.description}"></desc>
+            <g class="grid">
+              <th:block th:each="t : ${rentChart.ticks}">
+                <line th:x1="${rentChart.axisX1}" th:x2="${rentChart.axisX2}" th:y1="${t.y}" th:y2="${t.y}"></line>
+                <text class="tick" x="50" th:y="${t.y}" dy="3" text-anchor="end" th:text="${t.label}"></text>
+              </th:block>
+            </g>
+            <g th:each="b : ${rentChart.bars}" class="month">
+              <title th:text="${b.title}"></title>
+              <rect class="paid" th:x="${b.x}" th:y="${b.y}" th:width="${b.width}" th:height="${b.height}"></rect>
+              <line class="due" th:x1="${b.dueX1}" th:x2="${b.dueX2}" th:y1="${b.dueY}" th:y2="${b.dueY}"></line>
+              <text th:if="${b.difference}" class="diff" th:x="${b.labelX}" th:y="${b.differenceY}"
+                    text-anchor="middle" th:text="${b.difference}"></text>
+              <text class="tick" th:x="${b.labelX}" y="186" text-anchor="middle" th:text="${b.label}"></text>
+            </g>
+          </svg>
+          <p class="legend">
+            <span class="key-paid" aria-hidden="true"></span> Ist (Zahlungseingang)
+            <span class="key-due" aria-hidden="true"></span> Soll (Sollstellung)
+            <span class="sum" th:text="${rentChart.totals}">Summe: Soll 24.960,00 € · Ist 23.710,00 €</span>
+          </p>
+        </th:block>
       </section>
       <section class="card" id="occupancy" style="margin-top:.75rem">
         <h2>Belegung zum Stichtag</h2>
