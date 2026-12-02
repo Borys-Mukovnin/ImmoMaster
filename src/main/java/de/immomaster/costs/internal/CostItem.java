@@ -148,7 +148,7 @@ public class CostItem extends CostsEntity {
   }
 
   /**
-   * Changes the cost type and allocation key. Property and year never change.
+   * Changes cost type, allocation key and name. Property and year never change.
    *
    * @param costType the cost type
    * @param allocationKey the allocation key

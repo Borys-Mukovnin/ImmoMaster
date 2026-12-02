@@ -10,7 +10,7 @@
 F-31 (`docs/spec/02.1.4-funktionen-costs.md`, PDF p. 15) says cost items "können jahresbezogen hinzugefügt
 oder beendet und aus dem Vorjahr kopiert werden". The spec doesn't say what "beendet" means for an item
 that already has invoices, or when an item counts as "already there" when copying into a year that
-already has items. Both questions were raised on #65.
+already has items. The first question was raised on #65; the costs lead decided both while implementing it.
 
 ## Decision
 - **Ending = a flag on the item for its year** (`cost_item.ended`, default false). An ended item stays in
@@ -18,7 +18,8 @@ already has items. Both questions were raised on #65.
   doesn't appear in the next year. The end can be taken back while the year is not locked (BR-08).
 - **Deleting** is only allowed for items without invoices. Items with invoices are ended instead.
 - **Identity of an item within a property and year = cost type + name, ignoring case.** A year can't
-  have two items with the same cost type and name (checked on create and update). Two items of one cost
+  have two items with the same cost type and name (checked on create and update, and by the unique index
+  `uq_cost_item_identity` on `(property_id, year, cost_type_id, lower(name))`). Two items of one cost
   type with different names (e.g. two maintenance contracts) are allowed.
 - **Copy from the previous year** copies every non-ended item of year Y-1 into Y with all its fields
   (cost type, allocation key, name, cost group, contractor, reference, allocation factor) but without

@@ -28,6 +28,7 @@ import org.mockito.Mockito;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.access.AccessDeniedException;
@@ -222,6 +223,21 @@ class CostItemServiceTests {
   }
 
   @Test
+  @DisplayName("F-31: the database rejects a second item with the same cost type and name")
+  void uniqueIndex() {
+    costItems.create(propertyId, 2025, data(water, keyA, "Wasser"));
+    em.flush();
+    assertThatThrownBy(() ->
+            jdbc.update(
+                "INSERT INTO cost_item (property_id, year, cost_type_id, allocation_key_id,"
+                    + " name) VALUES (?, 2025, ?, ?, 'WASSER')",
+                propertyId,
+                water,
+                keyB))
+        .isInstanceOf(DataIntegrityViolationException.class);
+  }
+
+  @Test
   @DisplayName("F-85: a change based on an outdated version is rejected")
   void optimisticLocking() {
     long id = costItems.create(propertyId, 2025, data(water, keyA, "Wasser"));
@@ -243,6 +259,11 @@ class CostItemServiceTests {
     addInvoice(withInvoice);
     CostItemDetails item = details(withInvoice);
     assertThat(item.hasInvoices()).isTrue();
+    assertThat(costItems.findByPropertyAndYear(propertyId, 2025))
+        .filteredOn(i -> i.id() == withInvoice)
+        .singleElement()
+        .extracting(CostItemDetails::hasInvoices)
+        .isEqualTo(true);
     assertThatThrownBy(() -> costItems.delete(withInvoice, item.version()))
         .isInstanceOf(BusinessException.class)
         .hasMessageContaining("beenden");
@@ -315,7 +336,7 @@ class CostItemServiceTests {
   }
 
   @Test
-  @DisplayName("2.3.3: every successful write notifies settlement for the property and year")
+  @DisplayName("F-31: every successful write notifies settlement for the property and year (2.3.3)")
   void events() {
     long id = costItems.create(propertyId, 2024, data(water, keyA, "Wasser"));
     costItems.update(id, data(water, keyA, "Wasser neu"), details(id).version());
@@ -336,7 +357,7 @@ class CostItemServiceTests {
 
   @Test
   @WithMockUser(roles = "MANAGEMENT")
-  @DisplayName("3.3.1: management may read cost items but not change them")
+  @DisplayName("F-31: management may read cost items but not change them (3.3.1)")
   void managementReadOnly() {
     assertThat(costItems.findByPropertyAndYear(propertyId, 2025)).isEmpty();
     assertThatThrownBy(() -> costItems.create(propertyId, 2025, data(water, keyA, "X")))

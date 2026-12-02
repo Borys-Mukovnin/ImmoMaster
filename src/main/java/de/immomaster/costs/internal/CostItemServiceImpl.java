@@ -16,6 +16,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
@@ -92,14 +93,19 @@ class CostItemServiceImpl implements CostItemService {
     requireYear(year);
     assertNotLocked(propertyId, year);
     Valid valid = validate(data);
-    if (costItems.existsByPropertyIdAndYearAndCostTypeIdAndNameIgnoreCase(
-        propertyId, year, valid.costType().getId(), valid.name())) {
+    if (costItems.existsIdentity(propertyId, year, valid.costType().getId(), valid.name(), -1)) {
       throw duplicate(valid.name(), year);
     }
     CostItem item =
         new CostItem(propertyId, year, valid.costType(), valid.allocationKey(), valid.name());
     apply(item, valid);
-    long id = costItems.save(item).getId();
+    long id;
+    try {
+      id = costItems.saveAndFlush(item).getId();
+    } catch (DataIntegrityViolationException e) {
+      // created concurrently with the same identity (unique index uq_cost_item_identity)
+      throw duplicate(valid.name(), year);
+    }
     changes.changed(propertyId, year);
     return id;
   }
@@ -111,12 +117,18 @@ class CostItemServiceImpl implements CostItemService {
     CostItem item = load(id, expectedVersion);
     assertNotLocked(item.getPropertyId(), item.getYear());
     Valid valid = validate(data);
-    if (costItems.existsByPropertyIdAndYearAndCostTypeIdAndNameIgnoreCaseAndIdNot(
+    if (costItems.existsIdentity(
         item.getPropertyId(), item.getYear(), valid.costType().getId(), valid.name(), id)) {
       throw duplicate(valid.name(), item.getYear());
     }
     item.reassign(valid.costType(), valid.allocationKey(), valid.name());
     apply(item, valid);
+    try {
+      costItems.saveAndFlush(item);
+    } catch (DataIntegrityViolationException e) {
+      // changed concurrently to the same identity (unique index uq_cost_item_identity)
+      throw duplicate(valid.name(), item.getYear());
+    }
     changes.changed(item.getPropertyId(), item.getYear());
   }
 
@@ -144,7 +156,15 @@ class CostItemServiceImpl implements CostItemService {
           "Die Kostenposition hat Belege und kann nicht gelöscht werden."
               + " Bitte beenden Sie sie stattdessen.");
     }
-    costItems.delete(item);
+    try {
+      costItems.delete(item);
+      costItems.flush();
+    } catch (DataIntegrityViolationException e) {
+      // still referenced, e.g. by stored results of a calculated settlement (settlement_line)
+      throw new BusinessException(
+          "Die Kostenposition wird in einer berechneten Abrechnung verwendet und kann nicht"
+              + " gelöscht werden. Bitte beenden Sie sie stattdessen.");
+    }
     changes.changed(item.getPropertyId(), item.getYear());
   }
 
@@ -166,6 +186,16 @@ class CostItemServiceImpl implements CostItemService {
         costItems.save(previous.copyFor(year));
         copied++;
       }
+    }
+    try {
+      costItems.flush();
+    } catch (DataIntegrityViolationException e) {
+      // copied or added concurrently (unique index uq_cost_item_identity)
+      throw new BusinessException(
+          "Die Kostenpositionen für "
+              + year
+              + " wurden gerade gleichzeitig geändert. Bitte laden Sie die Seite neu und"
+              + " versuchen Sie es noch einmal.");
     }
     if (copied > 0) {
       changes.changed(propertyId, year);
@@ -197,6 +227,8 @@ class CostItemServiceImpl implements CostItemService {
     }
   }
 
+  // TODO(#93): check the days of the property's settlement period instead of the calendar year once
+  // settlement exposes them, so non-calendar periods (R-01) are locked correctly.
   private void assertNotLocked(long propertyId, int year) {
     lock.getIfAvailable(SettlementLock::none).assertNotLocked(propertyId, DateRange.ofYear(year));
   }
@@ -269,6 +301,7 @@ class CostItemServiceImpl implements CostItemService {
     item.setAllocationFactor(valid.allocationFactor());
   }
 
+  // like lower() of the unique index; rare differences (e.g. ß) are caught by the index itself
   private static String key(CostItem item) {
     return item.getCostType().getId() + "|" + item.getName().toLowerCase(Locale.ROOT);
   }
