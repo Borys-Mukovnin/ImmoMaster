@@ -1,0 +1,13 @@
+package de.immomaster.costs.internal;
+
+import java.time.LocalDate;
+import java.util.List;
+import org.springframework.data.jpa.repository.JpaRepository;
+
+/** Fuel deliveries (F-33). */
+public interface FuelDeliveryRepository extends JpaRepository<FuelDelivery, Long> {
+
+  /** Deliveries of a property between two dates (both inclusive), oldest first (FIFO, R-08). */
+  List<FuelDelivery> findByPropertyIdAndDeliveryDateBetweenOrderByDeliveryDateAscIdAsc(
+      long propertyId, LocalDate from, LocalDate to);
+}
