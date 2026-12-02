@@ -17,7 +17,6 @@ public interface ArrearsService {
    * @param referenceDate the reference date (Stichtag)
    * @return the entries, ordered by level (kritisch first), then amount (highest first), then lease
    *     number
-   * @throws ArrearsUnavailableException while the ledger cannot provide arrears yet (until #15)
    */
   List<ArrearsEntry> arrears(Long propertyId, LocalDate referenceDate);
 }

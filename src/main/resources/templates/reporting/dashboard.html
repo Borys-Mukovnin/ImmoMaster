@@ -166,7 +166,6 @@
           <h2>Rückstände</h2>
           <a th:href="@{/reporting/arrears(propertyId=${propertyId},referenceDate=${referenceDate})}">Alle anzeigen ›</a>
         </div>
-        <p th:if="${arrearsInfo}" class="placeholder" th:text="${arrearsInfo}"></p>
         <p th:if="${arrearsRows != null and arrearsRows.isEmpty()}" class="placeholder">Keine Rückstände zum Stichtag.</p>
         <table th:if="${arrearsRows != null and !arrearsRows.isEmpty()}" class="mini">
           <thead><tr><th scope="col">Mietpartei</th><th scope="col" class="num">Betrag</th><th scope="col">Stufe</th></tr></thead>

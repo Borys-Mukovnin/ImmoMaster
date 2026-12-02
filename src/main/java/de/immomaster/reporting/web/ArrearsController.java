@@ -6,7 +6,6 @@ import de.immomaster.masterdata.PropertySummary;
 import de.immomaster.reporting.AlertLevel;
 import de.immomaster.reporting.ArrearsEntry;
 import de.immomaster.reporting.ArrearsService;
-import de.immomaster.reporting.ArrearsUnavailableException;
 import de.immomaster.reporting.web.ArrearsView.Sort;
 import java.nio.charset.StandardCharsets;
 import java.security.Principal;
@@ -24,7 +23,6 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -32,7 +30,6 @@ import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestParam;
-import org.springframework.web.util.UriComponentsBuilder;
 
 /**
  * Arrears list per property and party (F-61) with filters, sorting, 25 rows per page and CSV export
@@ -42,8 +39,6 @@ import org.springframework.web.util.UriComponentsBuilder;
 @PreAuthorize("hasAnyRole('ADMIN', 'CLERK', 'MANAGEMENT')")
 class ArrearsController {
 
-  static final String LEDGER_NOT_READY =
-      "Rückstände können angezeigt werden, sobald das Mietkonto fertig ist.";
   private static final ZoneId BERLIN = ZoneId.of("Europe/Berlin");
   private static final byte[] UTF8_BOM = {(byte) 0xEF, (byte) 0xBB, (byte) 0xBF};
 
@@ -95,15 +90,10 @@ class ArrearsController {
           "error",
           "Die gewählte Liegenschaft gibt es nicht. Angezeigt werden alle Liegenschaften.");
     }
-    Optional<List<ArrearsEntry>> entries = load(scope.propertyId(), date);
-    if (entries.isEmpty()) {
-      model.addAttribute("info", LEDGER_NOT_READY);
-      model.addAttribute("result", ArrearsView.page(List.of(), 1));
-      return "reporting/arrears";
-    }
+    List<ArrearsEntry> entries = arrears.arrears(scope.propertyId(), date);
     model.addAttribute(
         "result",
-        ArrearsView.page(ArrearsView.filterAndSort(entries.get(), level, sortBy, ascending), page));
+        ArrearsView.page(ArrearsView.filterAndSort(entries, level, sortBy, ascending), page));
     return "reporting/arrears";
   }
 
@@ -119,20 +109,9 @@ class ArrearsController {
     LocalDate date = referenceDate != null ? referenceDate : LocalDate.now(clock);
     Scope scope = scope(propertyId);
     Sort sortBy = Sort.parse(sort);
-    Optional<List<ArrearsEntry>> loaded = load(scope.propertyId(), date);
-    if (loaded.isEmpty()) {
-      // No file that could be mistaken for "no arrears": back to the page, which explains why.
-      return ResponseEntity.status(HttpStatus.SEE_OTHER)
-          .location(
-              UriComponentsBuilder.fromPath("/reporting/arrears")
-                  .queryParamIfPresent("propertyId", Optional.ofNullable(scope.propertyId()))
-                  .queryParam("referenceDate", date)
-                  .build()
-                  .toUri())
-          .build();
-    }
     List<ArrearsEntry> entries =
-        ArrearsView.filterAndSort(loaded.get(), level, sortBy, ascending(sortBy, dir));
+        ArrearsView.filterAndSort(
+            arrears.arrears(scope.propertyId(), date), level, sortBy, ascending(sortBy, dir));
     // F-81: exports of personal and financial data are logged with user and time.
     events.publishEvent(
         AuditEvent.of("EXPORT_CREATED", "ArrearsList", scope.propertyId(), principal.getName())
@@ -154,15 +133,6 @@ class ArrearsController {
                 .build()
                 .toString())
         .body(withBom);
-  }
-
-  /** Empty while the ledger cannot provide arrears yet (TODO #15: remove with the stub). */
-  private Optional<List<ArrearsEntry>> load(Long propertyId, LocalDate date) {
-    try {
-      return Optional.of(arrears.arrears(propertyId, date));
-    } catch (ArrearsUnavailableException e) {
-      return Optional.empty();
-    }
   }
 
   private static boolean ascending(Sort sort, String dir) {

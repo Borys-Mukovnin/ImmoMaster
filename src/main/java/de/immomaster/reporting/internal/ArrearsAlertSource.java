@@ -4,7 +4,6 @@ import de.immomaster.reporting.Alert;
 import de.immomaster.reporting.AlertLevel;
 import de.immomaster.reporting.ArrearsEntry;
 import de.immomaster.reporting.internal.ArrearsEvaluator.EvaluatedArrears;
-import de.immomaster.reporting.internal.ArrearsEvaluator.LedgerNotReadyException;
 import de.immomaster.reporting.internal.ArrearsLevels.Evaluation;
 import java.time.LocalDate;
 import java.time.YearMonth;
@@ -15,8 +14,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
 /**
@@ -27,7 +24,6 @@ import org.springframework.stereotype.Component;
 class ArrearsAlertSource implements AlertSource {
 
   static final String TYPE = "ARREARS";
-  private static final Logger log = LoggerFactory.getLogger(ArrearsAlertSource.class);
   private static final DateTimeFormatter GERMAN_DATE = DateTimeFormatter.ofPattern("dd.MM.yyyy");
 
   private final ArrearsEvaluator arrears;
@@ -38,15 +34,7 @@ class ArrearsAlertSource implements AlertSource {
 
   @Override
   public List<Alert> alerts(Long propertyId, LocalDate referenceDate) {
-    List<EvaluatedArrears> evaluated;
-    try {
-      evaluated = arrears.evaluate(propertyId, referenceDate);
-    } catch (LedgerNotReadyException e) {
-      // TODO #15: the ledger's arrears API is still a stub; without this the dashboard would fail.
-      log.debug("Arrears alerts skipped: {}", e.getMessage());
-      return List.of();
-    }
-    return evaluated.stream()
+    return arrears.evaluate(propertyId, referenceDate).stream()
         .filter(a -> a.entry().level() != AlertLevel.INFO)
         .map(ArrearsAlertSource::toAlert)
         .toList();

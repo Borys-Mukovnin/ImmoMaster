@@ -57,12 +57,7 @@ class ArrearsEvaluator {
    * Arrears per lease with what led to each level (for the alert texts), ordered as {@link
    * de.immomaster.reporting.ArrearsService#arrears} documents.
    *
-   * <p>Deliberately not {@code @Transactional}: it runs in the caller's transaction (the alert
-   * service's or {@link ArrearsServiceImpl}'s). An interceptor here would mark the alert service's
-   * transaction rollback-only on {@link LedgerNotReadyException}, and the dashboard would fail on
-   * commit although the alert source handles the exception.
-   *
-   * @throws LedgerNotReadyException while the ledger's arrears API is still a stub (#15)
+   * <p>Runs in the caller's transaction (the alert service's or {@link ArrearsServiceImpl}'s).
    */
   List<EvaluatedArrears> evaluate(Long propertyId, LocalDate referenceDate) {
     Objects.requireNonNull(referenceDate, "referenceDate");
@@ -121,20 +116,8 @@ class ArrearsEvaluator {
             .toList());
   }
 
-  // TODO #15: remove the catch and LedgerNotReadyException once the ledger stub is replaced.
   private List<Arrears> arrearsOfProperty(long propertyId, LocalDate referenceDate) {
-    try {
-      return ledger.arrearsOfProperty(propertyId, referenceDate);
-    } catch (UnsupportedOperationException e) {
-      throw new LedgerNotReadyException(e);
-    }
-  }
-
-  /** The ledger does not provide arrears yet (stub until #15). */
-  static final class LedgerNotReadyException extends RuntimeException {
-    LedgerNotReadyException(UnsupportedOperationException cause) {
-      super(cause.getMessage(), cause);
-    }
+    return ledger.arrearsOfProperty(propertyId, referenceDate);
   }
 
   private record PropertyArrears(long propertyId, Arrears arrears) {}

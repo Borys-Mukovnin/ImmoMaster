@@ -214,27 +214,6 @@ class ArrearsPageTests {
   }
 
   @Test
-  @DisplayName(
-      "F-61: while the ledger is not ready (#15) the page says so, offers no CSV, and the export"
-          + " leads back to the page instead of an empty file")
-  void ledgerNotReady() throws Exception {
-    when(arrears.arrears(any(), any()))
-        .thenThrow(
-            new ArrearsUnavailableException(
-                new UnsupportedOperationException("Ledger not implemented yet: TODO #15")));
-
-    assertThat(page("/reporting/arrears", "ADMIN"))
-        .contains("Rückstände können angezeigt werden, sobald das Mietkonto fertig ist.")
-        .doesNotContain("CSV-Export");
-    mvc.perform(
-            get("/reporting/arrears/export?propertyId=9001&referenceDate=2026-02-28")
-                .with(user("u").roles("CLERK")))
-        .andExpect(status().isSeeOther())
-        .andExpect(redirectedUrl("/reporting/arrears?propertyId=9001&referenceDate=2026-02-28"));
-    assertThat(events.stream(AuditEvent.class)).isEmpty();
-  }
-
-  @Test
   @DisplayName("F-61: an unknown property shows a hint and all properties")
   void unknownProperty() throws Exception {
     String html = page("/reporting/arrears?propertyId=424242", "CLERK");
