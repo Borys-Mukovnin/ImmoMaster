@@ -54,13 +54,15 @@ class AlertServiceImplTest {
   }
 
   @Test
-  @DisplayName("F-64: alerts need level, type, title and message; the days must not be negative")
+  @DisplayName("F-64: alerts need level, type, title and message; the days must be set, >= 0")
   void validation() {
     assertThatThrownBy(() -> new Alert(AlertLevel.INFO, "X", " ", "m", null, null))
         .isInstanceOf(IllegalArgumentException.class);
     assertThatThrownBy(() -> new Alert(null, "X", "t", "m", null, null))
         .isInstanceOf(NullPointerException.class);
-    assertThat(new ReportingProperties(null).leaseEndAlertDays()).isEqualTo(90);
+    assertThat(new ReportingProperties(30).leaseEndAlertDays()).isEqualTo(30);
+    assertThatThrownBy(() -> new ReportingProperties(null))
+        .isInstanceOf(IllegalArgumentException.class);
     assertThatThrownBy(() -> new ReportingProperties(-1))
         .isInstanceOf(IllegalArgumentException.class);
   }

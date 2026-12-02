@@ -20,11 +20,14 @@ public class AlertQueries {
   }
 
   /**
-   * Non-draft, not anonymized leases whose end date lies within {@code [from, to]} (both
-   * inclusive), with the codes of the units they hold on their last day. A lease with units in two
-   * properties appears once per property.
+   * Non-draft, not anonymized leases whose end date lies within {@code [from, to]}, with the codes
+   * of the units they hold on their last day. If they hold none then (all lease units ended
+   * earlier), the units held last are used, so such a lease still raises its alert. A lease with
+   * units in two properties appears once per property.
    *
    * @param propertyId the property, {@code null} for all active properties
+   * @param from first end date that counts (inclusive), usually the reference date
+   * @param to last end date that counts (inclusive)
    * @return ordered by end date, then lease number
    */
   public List<EndingLease> leasesEndingBetween(Long propertyId, LocalDate from, LocalDate to) {
@@ -37,7 +40,11 @@ public class AlertQueries {
             + " WHERE l.draft = FALSE AND l.anonymized_on IS NULL"
             + " AND l.end_date BETWEEN :from AND :to"
             + " AND lu.valid_from <= l.end_date"
-            + " AND (lu.valid_to IS NULL OR lu.valid_to >= l.end_date)"
+            + " AND (lu.valid_to IS NULL OR lu.valid_to >= l.end_date"
+            + "   OR (NOT EXISTS (SELECT 1 FROM lease_unit x WHERE x.lease_id = l.id"
+            + "       AND (x.valid_to IS NULL OR x.valid_to >= l.end_date))"
+            + "     AND lu.valid_to = (SELECT max(x.valid_to) FROM lease_unit x"
+            + "       WHERE x.lease_id = l.id)))"
             + " AND "
             + PropertyScope.FILTER
             + " GROUP BY l.id, l.lease_number, l.end_date, ru.property_id"

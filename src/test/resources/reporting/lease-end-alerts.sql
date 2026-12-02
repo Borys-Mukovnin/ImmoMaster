@@ -22,11 +22,23 @@ OVERRIDING SYSTEM VALUE VALUES
   (9605, 'V-A-TODAY', 'RESIDENTIAL', '2020-01-01', '2026-01-01', NULL, NULL, FALSE),
   (9606, 'V-A-DRAFT', 'RESIDENTIAL', '2025-12-01', '2026-02-01', NULL, NULL, TRUE),
   (9607, 'V-B-TERM', 'RESIDENTIAL', '2019-01-01', '2026-03-31', '2025-12-02', 'TENANT', FALSE),
-  (9608, 'V-C-SOLD', 'RESIDENTIAL', '2019-01-01', '2026-02-28', NULL, NULL, FALSE);
+  (9608, 'V-C-SOLD', 'RESIDENTIAL', '2019-01-01', '2026-02-28', NULL, NULL, FALSE),
+  -- Unit given back before the lease end: the alert still comes, with the unit held last.
+  (9609, 'V-A-EARLY', 'RESIDENTIAL', '2019-01-01', '2026-03-15', NULL, NULL, FALSE);
+
+-- Anonymized lease (F-82) ending in the window: no alert.
+INSERT INTO lease (id, lease_number, lease_type, start_date, end_date, draft, anonymized_on) OVERRIDING SYSTEM VALUE
+VALUES (9610, 'V-A-ANON', 'RESIDENTIAL', '2019-01-01', '2026-02-15', FALSE, '2025-12-15');
+
+INSERT INTO rental_unit (id, property_id, code, unit_type, living_area) OVERRIDING SYSTEM VALUE VALUES
+  (9710, 9501, 'A7', 'APARTMENT', 60), (9711, 9501, 'SP2', 'PARKING_SPACE', NULL),
+  (9712, 9501, 'A8', 'APARTMENT', 60);
 
 INSERT INTO lease_unit (lease_id, rental_unit_id, valid_from, valid_to) VALUES
   (9601, 9702, '2024-04-02', NULL), (9601, 9701, '2024-04-02', NULL),
   (9602, 9703, '2024-04-03', NULL), (9603, 9704, '2020-01-01', '2025-12-31'),
   (9604, 9705, '2020-01-01', NULL), (9605, 9706, '2020-01-01', '2026-01-01'),
   (9606, 9707, '2025-12-01', NULL), (9607, 9708, '2019-01-01', NULL),
-  (9608, 9709, '2019-01-01', NULL);
+  (9608, 9709, '2019-01-01', NULL),
+  (9609, 9711, '2019-01-01', '2025-06-30'), (9609, 9710, '2019-01-01', '2025-12-31'),
+  (9610, 9712, '2019-01-01', NULL);

@@ -34,7 +34,7 @@ class LeaseEndAlertIntegrationTests {
   @Test
   @DisplayName(
       "F-64: lease ending within 90 days (incl. today and day 90) raises an INFO alert; day 91,"
-          + " ended, open-ended and draft leases don't")
+          + " ended, open-ended, draft and anonymized leases don't")
   void leaseEndWindow() {
     List<Alert> result = alerts.openAlerts(PROPERTY_A, REFERENCE_DATE);
 
@@ -47,6 +47,12 @@ class LeaseEndAlertIntegrationTests {
                 "Vertragsende heute",
                 "Vertrag V-A-TODAY (A5) endet am 01.01.2026.",
                 "/leases/9605"),
+            tuple(
+                AlertLevel.INFO,
+                "LEASE_END",
+                "Vertragsende in 73 Tagen",
+                "Vertrag V-A-EARLY (A7) endet am 15.03.2026.",
+                "/leases/9609"),
             tuple(
                 AlertLevel.INFO,
                 "LEASE_END",
@@ -79,7 +85,8 @@ class LeaseEndAlertIntegrationTests {
             .map(Alert::link)
             .toList();
 
-    assertThat(all).containsExactlyInAnyOrder("/leases/9605", "/leases/9601", "/leases/9607");
+    assertThat(all)
+        .containsExactlyInAnyOrder("/leases/9605", "/leases/9609", "/leases/9601", "/leases/9607");
     assertThat(alerts.openAlerts(SOLD_PROPERTY, REFERENCE_DATE))
         .extracting(Alert::link)
         .containsExactly("/leases/9608");

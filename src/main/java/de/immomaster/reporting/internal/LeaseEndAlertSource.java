@@ -8,7 +8,6 @@ import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
-import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.stereotype.Component;
 
 /**
@@ -16,7 +15,6 @@ import org.springframework.stereotype.Component;
  * 90. Level INFO.
  */
 @Component
-@EnableConfigurationProperties(ReportingProperties.class)
 class LeaseEndAlertSource implements AlertSource {
 
   static final String TYPE = "LEASE_END";
