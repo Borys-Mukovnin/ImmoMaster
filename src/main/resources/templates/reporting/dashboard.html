@@ -65,6 +65,8 @@
     <button type="submit" class="primary">Anzeigen</button>
     <a class="button" th:unless="${noProperties}"
        th:href="@{/dashboard/export(propertyId=${propertyId},referenceDate=${referenceDate})}">CSV-Export</a>
+    <a class="button" th:unless="${noProperties}"
+       th:href="@{/reporting/cashflow(propertyId=${propertyId},year=${referenceDate.year})}">Cashflow-Bericht</a>
   </form>
 </header>
 

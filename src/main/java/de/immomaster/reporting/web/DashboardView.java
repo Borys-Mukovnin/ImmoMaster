@@ -219,7 +219,7 @@ final class DashboardView {
     return format.format(value);
   }
 
-  private static String plain(Money amount) {
+  static String plain(Money amount) {
     return plain(amount.amount(), Money.SCALE);
   }
 
