@@ -23,14 +23,7 @@ public class DashboardQueries {
   private static final String ACTIVE_LEASE =
       "l.draft = FALSE AND l.start_date <= :date AND (l.end_date IS NULL OR l.end_date >= :date)";
 
-  /**
-   * One property if an ID is given (even a deactivated one: the user chose it), otherwise all
-   * <em>active</em> properties. A deactivated (e.g. sold) property no longer counts in "all"
-   * (F-01).
-   */
-  private static final String PROPERTY_FILTER =
-      "(ru.property_id = :propertyId OR (CAST(:propertyId AS BIGINT) IS NULL"
-          + " AND EXISTS (SELECT 1 FROM property p WHERE p.id = ru.property_id AND p.active)))";
+  private static final String PROPERTY_FILTER = PropertyScope.FILTER;
 
   /** Unit is part of the stock on the date (rentable from/until, F-02). */
   private static final String RENTABLE =

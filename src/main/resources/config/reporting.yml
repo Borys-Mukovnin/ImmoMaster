@@ -1,2 +1,6 @@
 # Module configuration for "reporting": keys under immomaster.reporting.*
 # Imported by application.yml (spring.config.import). Owned by the module; no shared PR needed.
+immomaster:
+  reporting:
+    # F-64: a lease ending within this many days raises an INFO alert on the dashboard.
+    lease-end-alert-days: 90
