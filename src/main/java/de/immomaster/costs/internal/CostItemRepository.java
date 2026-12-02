@@ -13,6 +13,14 @@ public interface CostItemRepository extends JpaRepository<CostItem, Long> {
   @EntityGraph(attributePaths = {"costType", "allocationKey"})
   List<CostItem> findByPropertyIdAndYearOrderByNameAsc(long propertyId, int year);
 
+  /** Whether the year already has an item with this cost type and name, ignoring case (F-31). */
+  boolean existsByPropertyIdAndYearAndCostTypeIdAndNameIgnoreCase(
+      long propertyId, int year, long costTypeId, String name);
+
+  /** As above, but ignoring one item, e.g. the one being changed. */
+  boolean existsByPropertyIdAndYearAndCostTypeIdAndNameIgnoreCaseAndIdNot(
+      long propertyId, int year, long costTypeId, String name, long id);
+
   /**
    * The (property, settlement year) pairs that have cost items of a cost type, e.g. to lock and
    * notify when the type's flags change.

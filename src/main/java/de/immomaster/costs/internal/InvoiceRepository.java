@@ -10,6 +10,9 @@ import org.springframework.data.repository.query.Param;
 /** Invoices (F-32). */
 public interface InvoiceRepository extends JpaRepository<Invoice, Long> {
 
+  /** Whether a cost item has at least one invoice; such items are ended, not deleted (F-31). */
+  boolean existsByCostItemId(long costItemId);
+
   /** The invoices of a cost item by invoice date. */
   List<Invoice> findByCostItemIdOrderByInvoiceDateAsc(long costItemId);
 
