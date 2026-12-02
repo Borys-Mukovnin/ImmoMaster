@@ -1,5 +1,6 @@
 package de.immomaster.reporting.internal.query;
 
+import java.math.BigDecimal;
 import java.sql.Types;
 import java.time.LocalDate;
 import java.util.List;
@@ -66,7 +67,64 @@ public class AlertQueries {
                 rs.getString("unit_codes")));
   }
 
+  /**
+   * Payments not assigned to any lease (F-21, "nicht zugeordnet") that arrived on or before the
+   * reference date. The payer's IBAN is not read: alert texts must not show it (3.6).
+   *
+   * @param referenceDate the reference date
+   * @return ordered by payment date, then ID
+   */
+  public List<UnassignedPayment> unassignedPayments(LocalDate referenceDate) {
+    String sql =
+        "SELECT id, payment_date, amount, remittance_info FROM payment"
+            + " WHERE lease_id IS NULL AND payment_date <= :referenceDate"
+            + " ORDER BY payment_date, id";
+    return jdbc.query(
+        sql,
+        new MapSqlParameterSource("referenceDate", referenceDate),
+        (rs, i) ->
+            new UnassignedPayment(
+                rs.getLong("id"),
+                rs.getObject("payment_date", LocalDate.class),
+                rs.getBigDecimal("amount"),
+                rs.getString("remittance_info")));
+  }
+
+  /**
+   * Deletion runs (F-82, 3.7) that wait for the administrator's confirmation, detected on or before
+   * the reference date (German time).
+   *
+   * @param referenceDate the reference date
+   * @return ordered by detection, then ID
+   */
+  public List<ProposedDeletionRun> proposedDeletionRuns(LocalDate referenceDate) {
+    String detectedOn = "CAST(detected_at AT TIME ZONE 'Europe/Berlin' AS DATE)";
+    String sql =
+        "SELECT id, "
+            + detectedOn
+            + " AS detected_on, affected_count FROM deletion_run"
+            + " WHERE status = 'PROPOSED' AND affected_count > 0 AND "
+            + detectedOn
+            + " <= :referenceDate"
+            + " ORDER BY detected_at, id";
+    return jdbc.query(
+        sql,
+        new MapSqlParameterSource("referenceDate", referenceDate),
+        (rs, i) ->
+            new ProposedDeletionRun(
+                rs.getLong("id"),
+                rs.getObject("detected_on", LocalDate.class),
+                rs.getInt("affected_count")));
+  }
+
   /** A lease that ends soon, per property. */
   public record EndingLease(
       long leaseId, String leaseNumber, LocalDate endDate, long propertyId, String unitCodes) {}
+
+  /** A payment nobody has assigned to a lease yet. */
+  public record UnassignedPayment(
+      long paymentId, LocalDate paymentDate, BigDecimal amount, String remittanceInfo) {}
+
+  /** A deletion run waiting for confirmation. */
+  public record ProposedDeletionRun(long runId, LocalDate detectedOn, int affectedCount) {}
 }
