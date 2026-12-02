@@ -1,11 +1,9 @@
 package de.immomaster.ledger.internal;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 
 import de.immomaster.TestcontainersConfiguration;
-import de.immomaster.common.DateRange;
 import de.immomaster.common.Money;
 import de.immomaster.ledger.Arrears;
 import de.immomaster.ledger.ArrearsItem;
@@ -147,8 +145,8 @@ class LedgerServiceIntegrationTests {
   }
 
   @Test
-  @DisplayName("F-62: unassigned payments per month; the settlement methods are still #17")
-  void unassignedAndSettlement() {
+  @DisplayName("F-62: unassigned payments per month")
+  void unassignedPayments() {
     pay("2031-03-15", "99.90", null, null);
     pay("2031-03-20", "0.10", null, null);
 
@@ -156,8 +154,6 @@ class LedgerServiceIntegrationTests {
     assertThat(unassigned).hasSize(12);
     assertThat(unassigned.get(2)).isEqualTo(Money.of("100"));
     assertThat(unassigned.get(3)).isEqualTo(Money.ZERO);
-    assertThatThrownBy(() -> ledger.prepaymentsFor(LEASE, DateRange.ofYear(2025)))
-        .hasMessageContaining("#17");
   }
 
   private void pay(String date, String amount, ChargeType designation) {
