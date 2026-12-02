@@ -132,6 +132,17 @@ class CorrectionIntegrationTests {
   }
 
   @Test
+  @DisplayName("F-20: settlement lines (closing of open prepayments) are not undone by corrections")
+  void settlementLinesAreNotRent() {
+    jdbc.update(
+        "INSERT INTO charge (lease_id, month, due_date, charge_type, amount, origin)"
+            + " VALUES (?, '2025-12-01', '2026-07-31', 'PREPAYMENT_OPERATING', -130, 'SETTLEMENT')",
+        LEASE);
+
+    assertThat(corrections.apply(LEASE, LocalDate.of(2025, 11, 1))).isZero();
+  }
+
+  @Test
   @DisplayName("BR-08: no correction inside a released settlement period (logged as error)")
   void lockedPeriod() {
     when(settlementLock.isLocked(eq(8201L), any(DateRange.class))).thenReturn(true);

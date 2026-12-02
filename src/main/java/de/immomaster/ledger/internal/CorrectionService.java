@@ -5,6 +5,7 @@ import de.immomaster.common.Money;
 import de.immomaster.common.period.SettlementLock;
 import de.immomaster.lease.LeaseService;
 import de.immomaster.lease.LeaseSummary;
+import de.immomaster.ledger.ChargeOrigin;
 import de.immomaster.ledger.ChargeType;
 import de.immomaster.ledger.LedgerChangedEvent;
 import java.time.Clock;
@@ -85,7 +86,10 @@ class CorrectionService {
     Map<YearMonth, Map<ChargeType, Money>> booked = new TreeMap<>();
     YearMonth from = YearMonth.from(affectedFrom);
     for (Charge charge : charges.findByLease(leaseId)) {
-      if (charge.getChargeType().isRent() && !charge.getMonth().isBefore(from)) {
+      // Settlement lines (results, closings of open prepayments, #17) are not rent to correct.
+      if (charge.getChargeType().isRent()
+          && charge.getOrigin() != ChargeOrigin.SETTLEMENT
+          && !charge.getMonth().isBefore(from)) {
         booked
             .computeIfAbsent(charge.getMonth(), m -> new EnumMap<>(ChargeType.class))
             .merge(charge.getChargeType(), charge.getAmount(), Money::plus);
