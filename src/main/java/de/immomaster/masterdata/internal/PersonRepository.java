@@ -27,4 +27,13 @@ interface PersonRepository extends JpaRepository<Person, Long> {
           + " ESCAPE '\\')"
           + " ORDER BY lower(p.lastName), lower(coalesce(p.firstName, '')), p.id")
   List<Person> searchByName(@Param("pattern") String pattern, Limit limit);
+
+  /**
+   * Persons with an IBAN, not anonymized. IBANs are encrypted with a random IV, so the comparison
+   * happens in Java after decryption.
+   */
+  @Query(
+      "SELECT p FROM Person p WHERE p.iban IS NOT NULL AND p.anonymizedOn IS NULL"
+          + " ORDER BY lower(p.lastName), lower(coalesce(p.firstName, '')), p.id")
+  List<Person> findAllWithIban();
 }

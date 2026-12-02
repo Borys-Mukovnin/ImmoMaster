@@ -1,8 +1,10 @@
 package de.immomaster.masterdata.internal;
 
+import de.immomaster.common.iban.IbanEncryptionConverter;
 import de.immomaster.masterdata.Address;
 import de.immomaster.masterdata.PersonSummary;
 import jakarta.persistence.Column;
+import jakarta.persistence.Convert;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
@@ -54,12 +56,22 @@ public class Person {
   @Column(length = 100)
   private String city;
 
+  /** IBAN for direct debit and payment matching (F-04, F-21), stored encrypted (B-5, spec 3.6). */
+  @Convert(converter = IbanEncryptionConverter.class)
+  @Column(columnDefinition = "TEXT")
+  private String iban;
+
   @Column(name = "anonymized_on")
   private LocalDate anonymizedOn;
 
   @Version private long version;
 
   protected Person() {}
+
+  /** The decrypted IBAN in clear text, or null; masked display (3.3.1) is the caller's job. */
+  String getIban() {
+    return iban;
+  }
 
   PersonSummary toSummary() {
     String displayName = joinNonBlank(title, firstName, lastName);
