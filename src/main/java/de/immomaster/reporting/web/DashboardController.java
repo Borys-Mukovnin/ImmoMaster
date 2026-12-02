@@ -126,8 +126,13 @@ class DashboardController {
   /**
    * The card "Warmmiete je Monat – Soll und Ist" (figure 7): the last 6 months up to the reference
    * date, from the cashflow report of one or two calendar years.
+   *
+   * <p>Limitation: "paid" is what is allocated so far, not as of the reference date, because the
+   * ledger's income API has no reference date yet. For a past reference date the bars may include
+   * later payments (decision 2026-12-01 rule 4; see the PR of #56).
    */
   private void addRentChart(Long propertyId, LocalDate date, Model model) {
+    model.addAttribute("rentChartMonths", RENT_CHART_MONTHS);
     YearMonth last = YearMonth.from(date);
     YearMonth first = last.minusMonths(RENT_CHART_MONTHS - 1);
     List<CashflowMonth> months = new ArrayList<>();

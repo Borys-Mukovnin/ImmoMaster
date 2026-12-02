@@ -119,15 +119,15 @@
         </div>
         <p th:if="${rentChartInfo}" class="placeholder" th:text="${rentChartInfo}"></p>
         <p th:if="${rentChart != null and rentChart.empty}" class="placeholder">
-          In den letzten 6 Monaten gibt es keine Sollstellungen und keine Zahlungen.</p>
+          In den letzten <span th:text="${rentChartMonths}">6</span> Monaten gibt es keine Sollstellungen und keine Zahlungen.</p>
         <th:block th:if="${rentChart != null and !rentChart.empty}">
-          <svg class="chart" viewBox="0 0 460 200" role="img" aria-labelledby="rent-chart-title rent-chart-desc">
+          <svg class="chart" viewBox="0 0 460 200" role="img" aria-labelledby="rent-chart-title" aria-describedby="rent-chart-desc">
             <title id="rent-chart-title">Warmmiete je Monat – Soll und Ist</title>
             <desc id="rent-chart-desc" th:text="${rentChart.description}"></desc>
             <g class="grid">
               <th:block th:each="t : ${rentChart.ticks}">
                 <line th:x1="${rentChart.axisX1}" th:x2="${rentChart.axisX2}" th:y1="${t.y}" th:y2="${t.y}"></line>
-                <text class="tick" x="50" th:y="${t.y}" dy="3" text-anchor="end" th:text="${t.label}"></text>
+                <text class="tick" th:x="${rentChart.axisLabelX}" th:y="${t.y}" dy="3" text-anchor="end" th:text="${t.label}"></text>
               </th:block>
             </g>
             <g th:each="b : ${rentChart.bars}" class="month">

@@ -73,7 +73,8 @@ final class RentChart {
       String description,
       String axisX1,
       String axisX2,
-      String axisY) {}
+      String axisY,
+      String axisLabelX) {}
 
   /**
    * Builds the chart for the given months, oldest first (the dashboard passes the last 6 months up
@@ -92,7 +93,7 @@ final class RentChart {
         months.stream()
             .allMatch(m -> m.rentDue().rounded().isZero() && m.rentPaid().rounded().isZero());
     if (empty || max.signum() <= 0) {
-      return new Chart(true, List.of(), List.of(), totals, "", "", "", "");
+      return new Chart(true, List.of(), List.of(), totals, "", "", "", "", "");
     }
 
     BigDecimal step = niceStep(max);
@@ -140,7 +141,8 @@ final class RentChart {
         String.join("; ", descriptions) + ". " + totals + ".",
         coordinate(LEFT),
         coordinate(RIGHT),
-        coordinate(BOTTOM));
+        coordinate(BOTTOM),
+        coordinate(LEFT.subtract(BigDecimal.valueOf(6))));
   }
 
   /** The smallest step of 1, 2, 2.5 or 5 × 10^n so that {@value #TICKS} steps cover the maximum. */

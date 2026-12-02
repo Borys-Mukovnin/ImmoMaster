@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
@@ -89,7 +90,10 @@ class DashboardRentChartPageTests {
     String html = page(URL);
 
     assertThat(html)
-        .contains("role=\"img\"", "aria-labelledby=\"rent-chart-title rent-chart-desc\"")
+        .contains(
+            "role=\"img\"",
+            "aria-labelledby=\"rent-chart-title\"",
+            "aria-describedby=\"rent-chart-desc\"")
         .contains("<title id=\"rent-chart-title\">Warmmiete je Monat – Soll und Ist</title>")
         .contains("<title>Feb 26: Soll 4.160,00 €, Ist 3.535,00 €</title>");
   }
@@ -109,6 +113,7 @@ class DashboardRentChartPageTests {
 
     assertThat(html).contains("Feb 26", "Jul 26").doesNotContain("Jan 26", "Aug 26");
     verify(cashflow).report(9001L, Year.of(2026));
+    verify(cashflow, never()).report(9001L, Year.of(2025));
   }
 
   @Test
@@ -119,7 +124,7 @@ class DashboardRentChartPageTests {
     String html = page(URL);
 
     assertThat(html)
-        .contains("In den letzten 6 Monaten gibt es keine Sollstellungen und keine Zahlungen.")
+        .contains("<span>6</span> Monaten gibt es keine Sollstellungen und keine Zahlungen.")
         .doesNotContain("<svg");
   }
 
