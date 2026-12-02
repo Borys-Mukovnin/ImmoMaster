@@ -34,5 +34,7 @@ class LedgerServiceStubTest {
     assertThatThrownBy(() -> stub.arrearsFor(1, today)).hasMessageContaining("#15");
     assertThatThrownBy(() -> stub.arrearsOfProperty(1, today)).hasMessageContaining("#15");
     assertThatThrownBy(() -> stub.incomeByMonth(1, Year.of(2025))).hasMessageContaining("#15");
+    assertThatThrownBy(() -> stub.unassignedPaymentsByMonth(Year.of(2025)))
+        .hasMessageContaining("#15");
   }
 }

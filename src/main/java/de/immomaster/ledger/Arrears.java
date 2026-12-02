@@ -8,11 +8,15 @@ import java.util.Objects;
 import java.util.Optional;
 
 /**
- * Arrears of one lease at a reference date (R-14, F-61): all charges due on or before the reference
- * date that are not fully paid. Reporting derives the alert levels of E-23 from the items, e.g. how
- * many consecutive due dates are open (§ 543 Abs. 2 Nr. 3 BGB).
+ * Arrears of one lease at a reference date (R-14, F-61): everything due on or before the reference
+ * date (inclusive) that is not settled. Reporting derives the alert levels of E-23 from the items,
+ * e.g. how many consecutive due dates are open (§ 543 Abs. 2 Nr. 3 BGB). For that rent test only
+ * {@link ChargeType#isRent()} items count; a settlement back payment is not rent. Whether an item
+ * due exactly on the reference date is already "in Verzug" is reporting's decision.
  *
- * @param items open charges, ordered by due date, then type; only items with an open amount &gt; 0
+ * @param items open amounts per month and charge type, ordered by due date, then type; only items
+ *     with an open amount &gt; 0 (credits are already applied, decision
+ *     2026-12-01-ledger-negative-charges-and-reference-date)
  */
 public record Arrears(long leaseId, LocalDate referenceDate, List<ArrearsItem> items) {
 
