@@ -7,6 +7,7 @@ import de.immomaster.lease.LeaseSummary;
 import de.immomaster.ledger.ChargeOrigin;
 import de.immomaster.ledger.ChargeType;
 import de.immomaster.ledger.LedgerChangedEvent;
+import jakarta.persistence.EntityManager;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.YearMonth;
@@ -37,19 +38,25 @@ class MonthlyChargeService {
   /** Earlier than any lease; "all leases up to now" for the catch-up. */
   private static final LocalDate BEGINNING = LocalDate.of(1900, 1, 1);
 
+  /** First key of the advisory lock: "monthly charges" (second key: the lease ID). */
+  private static final int LOCK_NAMESPACE = 20_001;
+
   private final LeaseService leases;
   private final ChargeRepository charges;
   private final ApplicationEventPublisher events;
+  private final EntityManager em;
   private final Clock clock;
 
   MonthlyChargeService(
       LeaseService leases,
       ChargeRepository charges,
       ApplicationEventPublisher events,
+      EntityManager em,
       ObjectProvider<Clock> clock) {
     this.leases = leases;
     this.charges = charges;
     this.events = events;
+    this.em = em;
     this.clock = clock.getIfAvailable(() -> Clock.system(BERLIN));
   }
 
@@ -75,6 +82,12 @@ class MonthlyChargeService {
     if (lease.endDate() != null && YearMonth.from(lease.endDate()).isBefore(last)) {
       last = YearMonth.from(lease.endDate());
     }
+    // Serialises runs for the same lease (scheduler, lease listener) until commit, so they never
+    // both insert the same month and collide on uq_charge_monthly.
+    em.createNativeQuery("SELECT 1 FROM pg_advisory_xact_lock(:namespace, :lease)")
+        .setParameter("namespace", LOCK_NAMESPACE)
+        .setParameter("lease", Math.toIntExact(leaseId))
+        .getSingleResult();
     Set<YearMonth> done = new HashSet<>();
     charges
         .monthsWithCharges(leaseId, ChargeOrigin.MONTHLY)

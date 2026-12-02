@@ -13,6 +13,7 @@ import de.immomaster.ledger.LedgerChangedEvent;
 import java.time.Duration;
 import java.time.LocalDate;
 import java.time.YearMonth;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -67,7 +68,7 @@ class MonthlyChargeIntegrationTests {
   }
 
   @Test
-  @DisplayName("F-20: a lease from 15.03.2025 pays 17/31 in March, due on its start day")
+  @DisplayName("F-20: a lease from Sat 15.03.2025 pays 17/31 in March, due Mon 17.03.")
   void partialFirstMonth() {
     service.generateFor(9922, YearMonth.of(2025, 4));
 
@@ -76,7 +77,7 @@ class MonthlyChargeIntegrationTests {
         .filteredOn(c -> !c.getMonth().isAfter(YearMonth.of(2025, 4)))
         .extracting(Charge::getMonth, Charge::getAmount, Charge::getDueDate)
         .containsExactly(
-            tuple(YearMonth.of(2025, 3), Money.of("274.19"), LocalDate.of(2025, 3, 15)),
+            tuple(YearMonth.of(2025, 3), Money.of("274.19"), LocalDate.of(2025, 3, 17)),
             tuple(YearMonth.of(2025, 4), Money.of("500"), LocalDate.of(2025, 4, 3)));
   }
 
@@ -120,8 +121,7 @@ class MonthlyChargeIntegrationTests {
         publisher.publishEvent(new LeaseChangedEvent(9925, 9901L, LocalDate.of(2026, 1, 1))));
 
     YearMonth now = service.currentMonth();
-    long expectedMonths =
-        YearMonth.of(2026, 1).until(now, java.time.temporal.ChronoUnit.MONTHS) + 1;
+    long expectedMonths = YearMonth.of(2026, 1).until(now, ChronoUnit.MONTHS) + 1;
     await()
         .atMost(Duration.ofSeconds(10))
         .untilAsserted(() -> assertThat(charges.findByLease(9925)).hasSize((int) expectedMonths));

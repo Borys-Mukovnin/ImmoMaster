@@ -42,11 +42,18 @@ final class MonthlyCharges {
   }
 
   /**
-   * Due date of a month's charges: the 3rd working day, or the lease start if the lease starts
-   * later in that month (charges can't be due before the lease begins).
+   * Due date of a month's charges: the 3rd working day. If the lease starts later in that month,
+   * the first working day on or after the start (decision 2026-12-02-ledger-first-month-due-date).
    */
   static LocalDate dueDate(YearMonth month, LocalDate leaseStart) {
     LocalDate regular = WorkingDays.nthWorkingDay(month, DUE_WORKING_DAY);
-    return leaseStart.isAfter(regular) ? leaseStart : regular;
+    if (!leaseStart.isAfter(regular)) {
+      return regular;
+    }
+    LocalDate day = leaseStart;
+    while (!WorkingDays.isWorkingDay(day)) {
+      day = day.plusDays(1);
+    }
+    return day;
   }
 }

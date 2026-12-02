@@ -9,9 +9,9 @@ import org.springframework.scheduling.annotation.EnableScheduling;
 import org.springframework.scheduling.annotation.Scheduled;
 
 /**
- * Scheduler of the monthly charges (F-20, UC-16): by default on the 1st of each month, see {@code
+ * Scheduler of the monthly charges (F-20, UC-16): runs daily (the 1st included), see {@code
  * immomaster.ledger.monthly-charges-cron} in {@code config/ledger.yml}. Each lease is generated in
- * its own transaction, so one faulty lease does not stop the others; it is retried on the next run.
+ * its own transaction, so one faulty lease does not stop the others; it is retried the next day.
  */
 @Configuration(proxyBeanMethods = false)
 @EnableScheduling

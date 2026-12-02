@@ -79,12 +79,20 @@ class MonthlyChargesTest {
   }
 
   @Test
-  @DisplayName("F-20: due on the 3rd working day, or on the start day if the lease starts later")
+  @DisplayName(
+      "F-20: due on the 3rd working day, or the first working day from a later lease start on")
   void dueDate() {
     assertThat(MonthlyCharges.dueDate(MARCH, LocalDate.of(2020, 1, 1)))
         .isEqualTo(LocalDate.of(2025, 3, 5));
+    assertThat(MonthlyCharges.dueDate(MARCH, LocalDate.of(2025, 3, 12)))
+        .as("Wednesday")
+        .isEqualTo(LocalDate.of(2025, 3, 12));
     assertThat(MonthlyCharges.dueDate(MARCH, LocalDate.of(2025, 3, 15)))
-        .isEqualTo(LocalDate.of(2025, 3, 15));
+        .as("Saturday -> Monday")
+        .isEqualTo(LocalDate.of(2025, 3, 17));
+    assertThat(MonthlyCharges.dueDate(YearMonth.of(2025, 12), LocalDate.of(2025, 12, 25)))
+        .as("Christmas -> 29.12. (26.12. holiday, then weekend)")
+        .isEqualTo(LocalDate.of(2025, 12, 29));
     assertThat(MonthlyCharges.dueDate(MARCH, LocalDate.of(2025, 3, 3)))
         .isEqualTo(LocalDate.of(2025, 3, 5));
   }
