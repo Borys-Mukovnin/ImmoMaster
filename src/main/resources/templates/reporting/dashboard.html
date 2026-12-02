@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="de" xmlns:th="http://www.thymeleaf.org">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Dashboard – ImmoMaster</title>
+  <!-- Standalone until the shared layout (templates/layout/main.html, B-6 layout part) exists. -->
+  <style>
+    body{font-family:system-ui,sans-serif;margin:1.5rem;color:#222;max-width:1200px}
+    a{color:#1f5f9e}
+    .crumbs{font-size:.8rem;color:#555;margin:0}
+    header.page{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-end;gap:1rem;margin-bottom:1rem}
+    h1{color:#1f5f9e;font-size:1.5rem;margin:.2rem 0}
+    .sub{font-size:.85rem;color:#555;margin:0}
+    form.controls{display:flex;flex-wrap:wrap;gap:.75rem;align-items:flex-end}
+    label{display:flex;flex-direction:column;font-size:.8rem;gap:.2rem}
+    input,select,button,.button{padding:.35rem .5rem;font-size:.9rem}
+    button,.button{background:#fff;color:#1f5f9e;border:1px solid #1f5f9e;border-radius:4px;cursor:pointer;text-decoration:none}
+    button.primary{background:#1f5f9e;color:#fff}
+    .alert{display:flex;justify-content:space-between;gap:1rem;border:1px solid;border-radius:4px;padding:.6rem .8rem;margin-bottom:.5rem}
+    .alert strong{display:block}
+    .alert p{margin:.15rem 0 0;font-size:.85rem}
+    .alert-critical{background:#fde8e8;border-color:#e3a3a3;color:#8a1c1c}
+    .alert-warning{background:#fff5d6;border-color:#e6cf7f;color:#6b4e00}
+    .alert-info{background:#eaf2fb;border-color:#a9c6e8;color:#174a7c}
+    .alert a{color:inherit;white-space:nowrap;font-size:.85rem}
+    .tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:.75rem;margin:1rem 0}
+    .tile{border:1px solid #d5dbe3;border-top:3px solid #1f5f9e;border-radius:4px;padding:.6rem .75rem}
+    .tile .label{font-size:.8rem;color:#555}
+    .tile .value{font-size:1.4rem;font-weight:600;margin:.25rem 0}
+    .tile .detail{font-size:.75rem;color:#555}
+    .cards{display:grid;grid-template-columns:2fr 1fr;gap:.75rem}
+    .card{border:1px solid #d5dbe3;border-radius:4px;padding:.75rem;min-height:6rem}
+    .card h2{font-size:1rem;margin:0 0 .5rem}
+    .placeholder{color:#555;font-size:.85rem}
+    .msg{padding:.6rem;border-radius:4px;margin:1rem 0}
+    .err{background:#fde8e8;color:#8a1c1c}
+    .info{background:#eaf2fb}
+    .visually-hidden{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+    @media (max-width:800px){.cards{grid-template-columns:1fr}}
+  </style>
+</head>
+<body>
+<p class="crumbs">Dashboard</p>
+<header class="page">
+  <div>
+    <h1>Dashboard</h1>
+    <p class="sub"><span th:text="${scopeName}">Fachinformatikerstraße 31</span>
+      · Stichtag <span th:text="${referenceDateText}">28.02.2026</span></p>
+  </div>
+  <form class="controls" method="get" th:action="@{/dashboard}">
+    <label>Liegenschaft
+      <select name="propertyId">
+        <option value="">Alle Liegenschaften</option>
+        <option th:each="p : ${properties}" th:value="${p.id}"
+                th:text="${p.active} ? ${p.name} : ${p.name} + ' (deaktiviert)'"
+                th:selected="${propertyId != null and propertyId == p.id}"></option>
+      </select>
+    </label>
+    <label>Stichtag
+      <input type="date" name="referenceDate" th:value="${referenceDate}" required>
+    </label>
+    <button type="submit" class="primary">Anzeigen</button>
+    <a class="button" th:unless="${noProperties}"
+       th:href="@{/dashboard/export(propertyId=${propertyId},referenceDate=${referenceDate})}">CSV-Export</a>
+  </form>
+</header>
+
+<div th:if="${error}" class="msg err" role="alert" th:text="${error}"></div>
+
+<div th:if="${noProperties}" class="msg info" role="status">
+  Es ist noch keine Liegenschaft angelegt. Legen Sie zuerst unter
+  <a th:href="@{/properties}">Liegenschaften</a> eine Liegenschaft an.
+</div>
+
+<th:block th:unless="${noProperties}">
+  <section aria-label="Hinweise und Warnungen">
+    <div th:each="b : ${banners}" th:class="'alert ' + ${b.cssClass}" role="alert">
+      <div>
+        <strong><span class="visually-hidden" th:text="${b.levelLabel} + ': '"></span><span
+            th:text="${b.title}"></span></strong>
+        <p th:text="${b.message}"></p>
+      </div>
+      <a th:if="${b.link}" th:href="@{${b.link}}" th:text="${b.linkText}"></a>
+    </div>
+  </section>
+
+  <section class="tiles" aria-label="Kennzahlen">
+    <div class="tile" th:each="t : ${tiles}">
+      <div class="label" th:text="${t.label}"></div>
+      <div class="value" th:text="${t.value}"></div>
+      <div class="detail" th:text="${t.detail}"></div>
+    </div>
+  </section>
+
+  <div class="cards">
+    <div>
+      <section class="card" id="monthly-chart">
+        <h2>Warmmiete je Monat – Soll und Ist</h2>
+        <p class="placeholder">Diese Übersicht wird noch ergänzt.</p>
+      </section>
+      <section class="card" id="occupancy" style="margin-top:.75rem">
+        <h2>Belegung zum Stichtag</h2>
+        <p class="placeholder">Diese Übersicht wird noch ergänzt.</p>
+      </section>
+    </div>
+    <div>
+      <section class="card" id="arrears">
+        <h2>Rückstände</h2>
+        <p class="placeholder">Diese Übersicht wird noch ergänzt.</p>
+      </section>
+      <section class="card" id="upcoming" style="margin-top:.75rem">
+        <h2>Anstehende Termine</h2>
+        <p class="placeholder">Diese Übersicht wird noch ergänzt.</p>
+      </section>
+    </div>
+  </div>
+</th:block>
+</body>
+</html>

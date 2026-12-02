@@ -1,0 +1,256 @@
+package de.immomaster.reporting;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrl;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import de.immomaster.TestcontainersConfiguration;
+import de.immomaster.common.Money;
+import de.immomaster.masterdata.Address;
+import de.immomaster.masterdata.PropertyService;
+import de.immomaster.masterdata.PropertySummary;
+import de.immomaster.masterdata.UnitType;
+import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.context.annotation.Import;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
+
+/** F-60: dashboard page of figure 7 and its CSV export, with the services mocked. */
+@SpringBootTest
+@AutoConfigureMockMvc
+@Import(TestcontainersConfiguration.class)
+class DashboardPageTests {
+
+  private static final LocalDate DATE = LocalDate.of(2026, 2, 28);
+  private static final Address ADDRESS =
+      new Address("Fachinformatikerstraße", "31", "42651", "Solingen");
+  private static final PropertySummary REFERENCE =
+      new PropertySummary(9001L, "Fachinformatikerstraße 31", ADDRESS, true);
+
+  @Autowired MockMvc mvc;
+  @MockitoBean DashboardService dashboard;
+  @MockitoBean AlertService alerts;
+  @MockitoBean PropertyService properties;
+
+  @BeforeEach
+  void setUp() {
+    when(properties.findActive()).thenReturn(List.of(REFERENCE));
+    when(properties.findById(9001L)).thenReturn(Optional.of(REFERENCE));
+    when(dashboard.keyFigures(any(), any())).thenReturn(t18(null));
+    when(alerts.openAlerts(any(), any())).thenReturn(List.of());
+  }
+
+  @Test
+  @DisplayName("F-60: page shows the six key figures and the alerts of figure 7, most severe first")
+  void rendersFiguresAndAlerts() throws Exception {
+    when(dashboard.keyFigures(9001L, DATE)).thenReturn(t18(9001L));
+    when(alerts.openAlerts(9001L, DATE))
+        .thenReturn(
+            List.of(
+                new Alert(
+                    AlertLevel.CRITICAL,
+                    "ARREARS",
+                    "Mietrückstand kritisch: Mietergemeinschaft2 (OG2_R) – 1.250,00 €",
+                    "Warmmiete Januar und Februar 2026 offen (§ 543 Abs. 2 Nr. 3 BGB).",
+                    9001L,
+                    "/ledger/leases/6"),
+                new Alert(
+                    AlertLevel.INFO,
+                    "LEASE_END",
+                    "Vertragsende in 31 Tagen",
+                    "Vertrag V-2025-014 (EG_L, SP1) endet am 31.03.2026.",
+                    9001L,
+                    "/leases/1")));
+
+    String html = page("/dashboard?propertyId=9001&referenceDate=2026-02-28", "CLERK");
+
+    assertThat(html)
+        .contains("Fachinformatikerstraße 31", "Stichtag <span>28.02.2026</span>")
+        .contains("Mietverträge", "alle Einheiten vermietet", "in 6 Mietverhältnissen")
+        .contains("387 m²", "von 387 m² · + 6 Stellplätze, 2 Garagen")
+        .contains("2.800,00 €", "pro Monat · 33.600,00 € / Jahr")
+        .contains("4.160,00 €", "inkl. 185,00 € Zusatz, 1.175,00 € VZ")
+        .contains("7,24 €/m²", "über alle Wohnungen")
+        .contains("Rückstände", "Belegung zum Stichtag", "Anstehende Termine")
+        .contains("Warmmiete je Monat – Soll und Ist")
+        .contains("href=\"/leases/1\"", "Zum Vertrag ›", "alert-info", "Hinweis: ")
+        .contains("/dashboard/export?propertyId=9001&amp;referenceDate=2026-02-28");
+    assertThat(html.indexOf("alert-critical")).isLessThan(html.indexOf("alert-info"));
+    assertThat(html).doesNotContain("NaN", "null", "Infinity");
+  }
+
+  @Test
+  @DisplayName("F-60: reference date defaults to today; 'all properties' without a property ID")
+  void defaultsToTodayAndAllProperties() throws Exception {
+    String html = page("/dashboard", "MANAGEMENT");
+
+    LocalDate today = LocalDate.now(ZoneId.of("Europe/Berlin"));
+    verify(dashboard).keyFigures(isNull(), eq(today));
+    verify(alerts).openAlerts(isNull(), eq(today));
+    assertThat(html).contains("<span>Alle Liegenschaften</span>", "value=\"" + today + "\"");
+  }
+
+  @Test
+  @DisplayName("F-60: without rented living area the average shows a dash, no error value")
+  void noAverageWithoutArea() throws Exception {
+    DashboardFigures empty =
+        new DashboardFigures(
+            null,
+            DATE,
+            0,
+            0,
+            BigDecimal.ZERO,
+            BigDecimal.ZERO,
+            BigDecimal.ZERO,
+            0,
+            0,
+            BigDecimal.ZERO,
+            Map.of(),
+            Money.ZERO,
+            Money.ZERO,
+            Money.ZERO,
+            Money.ZERO,
+            null,
+            Money.ZERO,
+            Money.ZERO);
+    when(dashboard.keyFigures(any(), any())).thenReturn(empty);
+
+    String html = page("/dashboard?referenceDate=2026-02-28", "CLERK");
+
+    assertThat(html).contains(">–<", "keine Einheiten im Bestand", "0,00 €");
+  }
+
+  @Test
+  @DisplayName("F-60: an unknown property shows a German message and falls back to all")
+  void unknownProperty() throws Exception {
+    when(properties.findById(4711L)).thenReturn(Optional.empty());
+
+    String html = page("/dashboard?propertyId=4711&referenceDate=2026-02-28", "CLERK");
+
+    assertThat(html).contains("Die gewählte Liegenschaft gibt es nicht.");
+    verify(dashboard).keyFigures(isNull(), eq(DATE));
+  }
+
+  @Test
+  @DisplayName("F-60: without any property the page shows an empty state instead of figures")
+  void emptyStateWithoutProperties() throws Exception {
+    when(properties.findActive()).thenReturn(List.of());
+
+    String html = page("/dashboard", "CLERK");
+
+    assertThat(html)
+        .contains("Es ist noch keine Liegenschaft angelegt.")
+        .doesNotContain("Kaltmiete");
+    verify(dashboard, never()).keyFigures(any(), any());
+  }
+
+  @Test
+  @DisplayName("F-60/3.5: CSV export of the key figures, ';'-separated, UTF-8 with BOM for Excel")
+  void csvExport() throws Exception {
+    PropertySummary semicolon = new PropertySummary(9002L, "Haus; \"Nord\"", ADDRESS, true);
+    when(properties.findById(9002L)).thenReturn(Optional.of(semicolon));
+    when(dashboard.keyFigures(9002L, DATE)).thenReturn(t18(9002L));
+
+    MvcResult result =
+        mvc.perform(
+                get("/dashboard/export?propertyId=9002&referenceDate=2026-02-28")
+                    .with(user("c").roles("CLERK")))
+            .andExpect(status().isOk())
+            .andExpect(header().string("Content-Type", "text/csv;charset=UTF-8"))
+            .andExpect(
+                header()
+                    .string(
+                        "Content-Disposition", "attachment; filename=\"dashboard-2026-02-28.csv\""))
+            .andReturn();
+
+    byte[] bytes = result.getResponse().getContentAsByteArray();
+    assertThat(bytes).startsWith((byte) 0xEF, (byte) 0xBB, (byte) 0xBF);
+    String csv = new String(bytes, 3, bytes.length - 3, StandardCharsets.UTF_8);
+    assertThat(csv.split("\r\n"))
+        .contains(
+            "Liegenschaft;\"Haus; \"\"Nord\"\"\";",
+            "Stichtag;28.02.2026;",
+            "Kennzahl;Wert;Einheit",
+            "Aktive Mietverträge;6;",
+            "Personen;9;",
+            "Vermietete Wohnfläche;387,00;m²",
+            "Leerstandsquote Fläche;0,0;%",
+            "Kaltmiete;2800,00;€/Monat",
+            "Zusatzmiete;185,00;€/Monat",
+            "Vorauszahlungen;1175,00;€/Monat",
+            "Warmmiete;4160,00;€/Monat",
+            "Ø Kaltmiete je m²;7,24;€/m²",
+            "Kaltmiete Hochrechnung;33600,00;€/Jahr",
+            "Kaltmiete Soll im Jahr;33350,00;€/Jahr");
+  }
+
+  @Test
+  @DisplayName("F-60: every role may open the dashboard; anonymous users go to the login")
+  void accessPerRole() throws Exception {
+    for (String role : List.of("ADMIN", "CLERK", "MANAGEMENT")) {
+      mvc.perform(get("/dashboard").with(user(role.toLowerCase()).roles(role)))
+          .andExpect(status().isOk());
+      mvc.perform(get("/dashboard/export").with(user(role.toLowerCase()).roles(role)))
+          .andExpect(status().isOk());
+    }
+    mvc.perform(get("/dashboard"))
+        .andExpect(status().is3xxRedirection())
+        .andExpect(redirectedUrl("/login"));
+    mvc.perform(get("/dashboard/export"))
+        .andExpect(status().is3xxRedirection())
+        .andExpect(redirectedUrl("/login"));
+  }
+
+  private String page(String url, String role) throws Exception {
+    return mvc.perform(get(url).with(user("u").roles(role)))
+        .andExpect(status().isOk())
+        .andReturn()
+        .getResponse()
+        .getContentAsString(StandardCharsets.UTF_8);
+  }
+
+  /** T-18 reference values at the reference date. */
+  private static DashboardFigures t18(Long propertyId) {
+    return new DashboardFigures(
+        propertyId,
+        DATE,
+        6,
+        9,
+        new BigDecimal("387"),
+        new BigDecimal("387"),
+        BigDecimal.ZERO,
+        14,
+        0,
+        BigDecimal.ZERO,
+        Map.of(UnitType.APARTMENT, 6, UnitType.PARKING_SPACE, 6, UnitType.GARAGE, 2),
+        Money.of("2800"),
+        Money.of("185"),
+        Money.of("1175"),
+        Money.of("4160"),
+        new BigDecimal("2800").divide(new BigDecimal("387"), 10, java.math.RoundingMode.HALF_UP),
+        Money.of("33600"),
+        Money.of("33350"));
+  }
+}
