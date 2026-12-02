@@ -11,6 +11,15 @@ public interface PersonService {
   int MAX_SEARCH_RESULTS = 50;
 
   /**
+   * Finds the persons with this IBAN, e.g. the payer of an incoming payment (F-21). Spaces and case
+   * are ignored. Anonymized persons are never returned.
+   *
+   * @param iban the IBAN; blank or invalid (BR-06) returns an empty list
+   * @return the matching persons, ordered by last and first name
+   */
+  List<PersonSummary> findByIban(String iban);
+
+  /**
    * Finds a person by ID, including anonymized persons (needed to display historic leases).
    *
    * @return the person, or empty if no person has this ID

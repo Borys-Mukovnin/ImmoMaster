@@ -1,5 +1,6 @@
 package de.immomaster.masterdata.internal;
 
+import de.immomaster.common.iban.Iban;
 import de.immomaster.masterdata.PersonService;
 import de.immomaster.masterdata.PersonSummary;
 import java.util.Collection;
@@ -39,6 +40,22 @@ class PersonServiceImpl implements PersonService {
     }
     String pattern = "%" + escapeLike(query.strip()) + "%";
     return persons.searchByName(pattern, Limit.of(Math.min(limit, MAX_SEARCH_RESULTS))).stream()
+        .map(Person::toSummary)
+        .toList();
+  }
+
+  /**
+   * Decrypts and compares in memory: fine for R1 volumes (NF-01). With many persons, a blind index
+   * column (HMAC of the normalized IBAN) can replace the scan without changing the API.
+   */
+  @Override
+  public List<PersonSummary> findByIban(String iban) {
+    if (!Iban.isValid(iban)) {
+      return List.of();
+    }
+    String wanted = Iban.normalize(iban);
+    return persons.findAllWithIban().stream()
+        .filter(p -> wanted.equals(Iban.normalize(p.getIban())))
         .map(Person::toSummary)
         .toList();
   }
