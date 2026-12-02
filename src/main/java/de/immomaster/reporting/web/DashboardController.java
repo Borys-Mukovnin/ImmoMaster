@@ -4,7 +4,6 @@ import de.immomaster.masterdata.PropertyService;
 import de.immomaster.masterdata.PropertySummary;
 import de.immomaster.reporting.AlertService;
 import de.immomaster.reporting.ArrearsService;
-import de.immomaster.reporting.ArrearsUnavailableException;
 import de.immomaster.reporting.CashflowMonth;
 import de.immomaster.reporting.CashflowService;
 import de.immomaster.reporting.DashboardFigures;
@@ -101,13 +100,7 @@ class DashboardController {
     model.addAttribute(
         "banners", DashboardView.banners(alerts.openAlerts(scope.propertyId(), date)));
     addRentChart(scope.propertyId(), date, model);
-    try {
-      model.addAttribute(
-          "arrearsRows", ArrearsView.card(arrears.arrears(scope.propertyId(), date)));
-    } catch (ArrearsUnavailableException e) {
-      // TODO #15: the ledger cannot provide arrears yet; the card says so instead of failing.
-      model.addAttribute("arrearsInfo", ArrearsController.LEDGER_NOT_READY);
-    }
+    model.addAttribute("arrearsRows", ArrearsView.card(arrears.arrears(scope.propertyId(), date)));
     return "reporting/dashboard";
   }
 

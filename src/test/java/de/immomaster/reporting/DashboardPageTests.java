@@ -109,18 +109,6 @@ class DashboardPageTests {
             "/reporting/arrears?propertyId=9001&amp;referenceDate=2026-02-28", "Alle anzeigen ›");
   }
 
-  @Test
-  @DisplayName("F-61: while the ledger is not ready the card says so instead of failing (#15)")
-  void arrearsCardWithoutLedger() throws Exception {
-    when(arrears.arrears(any(), any()))
-        .thenThrow(
-            new ArrearsUnavailableException(
-                new UnsupportedOperationException("Ledger not implemented yet: TODO #15")));
-
-    assertThat(page("/dashboard", "CLERK"))
-        .contains("Rückstände können angezeigt werden, sobald das Mietkonto fertig ist.");
-  }
-
   @BeforeEach
   void setUp() {
     when(properties.findActive()).thenReturn(List.of(REFERENCE));

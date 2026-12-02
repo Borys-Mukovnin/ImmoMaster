@@ -8,7 +8,6 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrl;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import de.immomaster.TestcontainersConfiguration;
@@ -211,27 +210,6 @@ class ArrearsPageTests {
             .getContentAsString(StandardCharsets.UTF_8);
 
     assertThat(csv).contains("Mietergemeinschaft2").doesNotContain("Mieter4;", "Mieter15");
-  }
-
-  @Test
-  @DisplayName(
-      "F-61: while the ledger is not ready (#15) the page says so, offers no CSV, and the export"
-          + " leads back to the page instead of an empty file")
-  void ledgerNotReady() throws Exception {
-    when(arrears.arrears(any(), any()))
-        .thenThrow(
-            new ArrearsUnavailableException(
-                new UnsupportedOperationException("Ledger not implemented yet: TODO #15")));
-
-    assertThat(page("/reporting/arrears", "ADMIN"))
-        .contains("Rückstände können angezeigt werden, sobald das Mietkonto fertig ist.")
-        .doesNotContain("CSV-Export");
-    mvc.perform(
-            get("/reporting/arrears/export?propertyId=9001&referenceDate=2026-02-28")
-                .with(user("u").roles("CLERK")))
-        .andExpect(status().isSeeOther())
-        .andExpect(redirectedUrl("/reporting/arrears?propertyId=9001&referenceDate=2026-02-28"));
-    assertThat(events.stream(AuditEvent.class)).isEmpty();
   }
 
   @Test

@@ -78,17 +78,6 @@ class ArrearsAlertSourceTest {
   }
 
   @Test
-  @DisplayName("F-61: until the ledger implements arrears (#15) the source yields no alerts")
-  void ledgerNotImplementedYet() {
-    when(service.evaluate(null, REFERENCE_DATE))
-        .thenThrow(
-            new ArrearsEvaluator.LedgerNotReadyException(
-                new UnsupportedOperationException("Ledger not implemented yet: TODO #15")));
-
-    assertThat(source.alerts(null, REFERENCE_DATE)).isEmpty();
-  }
-
-  @Test
   @DisplayName("F-61: months are listed in German, the year once per year")
   void germanMonths() {
     assertThat(ArrearsAlertSource.germanMonths(List.of(FEB))).isEqualTo("Februar 2026");

@@ -9,9 +9,9 @@ import java.util.Objects;
  *
  * @param received payments of the property's leases dated in this month (cash view); unassigned
  *     payments are not included
- * @param due rent charges of this month (base, additional rent, prepayments, incl. corrections;
- *     without settlement results)
- * @param paid payments allocated to those charges so far
+ * @param due rent charges of this month (base, additional rent, prepayments, incl. corrections,
+ *     netted per type; without settlement results and closings)
+ * @param paid what payments and credits settled of those charges so far
  */
 public record MonthlyIncome(YearMonth month, Money received, Money due, Money paid) {
 
