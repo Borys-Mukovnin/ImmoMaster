@@ -43,6 +43,7 @@ class AllocationIntegrationTests {
   @Autowired ChargeRepository charges;
   @Autowired PaymentAllocationRepository allocations;
   @Autowired ApplicationEvents events;
+  @Autowired org.springframework.jdbc.core.JdbcTemplate jdbc;
 
   @BeforeEach
   void october() {
@@ -122,6 +123,53 @@ class AllocationIntegrationTests {
             assertThat(perCharge.getOrDefault(c.getId(), Money.ZERO).isGreaterThan(c.getAmount()))
                 .isFalse());
     assertThat(Money.sum(List.copyOf(perCharge.values()))).isEqualTo(Money.of("650"));
+  }
+
+  @Test
+  @DisplayName("F-22: the preview of a second payment on the same day matches what is saved")
+  void previewSameDay() {
+    paymentService.record(input("300", null));
+
+    AllocationPreview preview = allocationService.preview(LEASE, OCT_6, Money.of("400"), null);
+
+    assertThat(preview.lines())
+        .extracting(AllocationPreview.Line::type, AllocationPreview.Line::amount)
+        .containsExactly(tuple(ChargeType.BASE_RENT, Money.of("350")));
+    assertThat(preview.credit()).isEqualTo(Money.of("50"));
+    long second = paymentService.record(input("400", null));
+    assertThat(allocatedByType(second))
+        .containsExactlyEntriesOf(Map.of(ChargeType.BASE_RENT, Money.of("350")));
+  }
+
+  @Test
+  @DisplayName("F-22/F-81: unchanged allocation rows are kept, only changes are written")
+  void keepsUnchangedRows() {
+    long first = paymentService.record(input("150", null));
+    List<Long> before =
+        allocations.findByLease(LEASE).stream().map(PaymentAllocation::getId).toList();
+
+    paymentService.record(input("100", null));
+
+    assertThat(allocations.findByLease(LEASE))
+        .filteredOn(a -> a.getPaymentId() == first)
+        .extracting(PaymentAllocation::getId)
+        .containsExactlyElementsOf(before);
+  }
+
+  @Test
+  @DisplayName("F-22/BR-09: a month settled only by a credit from a correction is reported")
+  void creditSettledMonthIsReported() {
+    chargeService.generateFor(LEASE, YearMonth.of(2025, 11));
+    jdbc.update(
+        "INSERT INTO charge (lease_id, month, due_date, charge_type, amount, origin)"
+            + " VALUES (?, '2025-11-01', '2025-11-10', 'BASE_RENT', -700, 'CORRECTION')",
+        LEASE);
+
+    allocationService.reallocate(LEASE, true);
+
+    assertThat(events.stream(LedgerChangedEvent.class))
+        .contains(new LedgerChangedEvent(LEASE, YearMonth.of(2025, 10)));
+    assertThat(allocations.findByLease(LEASE)).isEmpty();
   }
 
   private PaymentInput input(String amount, ChargeType designation) {

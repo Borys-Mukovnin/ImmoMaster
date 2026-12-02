@@ -58,9 +58,16 @@ public class Payment extends LedgerEntity {
    * @param amount greater than 0, in cents
    * @param payerIban the payer's IBAN, valid (BR-06) or null; stored normalized
    * @param leaseId the lease, or null to leave the payment open
+   * @param designation the payment designation (§ 366 Abs. 1 BGB), or null
    */
   Payment(
-      LocalDate paymentDate, Money amount, String payerIban, String remittanceInfo, Long leaseId) {
+      LocalDate paymentDate,
+      Money amount,
+      String payerIban,
+      String remittanceInfo,
+      Long leaseId,
+      ChargeType designation) {
+    this.designation = designation;
     this.paymentDate = Objects.requireNonNull(paymentDate, "paymentDate");
     this.amount = requireCents(Objects.requireNonNull(amount, "amount"));
     if (!amount.isPositive()) {

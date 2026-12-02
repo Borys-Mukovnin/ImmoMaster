@@ -58,9 +58,14 @@ final class Allocator {
    * @param allocations per payment and charge, amounts > 0
    * @param unallocated per payment what is left (credit), 0 if fully allocated
    * @param open per charge what is still open after payments and credits
+   * @param net per charge its amount after negative charges of the same month and type (0 for the
+   *     negative charges themselves): what it really asks for
    */
   record Result(
-      List<Allocation> allocations, Map<Long, Money> unallocated, Map<Long, Money> open) {}
+      List<Allocation> allocations,
+      Map<Long, Money> unallocated,
+      Map<Long, Money> open,
+      Map<Long, Money> net) {}
 
   static Result allocate(
       List<ChargeRow> charges, List<PaymentRow> payments, List<ChargeType> order) {
@@ -108,6 +113,13 @@ final class Allocator {
       }
     }
     slots.sort(slotOrder);
+    Map<Long, Money> net = new HashMap<>();
+    for (Slot slot : slots) {
+      net.put(slot.charge.id(), slot.open);
+    }
+    for (ChargeRow charge : charges) {
+      net.putIfAbsent(charge.id(), Money.ZERO);
+    }
 
     // 2. Payments and credits in the order they became available; credits first on the same day.
     for (PaymentRow payment : payments) {
@@ -145,7 +157,7 @@ final class Allocator {
     for (ChargeRow charge : charges) {
       open.putIfAbsent(charge.id(), Money.ZERO);
     }
-    return new Result(merge(allocations), unallocated, open);
+    return new Result(merge(allocations), unallocated, open, net);
   }
 
   /**

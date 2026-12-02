@@ -58,44 +58,97 @@ public class AllocationService {
     this.parameters = parameters;
   }
 
-  /**
-   * Recomputes and stores the allocation of all payments of a lease. Publishes a {@link
-   * LedgerChangedEvent} for every month whose allocation changed.
-   */
+  /** Recomputes the allocation after a payment change (see {@link #reallocate(long, boolean)}). */
   @Transactional
   public void reallocate(long leaseId) {
+    reallocate(leaseId, false);
+  }
+
+  /**
+   * Recomputes and stores the allocation of all payments of a lease. Only rows that changed are
+   * written (one row per payment and charge), so the audit trail (F-81) shows real changes.
+   *
+   * <p>Publishes a {@link LedgerChangedEvent} for every month whose payment allocation changed.
+   * Credits from negative charges settle charges without a row; so if anything changed, or {@code
+   * chargesChanged} (e.g. a correction, #12), every month settled by a credit is reported as well.
+   *
+   * @param chargesChanged whether the caller changed charges other than adding new months
+   */
+  @Transactional
+  public void reallocate(long leaseId, boolean chargesChanged) {
     lock.lock(leaseId);
     List<Charge> leaseCharges = charges.findByLease(leaseId);
-    Result result = Allocator.allocate(rows(leaseCharges), paymentRows(leaseId), order());
+    List<Payment> leasePayments = payments.findByLease(leaseId);
+    Result result = Allocator.allocate(rows(leaseCharges), paymentRows(leasePayments), order());
+    checkInvariants(leaseCharges, leasePayments, result);
 
-    List<PaymentAllocation> existing = allocations.findByLease(leaseId);
-    Map<String, Money> before = new HashMap<>();
-    existing.forEach(
-        a -> before.merge(key(a.getPaymentId(), a.getChargeId()), a.getAmount(), Money::plus));
-    Map<String, Money> after = new HashMap<>();
-    result.allocations().forEach(a -> after.put(key(a.paymentId(), a.chargeId()), a.amount()));
-    if (before.equals(after)) {
-      return;
-    }
-
+    Map<String, PaymentAllocation> existing = new HashMap<>();
     Set<Long> changedCharges = new HashSet<>();
-    Set<String> keys = new HashSet<>(before.keySet());
-    keys.addAll(after.keySet());
-    for (String key : keys) {
-      if (!Objects.equals(before.get(key), after.get(key))) {
-        changedCharges.add(Long.parseLong(key.substring(key.indexOf('/') + 1)));
+    for (PaymentAllocation row : allocations.findByLease(leaseId)) {
+      PaymentAllocation duplicate = existing.put(key(row.getPaymentId(), row.getChargeId()), row);
+      if (duplicate != null) {
+        allocations.delete(duplicate);
+        changedCharges.add(duplicate.getChargeId());
       }
     }
-    allocations.deleteAll(existing);
-    allocations.flush();
-    for (Allocation a : result.allocations()) {
-      allocations.save(new PaymentAllocation(a.paymentId(), a.chargeId(), a.amount()));
+    Map<String, Allocation> wanted = new HashMap<>();
+    result.allocations().forEach(a -> wanted.put(key(a.paymentId(), a.chargeId()), a));
+    for (Map.Entry<String, PaymentAllocation> entry : existing.entrySet()) {
+      if (!wanted.containsKey(entry.getKey())) {
+        allocations.delete(entry.getValue());
+        changedCharges.add(entry.getValue().getChargeId());
+      }
     }
+    for (Map.Entry<String, Allocation> entry : wanted.entrySet()) {
+      Allocation a = entry.getValue();
+      PaymentAllocation row = existing.get(entry.getKey());
+      if (row == null) {
+        allocations.save(new PaymentAllocation(a.paymentId(), a.chargeId(), a.amount()));
+        changedCharges.add(a.chargeId());
+      } else if (!row.getAmount().equals(a.amount())) {
+        row.changeAmount(a.amount());
+        changedCharges.add(a.chargeId());
+      }
+    }
+
     Set<YearMonth> months = new TreeSet<>();
-    leaseCharges.stream()
-        .filter(c -> changedCharges.contains(c.getId()))
-        .forEach(c -> months.add(c.getMonth()));
+    Map<Long, Money> allocated = new HashMap<>();
+    result.allocations().forEach(a -> allocated.merge(a.chargeId(), a.amount(), Money::plus));
+    for (Charge charge : leaseCharges) {
+      Money net = result.net().getOrDefault(charge.getId(), Money.ZERO);
+      Money open = result.open().getOrDefault(charge.getId(), Money.ZERO);
+      Money byCredit = net.minus(open).minus(allocated.getOrDefault(charge.getId(), Money.ZERO));
+      boolean creditSettled = byCredit.isPositive();
+      if (changedCharges.contains(charge.getId())
+          || (creditSettled && (chargesChanged || !changedCharges.isEmpty()))) {
+        months.add(charge.getMonth());
+      }
+    }
     months.forEach(month -> events.publishEvent(new LedgerChangedEvent(leaseId, month)));
+  }
+
+  /**
+   * Σ allocations per payment ≤ payment amount and per charge ≤ its net amount (2.3). The
+   * allocation guarantees it by construction; this check makes a bug fail instead of being stored.
+   */
+  private static void checkInvariants(
+      List<Charge> leaseCharges, List<Payment> leasePayments, Result result) {
+    Map<Long, Money> perPayment = new HashMap<>();
+    Map<Long, Money> perCharge = new HashMap<>();
+    for (Allocation a : result.allocations()) {
+      perPayment.merge(a.paymentId(), a.amount(), Money::plus);
+      perCharge.merge(a.chargeId(), a.amount(), Money::plus);
+    }
+    for (Payment p : leasePayments) {
+      if (perPayment.getOrDefault(p.getId(), Money.ZERO).isGreaterThan(p.getAmount())) {
+        throw new IllegalStateException("payment " + p.getId() + " over-allocated");
+      }
+    }
+    for (Charge c : leaseCharges) {
+      if (perCharge.getOrDefault(c.getId(), Money.ZERO).isGreaterThan(c.getAmount().abs())) {
+        throw new IllegalStateException("charge " + c.getId() + " over-allocated");
+      }
+    }
   }
 
   /**
@@ -114,7 +167,8 @@ public class AllocationService {
     }
     List<Charge> leaseCharges = charges.findByLease(leaseId);
     List<PaymentRow> rows = new ArrayList<>(paymentRows(leaseId));
-    long previewId = -1;
+    // Highest ID: on the same day it comes after existing payments, exactly as once it is saved.
+    long previewId = Long.MAX_VALUE;
     rows.add(new PaymentRow(previewId, paymentDate, amount, designation));
     Result result = Allocator.allocate(rows(leaseCharges), rows, order());
 
@@ -148,12 +202,16 @@ public class AllocationService {
   }
 
   private List<PaymentRow> paymentRows(long leaseId) {
-    return payments.findByLease(leaseId).stream()
+    return paymentRows(payments.findByLease(leaseId));
+  }
+
+  static List<PaymentRow> paymentRows(List<Payment> leasePayments) {
+    return leasePayments.stream()
         .map(p -> new PaymentRow(p.getId(), p.getPaymentDate(), p.getAmount(), p.getDesignation()))
         .toList();
   }
 
-  private static List<ChargeRow> rows(List<Charge> leaseCharges) {
+  static List<ChargeRow> rows(List<Charge> leaseCharges) {
     return leaseCharges.stream()
         .map(c ->
             new ChargeRow(

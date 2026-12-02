@@ -29,9 +29,9 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.validation.annotation.Validated;
 
 /**
- * Records incoming payments and suggests their lease (F-21, UC-07 steps 1–2, 2a). Allocation to
- * charges (F-22, E-03) reacts to {@link PaymentRecordedEvent} (#14). ADMIN and CLERK record and
- * assign; MANAGEMENT reads with masked IBANs (spec 3.3.1).
+ * Records incoming payments and suggests their lease (F-21, UC-07 steps 1–2, 2a). Every change
+ * allocates the lease's payments right away ({@link AllocationService}, F-22). ADMIN and CLERK
+ * record and assign; MANAGEMENT reads with masked IBANs (spec 3.3.1).
  */
 @Service
 @Validated
@@ -84,8 +84,8 @@ public class PaymentService {
                 Money.of(input.amount()),
                 input.payerIban(),
                 input.remittanceInfo(),
-                input.leaseId()));
-    payment.designate(input.designation());
+                input.leaseId(),
+                input.designation()));
     if (payment.getLeaseId() != null) {
       allocation.reallocate(payment.getLeaseId()); // UC-07 step 3, E-03
     }
@@ -121,8 +121,8 @@ public class PaymentService {
   }
 
   /**
-   * Assigns an open payment to a lease after clarification (UC-07 2a). Publishes {@link
-   * PaymentRecordedEvent}, so the allocation follows.
+   * Assigns an open payment to a lease after clarification (UC-07 2a). Allocates the payment right
+   * away and publishes {@link PaymentRecordedEvent}.
    *
    * @param version the version the clerk saw (F-85)
    * @throws BusinessException if the payment or lease doesn't exist, or the payment is assigned

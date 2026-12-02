@@ -47,4 +47,12 @@ public class PaymentAllocation extends LedgerEntity {
   public Money getAmount() {
     return amount;
   }
+
+  /** Changes the allocated amount after a recomputation (> 0, in cents). */
+  void changeAmount(Money newAmount) {
+    if (!newAmount.isPositive()) {
+      throw new IllegalArgumentException("allocation must be > 0: " + newAmount);
+    }
+    this.amount = requireCents(newAmount);
+  }
 }
