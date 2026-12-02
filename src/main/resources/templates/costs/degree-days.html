@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="de" xmlns:th="http://www.thymeleaf.org"
+      xmlns:sec="http://www.thymeleaf.org/extras/spring-security">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Gradtagtabelle – ImmoMaster</title>
+  <!-- Standalone until the shared layout (templates/layout/main.html, B-6 layout part) exists. -->
+  <style>body{font-family:system-ui,sans-serif;margin:1.5rem;color:#222;max-width:44rem}h1{color:#1f5f9e;font-size:1.5rem}nav.years{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;margin-bottom:1rem}nav.years a,nav.years strong{padding:.2rem .6rem;border-radius:4px}nav.years strong{background:#1f5f9e;color:#fff}table{border-collapse:collapse;width:100%;font-size:.95rem}th,td{border-bottom:1px solid #ddd;padding:.35rem .5rem;text-align:left}td.num,th.num{text-align:right}th{background:#f4f6f9}input[type=number]{width:7rem;padding:.3rem;text-align:right}button{background:#1f5f9e;color:#fff;border:0;border-radius:4px;padding:.5rem 1.1rem;cursor:pointer;margin-top:1rem}.msg{padding:.6rem;border-radius:4px;margin:1rem 0}.err{background:#fde8e8;color:#9b1c1c}.ok{background:#e6f4ea;color:#1e6b34}.info{background:#eef4fb}.sum-bad{color:#9b1c1c;font-weight:600}a{color:#1f5f9e}label{font-size:.9rem}</style>
+</head>
+<body>
+<h1>Gradtagtabelle</h1>
+<p class="msg info">Je Gültigkeitsjahr 12 Promillewerte (Januar bis Dezember), die zusammen genau 1.000 ergeben.
+  Eine Tabelle gilt ab ihrem Gültigkeitsjahr bis zur nächsten neueren Tabelle.</p>
+
+<nav class="years" aria-label="Gültigkeitsjahre">
+  <span>Gültig ab:</span>
+  <th:block th:each="y : ${years}">
+    <strong th:if="${form.validFromYear == y and saved}" th:text="${y}">2025</strong>
+    <a th:unless="${form.validFromYear == y and saved}" th:href="@{/costs/degree-days(year=${y})}" th:text="${y}">2024</a>
+  </th:block>
+  <span th:if="${years.isEmpty()}">noch keine Tabelle erfasst</span>
+</nav>
+
+<div th:if="${success}" class="msg ok" role="status" th:text="${success}"></div>
+<div th:if="${error}" class="msg err" role="alert" th:text="${error}"></div>
+
+<form method="post" th:action="@{/costs/degree-days}" th:object="${form}">
+  <label sec:authorize="hasAnyRole('ADMIN','CLERK')">Gültig ab Jahr
+    <input type="number" name="validFromYear" min="2000" max="2100" step="1" required
+           th:value="*{validFromYear}">
+  </label>
+  <p sec:authorize="!hasAnyRole('ADMIN','CLERK')" th:if="*{validFromYear != null}">
+    Gültig ab <strong th:text="*{validFromYear}">2025</strong></p>
+
+  <table>
+    <thead><tr><th>Monat</th><th class="num">Promille</th></tr></thead>
+    <tbody>
+    <tr th:each="m, it : ${months}">
+      <td th:text="${m}">Januar</td>
+      <td class="num">
+        <input sec:authorize="hasAnyRole('ADMIN','CLERK')" type="number" min="0" max="1000" step="0.001" required
+               th:name="|perMille[${it.index}]|" th:value="*{perMille[__${it.index}__]}"
+               th:attr="aria-label=${m}">
+        <span sec:authorize="!hasAnyRole('ADMIN','CLERK')"
+              th:text="*{perMille[__${it.index}__]} != null ? *{perMille[__${it.index}__]} : '–'">170</span>
+      </td>
+    </tr>
+    </tbody>
+    <tfoot>
+    <tr>
+      <th>Summe</th>
+      <th class="num" th:classappend="${form.complete} ? '' : 'sum-bad'" th:text="${total}">1000</th>
+    </tr>
+    </tfoot>
+  </table>
+
+  <button sec:authorize="hasAnyRole('ADMIN','CLERK')" type="submit">Speichern</button>
+</form>
+
+<p sec:authorize="hasAnyRole('ADMIN','CLERK')" th:if="${!years.isEmpty()}">
+  Für ein neues Gültigkeitsjahr das Jahr ändern und die Werte anpassen; die Werte der neuesten Tabelle sind vorbelegt.
+</p>
+</body>
+</html>

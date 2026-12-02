@@ -55,4 +55,14 @@ public class DegreeDayFactor extends CostsEntity {
   public BigDecimal getPerMille() {
     return perMille;
   }
+
+  /**
+   * Replaces the per-mille value; the sum rule (BR-07) is checked for the whole table by the
+   * service.
+   *
+   * @param perMille the value, 0 to 1000
+   */
+  public void setPerMille(BigDecimal perMille) {
+    this.perMille = Objects.requireNonNull(perMille, "perMille");
+  }
 }
