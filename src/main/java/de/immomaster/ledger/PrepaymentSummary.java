@@ -4,12 +4,15 @@ import de.immomaster.common.Money;
 import java.util.Objects;
 
 /**
- * Prepayments of one type for a lease and period, as settlement needs them (F-43, R-10, E-02).
+ * Prepayments of one type for a lease and period, as settlement needs them (F-43, R-10, E-02). Both
+ * amounts are sums over the months of the period, each month counted with at least 0 (see {@link
+ * LedgerService#prepaymentsFor}), so {@code 0 <= paid <= due} always holds.
  *
  * @param type a prepayment type ({@link ChargeType#isPrepayment()})
- * @param due VZ_SOLL: net sum of the prepayment charges of the period (informative, E-02)
- * @param paid VZ_IST: what was paid on those charges, capped at {@code due}; this is what
- *     settlement credits (E-02)
+ * @param due VZ_SOLL: sum over the months of the net prepayment charges; a month whose net amount
+ *     is negative counts as 0 (the negative rest is a credit in the ledger). Informative (E-02)
+ * @param paid VZ_IST: what payments and credits settled on those charges, capped at the month's
+ *     VZ_SOLL; this is what settlement credits (E-02)
  */
 public record PrepaymentSummary(ChargeType type, Money due, Money paid) {
 
@@ -28,8 +31,9 @@ public record PrepaymentSummary(ChargeType type, Money due, Money paid) {
 
   /**
    * Paid minus due, shown informatively in the settlement (E-02). Never positive; a negative value
-   * means prepayments are still open. They stay in the ledger as arrears and are not part of the
-   * settlement balance.
+   * means prepayments are still open. They are not part of the settlement balance, and the ledger
+   * closes them when the settlement is released (decision
+   * 2026-12-01-ledger-negative-charges-and-reference-date, rule 5).
    */
   public Money difference() {
     return paid.minus(due);
