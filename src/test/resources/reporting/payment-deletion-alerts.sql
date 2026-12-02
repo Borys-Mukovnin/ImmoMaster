@@ -16,6 +16,8 @@ INSERT INTO deletion_run (id, detected_at, status, affected_count) OVERRIDING SY
   -- 00:30 German time on 01.03. is still 28.02. in UTC: counts from 01.03.
   (9921, '2026-02-28 23:30:00+00', 'PROPOSED', 3),
   (9922, '2026-03-05 08:00:00+01', 'PROPOSED', 1),
+  -- A proposal without records has nothing to confirm: no alert.
+  (9926, '2026-03-06 08:00:00+01', 'PROPOSED', 0),
   (9923, '2026-01-01 08:00:00+01', 'CONFIRMED', 2),
   (9924, '2025-12-01 08:00:00+01', 'EXECUTED', 2),
   (9925, '2025-11-01 08:00:00+01', 'CANCELLED', 2);

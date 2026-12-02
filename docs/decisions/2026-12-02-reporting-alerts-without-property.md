@@ -20,10 +20,17 @@ Issue #55 asks where they appear. Figure 7 shows the dashboard of one property
 2. **Unassigned payments:** one WARNING for all payments with no lease, dated on or before the reference
    date. With one payment it shows date, amount and the remittance info (shortened to 60 characters,
    as in figure 7). With several it shows count, total and the oldest date. The IBAN is never shown
-   (3.6 data minimisation). Link: the clarification list `/ledger/payments/open` (#16).
+   (3.6 data minimisation), and IBAN-like text in the remittance info is replaced by "[IBAN]". All
+   roles see the remittance info: MANAGEMENT may read payments anyway (role table 3.3.1). Link: the
+   clarification list `/ledger/payments/open` (#16).
 3. **Deletion runs:** one INFO per run with status `PROPOSED`, detected on or before the reference date
-   (German time), "Löschvorschlag vom TT.MM.JJJJ mit n Datensätzen wartet auf Bestätigung". **ADMIN only**,
-   because only the administrator can confirm (role table, 3.3.1). Link: `/admin/deletions` (#44).
+   (German time) and with at least one record, "Löschvorschlag vom TT.MM.JJJJ mit n Datensätzen wartet
+   auf Bestätigung". **ADMIN only**, because only the administrator can confirm (role table, 3.3.1).
+   Link: `/admin/deletions` (#44).
+4. **Current state, past dates.** Both alerts use the current state (`lease_id IS NULL`,
+   `status = 'PROPOSED'`); the reference date only limits payment and detection dates. A dashboard for
+   a past date therefore does not show payments assigned or runs confirmed since then: these are
+   *open* alerts, not history.
 
 ## Consequences
 - The links lead to pages that #16 and #44 build. Until then they end in "not found".

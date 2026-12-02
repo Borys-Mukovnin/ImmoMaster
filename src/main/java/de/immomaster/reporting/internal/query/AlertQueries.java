@@ -103,7 +103,7 @@ public class AlertQueries {
         "SELECT id, "
             + detectedOn
             + " AS detected_on, affected_count FROM deletion_run"
-            + " WHERE status = 'PROPOSED' AND "
+            + " WHERE status = 'PROPOSED' AND affected_count > 0 AND "
             + detectedOn
             + " <= :referenceDate"
             + " ORDER BY detected_at, id";

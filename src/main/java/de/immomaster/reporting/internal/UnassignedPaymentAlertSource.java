@@ -8,6 +8,7 @@ import de.immomaster.reporting.internal.query.AlertQueries.UnassignedPayment;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
+import java.util.regex.Pattern;
 import org.springframework.stereotype.Component;
 
 /**
@@ -23,6 +24,13 @@ class UnassignedPaymentAlertSource implements AlertSource {
 
   /** Remittance info is free text from the payer; shown shortened, as a hint only. */
   static final int MAX_REMITTANCE_LENGTH = 60;
+
+  /**
+   * Country code, check digits and 11–30 upper-case letters or digits, optionally grouped by
+   * spaces. Case-sensitive, so ordinary words after an IBAN ("… 00 Mai") stay.
+   */
+  private static final Pattern IBAN_LIKE =
+      Pattern.compile("\\b[A-Z]{2}\\d{2}(?: ?[A-Z0-9]){11,30}\\b");
 
   private static final DateTimeFormatter GERMAN_DATE = DateTimeFormatter.ofPattern("dd.MM.yyyy");
 
@@ -68,9 +76,14 @@ class UnassignedPaymentAlertSource implements AlertSource {
     if (remittanceInfo == null || remittanceInfo.isBlank()) {
       return "ohne Verwendungszweck";
     }
-    String text = remittanceInfo.strip().replaceAll("\\s+", " ");
-    if (text.length() > MAX_REMITTANCE_LENGTH) {
-      text = text.substring(0, MAX_REMITTANCE_LENGTH - 1).stripTrailing() + "…";
+    // Payers sometimes type their IBAN into the free text; never show it (3.6).
+    String text =
+        IBAN_LIKE.matcher(remittanceInfo.strip().replaceAll("\\s+", " ")).replaceAll("[IBAN]");
+    if (text.codePointCount(0, text.length()) > MAX_REMITTANCE_LENGTH) {
+      // Cut by code points, so an emoji is never split in half.
+      text =
+          text.substring(0, text.offsetByCodePoints(0, MAX_REMITTANCE_LENGTH - 1)).stripTrailing()
+              + "…";
     }
     return "Verwendungszweck „" + text + "“ ohne erkennbaren Vertrag";
   }

@@ -121,6 +121,21 @@ class PaymentAndDeletionAlertIntegrationTests {
     assertThat(ofType(LocalDate.of(2026, 3, 31), DELETIONS)).isEmpty();
   }
 
+  @Test
+  @DisplayName("F-64: without a logged-in user (e.g. a background job) no deletion alert")
+  void noDeletionAlertWithoutUser() {
+    assertThat(ofType(LocalDate.of(2026, 3, 31), DELETIONS)).isEmpty();
+  }
+
+  @Test
+  @WithMockUser(roles = "ADMIN")
+  @DisplayName("F-64: deletion runs belong to no property, so ADMIN sees them in a property view")
+  void deletionAlertInPropertyView() {
+    assertThat(alerts.openAlerts(424242L, LocalDate.of(2026, 3, 31)))
+        .filteredOn(alert -> alert.type().equals(DELETIONS))
+        .hasSize(2);
+  }
+
   private List<Alert> ofType(LocalDate referenceDate, String type) {
     return alerts.openAlerts(null, referenceDate).stream()
         .filter(alert -> alert.type().equals(type))

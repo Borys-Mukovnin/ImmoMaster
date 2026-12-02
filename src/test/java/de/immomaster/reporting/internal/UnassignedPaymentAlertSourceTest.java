@@ -34,6 +34,20 @@ class UnassignedPaymentAlertSourceTest {
                 + "…“ ohne erkennbaren Vertrag.");
   }
 
+  @Test
+  @DisplayName("F-64/3.6: an emoji at the cut is not split in half")
+  void shortenedByCodePoints() {
+    assertThat(message("😀".repeat(80))).contains("„" + "😀".repeat(59) + "…“");
+  }
+
+  @Test
+  @DisplayName("F-64/3.6: an IBAN typed into the remittance info is not shown")
+  void ibanInRemittanceInfoIsMasked() {
+    assertThat(message("Miete DE89 3704 0044 0532 0130 00 Mai")).contains("„Miete [IBAN] Mai“");
+    assertThat(message("DE89370400440532013000")).contains("„[IBAN]“");
+    assertThat(message("Miete Mai 2026 Whg 4")).contains("„Miete Mai 2026 Whg 4“");
+  }
+
   private static String message(String remittanceInfo) {
     return UnassignedPaymentAlertSource.toAlert(
             List.of(new UnassignedPayment(1, DATE, new BigDecimal("625.00"), remittanceInfo)))
