@@ -9,8 +9,8 @@ import de.immomaster.common.Money;
 import de.immomaster.reporting.Alert;
 import de.immomaster.reporting.AlertLevel;
 import de.immomaster.reporting.ArrearsEntry;
+import de.immomaster.reporting.internal.ArrearsEvaluator.EvaluatedArrears;
 import de.immomaster.reporting.internal.ArrearsLevels.Evaluation;
-import de.immomaster.reporting.internal.ArrearsServiceImpl.EvaluatedArrears;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.util.List;
@@ -23,7 +23,7 @@ class ArrearsAlertSourceTest {
   private static final YearMonth JAN = YearMonth.of(2026, 1);
   private static final YearMonth FEB = YearMonth.of(2026, 2);
 
-  private final ArrearsServiceImpl service = mock(ArrearsServiceImpl.class);
+  private final ArrearsEvaluator service = mock(ArrearsEvaluator.class);
   private final ArrearsAlertSource source = new ArrearsAlertSource(service);
 
   @Test
@@ -82,7 +82,7 @@ class ArrearsAlertSourceTest {
   void ledgerNotImplementedYet() {
     when(service.evaluate(null, REFERENCE_DATE))
         .thenThrow(
-            new ArrearsServiceImpl.LedgerNotReadyException(
+            new ArrearsEvaluator.LedgerNotReadyException(
                 new UnsupportedOperationException("Ledger not implemented yet: TODO #15")));
 
     assertThat(source.alerts(null, REFERENCE_DATE)).isEmpty();

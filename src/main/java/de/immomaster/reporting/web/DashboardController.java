@@ -5,6 +5,7 @@ import de.immomaster.masterdata.PropertySummary;
 import de.immomaster.reporting.AlertService;
 import de.immomaster.reporting.CashflowMonth;
 import de.immomaster.reporting.CashflowService;
+import de.immomaster.reporting.ArrearsService;
 import de.immomaster.reporting.DashboardFigures;
 import de.immomaster.reporting.DashboardService;
 import java.nio.charset.StandardCharsets;
@@ -46,6 +47,7 @@ class DashboardController {
   private final DashboardService dashboard;
   private final AlertService alerts;
   private final CashflowService cashflow;
+  private final ArrearsService arrears;
   private final PropertyService properties;
   private final Clock clock;
 
@@ -53,11 +55,13 @@ class DashboardController {
       DashboardService dashboard,
       AlertService alerts,
       CashflowService cashflow,
+      ArrearsService arrears,
       PropertyService properties,
       ObjectProvider<Clock> clock) {
     this.dashboard = dashboard;
     this.alerts = alerts;
     this.cashflow = cashflow;
+    this.arrears = arrears;
     this.properties = properties;
     this.clock = clock.getIfAvailable(() -> Clock.system(BERLIN));
   }
@@ -96,6 +100,13 @@ class DashboardController {
     model.addAttribute(
         "banners", DashboardView.banners(alerts.openAlerts(scope.propertyId(), date)));
     addRentChart(scope.propertyId(), date, model);
+    try {
+      model.addAttribute(
+          "arrearsRows", ArrearsView.card(arrears.arrears(scope.propertyId(), date)));
+    } catch (UnsupportedOperationException e) {
+      // TODO #15: the ledger cannot provide arrears yet; the card says so instead of failing.
+      model.addAttribute("arrearsInfo", ArrearsController.LEDGER_NOT_READY);
+    }
     return "reporting/dashboard";
   }
 
