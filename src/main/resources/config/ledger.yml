@@ -1,2 +1,8 @@
 # Module configuration for "ledger": keys under immomaster.ledger.*
 # Imported by application.yml (spring.config.import). Owned by the module; no shared PR needed.
+immomaster:
+  ledger:
+    # F-20, UC-16: monthly charges, run daily at 01:00 (so the 1st is covered). The run is idempotent and only
+    # fills in missing months since the lease start, so a missed run or a failed lease is made up the next day.
+    monthly-charges-cron: "0 0 1 * * *"
+    monthly-charges-zone: Europe/Berlin
