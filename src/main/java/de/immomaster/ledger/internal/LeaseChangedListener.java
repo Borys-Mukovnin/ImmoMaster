@@ -5,21 +5,21 @@ import org.springframework.modulith.events.ApplicationModuleListener;
 import org.springframework.stereotype.Component;
 
 /**
- * A new or changed lease gets its missing monthly charges right away (F-20), without waiting for
- * the scheduler. Runs after the lease transaction committed, in its own transaction. Changes to
- * months that already have charges are corrections (#12).
+ * Keeps the charges of a lease in line with the lease (F-20, F-11): corrections for months that
+ * already have charges, missing months right away, then the allocation. Runs after the lease
+ * transaction committed, in its own transaction.
  */
 @Component
 class LeaseChangedListener {
 
-  private final MonthlyChargeService service;
+  private final CorrectionService corrections;
 
-  LeaseChangedListener(MonthlyChargeService service) {
-    this.service = service;
+  LeaseChangedListener(CorrectionService corrections) {
+    this.corrections = corrections;
   }
 
   @ApplicationModuleListener
   void on(LeaseChangedEvent event) {
-    service.generateFor(event.leaseId(), service.currentMonth());
+    corrections.apply(event.leaseId(), event.affectedFrom());
   }
 }

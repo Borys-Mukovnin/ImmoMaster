@@ -79,6 +79,27 @@ public class Charge extends LedgerEntity {
     return new Charge(leaseId, month, dueDate, chargeType, amount, ChargeOrigin.MONTHLY);
   }
 
+  /**
+   * Creates a correction of a month after a retroactive lease change (decision
+   * 2026-11-30-ledger-retroactive-corrections): the difference between the new target and what is
+   * already booked for the month and type. May be negative (BR-09).
+   *
+   * @param month the month it corrects
+   * @param dueDate not before the booking date (decision 2026-12-01, rule 1)
+   * @throws IllegalArgumentException if the amount is 0, not in cents or the type is not a rent
+   *     component
+   */
+  static Charge correction(
+      long leaseId, YearMonth month, LocalDate dueDate, ChargeType chargeType, Money amount) {
+    if (amount.isZero()) {
+      throw new IllegalArgumentException("a correction must not be 0");
+    }
+    if (!chargeType.isRent()) {
+      throw new IllegalArgumentException(chargeType + " is not a rent component");
+    }
+    return new Charge(leaseId, month, dueDate, chargeType, amount, ChargeOrigin.CORRECTION);
+  }
+
   public long getLeaseId() {
     return leaseId;
   }
