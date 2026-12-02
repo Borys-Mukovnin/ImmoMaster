@@ -54,6 +54,10 @@ public class CostItem extends CostsEntity {
   @Column(name = "allocation_factor", nullable = false, precision = 12, scale = 6)
   private BigDecimal allocationFactor = BigDecimal.ONE;
 
+  /** Ended for this year: still settled in its year, but not copied into the next year (F-31). */
+  @Column(nullable = false)
+  private boolean ended;
+
   protected CostItem() {}
 
   /**
@@ -133,5 +137,42 @@ public class CostItem extends CostsEntity {
       throw new IllegalArgumentException("allocationFactor must be > 0: " + allocationFactor);
     }
     this.allocationFactor = allocationFactor;
+  }
+
+  public boolean isEnded() {
+    return ended;
+  }
+
+  public void setEnded(boolean ended) {
+    this.ended = ended;
+  }
+
+  /**
+   * Changes cost type, allocation key and name. Property and year never change.
+   *
+   * @param costType the cost type
+   * @param allocationKey the allocation key
+   * @param name the item's name
+   */
+  public void reassign(CostType costType, AllocationKey allocationKey, String name) {
+    this.costType = Objects.requireNonNull(costType, "costType");
+    this.allocationKey = Objects.requireNonNull(allocationKey, "allocationKey");
+    this.name = Objects.requireNonNull(name, "name");
+  }
+
+  /**
+   * Returns a copy of this item for another settlement year, without invoices and not ended (F-31
+   * "aus dem Vorjahr kopiert").
+   *
+   * @param targetYear the year of the copy
+   * @return the new, unsaved item
+   */
+  public CostItem copyFor(int targetYear) {
+    CostItem copy = new CostItem(propertyId, targetYear, costType, allocationKey, name);
+    copy.costGroup = costGroup;
+    copy.contractor = contractor;
+    copy.reference = reference;
+    copy.allocationFactor = allocationFactor;
+    return copy;
   }
 }

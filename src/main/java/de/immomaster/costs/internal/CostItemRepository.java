@@ -14,6 +14,23 @@ public interface CostItemRepository extends JpaRepository<CostItem, Long> {
   List<CostItem> findByPropertyIdAndYearOrderByNameAsc(long propertyId, int year);
 
   /**
+   * Whether the year has another item with this cost type and name (F-31). Compares with {@code
+   * lower()}, the same rule as the unique index {@code uq_cost_item_identity}.
+   *
+   * @param exceptId an item to ignore, e.g. the one being changed; -1 for none
+   */
+  @Query(
+      "select count(c) > 0 from CostItem c where c.propertyId = :propertyId and c.year = :year"
+          + " and c.costType.id = :costTypeId and lower(c.name) = lower(:name)"
+          + " and c.id <> :exceptId")
+  boolean existsIdentity(
+      @Param("propertyId") long propertyId,
+      @Param("year") int year,
+      @Param("costTypeId") long costTypeId,
+      @Param("name") String name,
+      @Param("exceptId") long exceptId);
+
+  /**
    * The (property, settlement year) pairs that have cost items of a cost type, e.g. to lock and
    * notify when the type's flags change.
    */
