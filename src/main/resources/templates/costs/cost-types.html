@@ -15,7 +15,10 @@
   zu den Heiznebenkosten.</p>
 
 <div th:if="${success}" class="msg ok" role="status" th:text="${success}"></div>
-<div th:if="${error}" class="msg err" role="alert" th:text="${error}"></div>
+<div th:if="${error}" class="msg err" role="alert">
+  <span th:text="${error}">Fehler</span>
+  <a th:if="${reloadId != null}" th:href="@{/costs/cost-types(edit=${reloadId})}">Aktuellen Stand neu laden</a>
+</div>
 
 <th:block sec:authorize="hasAnyRole('ADMIN','CLERK')">
   <h2 th:text="${editing != null} ? 'Kostenart bearbeiten' : 'Neue Kostenart'">Neue Kostenart</h2>

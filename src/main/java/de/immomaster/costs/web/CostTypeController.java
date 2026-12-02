@@ -85,6 +85,11 @@ class CostTypeController {
       RedirectAttributes redirect) {
     form.setId(id);
     CostTypeSummary editing = costTypes.findById(id).orElse(null);
+    if (editing == null) {
+      // never fall back to the "new cost type" form: a resubmit would create a new type
+      redirect.addFlashAttribute("error", "Die Kostenart wurde nicht gefunden.");
+      return REDIRECT;
+    }
     if (binding.hasErrors() || form.getVersion() == null) {
       model.addAttribute("error", "Die Eingaben konnten nicht gelesen werden.");
       return render(model, form, editing);
@@ -97,6 +102,7 @@ class CostTypeController {
       return render(model, form, editing);
     } catch (OptimisticLockingFailureException e) {
       model.addAttribute("error", GlobalExceptionHandler.OPTIMISTIC_LOCK_MESSAGE);
+      model.addAttribute("reloadId", id);
       return render(model, form, editing);
     }
     redirect.addFlashAttribute(

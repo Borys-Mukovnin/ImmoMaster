@@ -133,7 +133,24 @@ class CostTypePageTests {
                 .param("_heating", "on")
                 .param("version", String.valueOf(version)))
         .andExpect(status().isOk())
-        .andExpect(content().string(containsString("zwischenzeitlich")));
+        .andExpect(content().string(containsString("zwischenzeitlich")))
+        .andExpect(content().string(containsString("neu laden")));
+  }
+
+  @Test
+  @DisplayName(
+      "F-30: saving an unknown cost type redirects with a message instead of a new-type form")
+  void unknownCostType() throws Exception {
+    mvc.perform(
+            post("/costs/cost-types/999999")
+                .with(csrf())
+                .with(user("a").roles("ADMIN"))
+                .param("name", "Irgendwas")
+                .param("_allocatable", "on")
+                .param("_heating", "on")
+                .param("version", "0"))
+        .andExpect(redirectedUrl("/costs/cost-types"))
+        .andExpect(flash().attribute("error", containsString("nicht gefunden")));
   }
 
   @Test
@@ -149,6 +166,13 @@ class CostTypePageTests {
                 .with(csrf())
                 .with(user("m").roles("MANAGEMENT"))
                 .param("name", "Neu"))
+        .andExpect(status().isForbidden());
+    mvc.perform(
+            post("/costs/cost-types/" + waterId())
+                .with(csrf())
+                .with(user("m").roles("MANAGEMENT"))
+                .param("name", "Neu")
+                .param("version", String.valueOf(waterVersion())))
         .andExpect(status().isForbidden());
     mvc.perform(get("/costs/cost-types")).andExpect(status().is3xxRedirection());
   }

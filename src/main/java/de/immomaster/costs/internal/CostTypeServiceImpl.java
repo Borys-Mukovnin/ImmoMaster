@@ -96,6 +96,12 @@ class CostTypeServiceImpl implements CostTypeService {
       settlementLock.assertNotLocked(py.propertyId(), DateRange.ofYear(py.year()));
     }
     costType.update(cleanName, allocatable, heating);
+    try {
+      costTypes.saveAndFlush(costType);
+    } catch (DataIntegrityViolationException e) {
+      // renamed concurrently to the same name (unique index on lower(name))
+      throw duplicateName(cleanName);
+    }
     for (PropertyYear py : affected) {
       changes.changed(py.propertyId(), py.year());
     }
