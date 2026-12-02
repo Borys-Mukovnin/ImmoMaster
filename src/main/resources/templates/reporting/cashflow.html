@@ -62,7 +62,6 @@
 </header>
 
 <div th:each="e : ${errors}" class="msg err" role="alert" th:text="${e}"></div>
-<div th:if="${info}" class="msg info" role="status" th:text="${info}"></div>
 
 <div th:if="${noProperties}" class="msg info" role="status">
   Es ist noch keine Liegenschaft angelegt. Legen Sie zuerst unter

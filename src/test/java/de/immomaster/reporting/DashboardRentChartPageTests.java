@@ -3,7 +3,6 @@ package de.immomaster.reporting;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -125,19 +124,6 @@ class DashboardRentChartPageTests {
 
     assertThat(html)
         .contains("<span>6</span> Monaten gibt es keine Sollstellungen und keine Zahlungen.")
-        .doesNotContain("<svg");
-  }
-
-  @Test
-  @DisplayName("F-62/3.5: while the ledger is not ready the card says so and the page still loads")
-  void ledgerNotReady() throws Exception {
-    doThrow(new UnsupportedOperationException("stub")).when(cashflow).report(any(), any());
-
-    String html = page(URL);
-
-    assertThat(html)
-        .contains("Die Zahlen aus den Mietkonten sind noch nicht verfügbar.")
-        .contains("Kaltmiete")
         .doesNotContain("<svg");
   }
 

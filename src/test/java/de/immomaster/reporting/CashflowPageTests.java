@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
-import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
@@ -143,21 +142,6 @@ class CashflowPageTests {
     String html = page("/reporting/cashflow", "CLERK");
 
     assertThat(html).contains("Es ist noch keine Liegenschaft angelegt.").doesNotContain("Summe");
-  }
-
-  @Test
-  @DisplayName("F-62/3.5: while the ledger is not ready the page says so instead of failing")
-  void ledgerNotReady() throws Exception {
-    doThrow(new UnsupportedOperationException("stub")).when(cashflow).report(any(), any());
-
-    String html = page("/reporting/cashflow?year=2026", "CLERK");
-
-    assertThat(html)
-        .contains("Die Einnahmen aus den Mietkonten sind noch nicht verfügbar.")
-        .doesNotContain("CSV-Export");
-    mvc.perform(get("/reporting/cashflow/export?year=2026").with(user("c").roles("CLERK")))
-        .andExpect(status().isSeeOther())
-        .andExpect(redirectedUrl("/reporting/cashflow?year=2026"));
   }
 
   @Test
