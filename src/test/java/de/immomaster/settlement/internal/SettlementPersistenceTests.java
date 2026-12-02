@@ -1,0 +1,308 @@
+package de.immomaster.settlement.internal;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import de.immomaster.TestcontainersConfiguration;
+import de.immomaster.common.DateRange;
+import de.immomaster.common.Money;
+import de.immomaster.settlement.SettlementStatus;
+import jakarta.persistence.EntityManager;
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.util.EnumSet;
+import java.util.List;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * The settlement entities map the baseline schema plus the release-number migration (Hibernate
+ * validates it at startup). Each test runs in a rolled-back transaction.
+ */
+@SpringBootTest
+@Import(TestcontainersConfiguration.class)
+@Transactional
+class SettlementPersistenceTests {
+
+  static final EnumSet<SettlementStatus> LOCKED =
+      EnumSet.of(SettlementStatus.RELEASED, SettlementStatus.CLOSED);
+
+  @Autowired JdbcTemplate jdbc;
+  @Autowired EntityManager em;
+  @Autowired SettlementPeriodRepository periods;
+  @Autowired PartySettlementRepository parties;
+  @Autowired SettlementLineRepository lines;
+
+  private long propertyId;
+  private long leaseId;
+  private long costItemId;
+
+  @BeforeEach
+  void setUp() {
+    propertyId =
+        jdbc.queryForObject(
+            "INSERT INTO property (name, street, house_number, postal_code, city)"
+                + " VALUES ('Test', 'Teststraße', '1', '12345', 'Teststadt') RETURNING id",
+            Long.class);
+    leaseId =
+        jdbc.queryForObject(
+            "INSERT INTO lease (lease_number, lease_type, start_date)"
+                + " VALUES ('V-TEST-1', 'RESIDENTIAL', DATE '2020-01-01') RETURNING id",
+            Long.class);
+    costItemId =
+        jdbc.queryForObject(
+            "INSERT INTO cost_item (property_id, year, cost_type_id, allocation_key_id, name)"
+                + " SELECT ?, 2025, (SELECT id FROM cost_type WHERE betrkv_number = 2),"
+                + " (SELECT id FROM allocation_key WHERE code = 'NHN'), 'Wasser' RETURNING id",
+            Long.class,
+            propertyId);
+  }
+
+  private void flushAndClear() {
+    em.flush();
+    em.clear();
+  }
+
+  private SettlementPeriod newPeriod(int year) {
+    return periods.save(new SettlementPeriod(propertyId, year, DateRange.ofYear(year)));
+  }
+
+  private PartySettlement newParty(SettlementPeriod period) {
+    return parties.save(
+        new PartySettlement(
+            period,
+            leaseId,
+            DateRange.of(LocalDate.of(2025, 8, 1), LocalDate.of(2025, 12, 31)),
+            153,
+            Money.of("696.95"),
+            Money.of("900.00"),
+            Money.of("900.00"),
+            Money.of("203.05")));
+  }
+
+  @Test
+  @DisplayName("F-40: a period starts OPEN with release number 0 and round-trips")
+  void periodRoundTrip() {
+    SettlementPeriod period = newPeriod(2025);
+    flushAndClear();
+
+    SettlementPeriod loaded = periods.findByPropertyIdAndYear(propertyId, 2025).orElseThrow();
+    assertThat(loaded.getStatus()).isEqualTo(SettlementStatus.OPEN);
+    assertThat(loaded.getReleaseNumber()).isZero();
+    assertThat(loaded.getPeriod()).isEqualTo(DateRange.ofYear(2025));
+    assertThat(loaded.getPropertyId()).isEqualTo(propertyId);
+    assertThat(loaded.getYear()).isEqualTo(2025);
+    assertThat(loaded.getReleasedAt()).isNull();
+    assertThat(loaded.getId()).isEqualTo(period.getId());
+    assertThat(periods.findByPropertyIdOrderByYearDesc(propertyId)).hasSize(1);
+  }
+
+  @Test
+  @DisplayName("F-40: only one period per property and year")
+  void uniquePerPropertyAndYear() {
+    newPeriod(2025);
+    assertThatThrownBy(
+            () -> {
+              newPeriod(2025);
+              em.flush();
+            })
+        .isInstanceOf(DataIntegrityViolationException.class);
+  }
+
+  @Test
+  @DisplayName("F-46/F-25: each release increments the release number and records who and when")
+  void releaseNumber() {
+    SettlementPeriod period = newPeriod(2025);
+    Instant now = Instant.parse("2026-03-01T10:00:00Z");
+    assertThat(period.markReleased(now, "clerk")).isEqualTo(1);
+    flushAndClear();
+
+    SettlementPeriod loaded = periods.findById(period.getId()).orElseThrow();
+    assertThat(loaded.getStatus()).isEqualTo(SettlementStatus.RELEASED);
+    assertThat(loaded.getReleasedAt()).isEqualTo(now);
+    assertThat(loaded.getReleasedBy()).isEqualTo("clerk");
+    assertThat(loaded.getReleaseNumber()).isEqualTo(1);
+
+    loaded.setStatus(SettlementStatus.OPEN); // reopened by the admin
+    assertThat(loaded.markReleased(now.plusSeconds(60), "admin")).isEqualTo(2);
+  }
+
+  @Test
+  @DisplayName("F-46/BR-08: released and closed periods lock their days; open periods do not")
+  void lockQueries() {
+    SettlementPeriod period = newPeriod(2025);
+    LocalDate june = LocalDate.of(2025, 6, 1);
+    assertThat(periods.existsCovering(propertyId, june, LOCKED)).isFalse();
+
+    period.markReleased(Instant.now(), "clerk");
+    flushAndClear();
+    assertThat(periods.existsCovering(propertyId, june, LOCKED)).isTrue();
+    assertThat(periods.existsCovering(propertyId, LocalDate.of(2026, 1, 1), LOCKED)).isFalse();
+    assertThat(periods.existsCovering(propertyId + 1, june, LOCKED)).isFalse();
+    assertThat(
+            periods.existsOverlapping(
+                propertyId, LocalDate.of(2024, 12, 1), LocalDate.of(2025, 1, 1), LOCKED))
+        .isTrue();
+    assertThat(
+            periods.existsOverlapping(
+                propertyId, LocalDate.of(2026, 1, 1), LocalDate.of(2026, 12, 31), LOCKED))
+        .isFalse();
+    assertThat(periods.findByStatusInOrderByPeriodEndAsc(LOCKED)).hasSize(1);
+    assertThat(SettlementStatus.CLOSED.isLocked()).isTrue();
+    assertThat(SettlementStatus.CALCULATED.isLocked()).isFalse();
+  }
+
+  @Test
+  @DisplayName("R-11/R-12: party settlement round-trips; balance must be VZ_IST − cost share")
+  void partySettlement() {
+    SettlementPeriod period = newPeriod(2025);
+    PartySettlement party = newParty(period);
+    party.recordLetter("letters/2025/V-TEST-1-v1.pdf", 1);
+    flushAndClear();
+
+    PartySettlement loaded =
+        parties.findBySettlementPeriodIdAndLeaseId(period.getId(), leaseId).orElseThrow();
+    assertThat(loaded.getUsagePeriod())
+        .isEqualTo(DateRange.of(LocalDate.of(2025, 8, 1), LocalDate.of(2025, 12, 31)));
+    assertThat(loaded.getUsageDays()).isEqualTo(153);
+    assertThat(loaded.getCostShare()).isEqualTo(Money.of("696.95"));
+    assertThat(loaded.getPrepaymentPaid()).isEqualTo(Money.of("900"));
+    assertThat(loaded.getPrepaymentDue()).isEqualTo(Money.of("900"));
+    assertThat(loaded.getBalance()).isEqualTo(Money.of("203.05"));
+    assertThat(loaded.getPdfPath()).isEqualTo("letters/2025/V-TEST-1-v1.pdf");
+    assertThat(loaded.getLetterVersion()).isEqualTo(1);
+    assertThat(loaded.getLeaseId()).isEqualTo(leaseId);
+    assertThat(loaded.getSettlementPeriod().getId()).isEqualTo(period.getId());
+    assertThat(parties.findBySettlementPeriodIdOrderByLeaseIdAsc(period.getId())).hasSize(1);
+    assertThat(parties.findReleasedByLeaseIdNewestFirst(leaseId)).isEmpty();
+  }
+
+  @Test
+  @DisplayName("R-11/R-12: inconsistent party settlements are rejected")
+  void partySettlementGuards() {
+    SettlementPeriod period = newPeriod(2025);
+    DateRange usage = DateRange.of(LocalDate.of(2025, 8, 1), LocalDate.of(2025, 12, 31));
+    Money paid = Money.of("900");
+    // balance does not match R-11
+    assertThatThrownBy(() ->
+            new PartySettlement(
+                period, leaseId, usage, 153, Money.of("700"), paid, paid, Money.of("100")))
+        .isInstanceOf(IllegalArgumentException.class)
+        .hasMessageContaining("R-11");
+    // not rounded to cents
+    assertThatThrownBy(() ->
+            new PartySettlement(
+                period, leaseId, usage, 153, Money.of("700.001"), paid, paid, Money.of("199.999")))
+        .isInstanceOf(IllegalArgumentException.class)
+        .hasMessageContaining("cents");
+    // more usage days than the usage period has
+    assertThatThrownBy(() ->
+            new PartySettlement(
+                period, leaseId, usage, 154, Money.of("700"), paid, paid, Money.of("200")))
+        .isInstanceOf(IllegalArgumentException.class);
+    assertThatThrownBy(() ->
+            new PartySettlement(
+                period,
+                leaseId,
+                DateRange.from(LocalDate.of(2025, 8, 1)),
+                153,
+                Money.of("700"),
+                paid,
+                paid,
+                Money.of("200")))
+        .isInstanceOf(IllegalArgumentException.class);
+    PartySettlement party = newParty(period);
+    assertThatThrownBy(() -> party.recordLetter("x.pdf", 0))
+        .isInstanceOf(IllegalArgumentException.class);
+    assertThatThrownBy(
+            () -> new SettlementPeriod(propertyId, 2025, DateRange.from(LocalDate.of(2025, 1, 1))))
+        .isInstanceOf(IllegalArgumentException.class);
+  }
+
+  @Test
+  @DisplayName(
+      "R-06/R-12: settlement lines keep unrounded shares; results of a period can be replaced")
+  void linesAndReplace() {
+    SettlementPeriod period = newPeriod(2025);
+    PartySettlement party = newParty(period);
+    lines.save(
+        new SettlementLine(
+            party,
+            costItemId,
+            new BigDecimal("2675"),
+            new BigDecimal("14202"),
+            new BigDecimal("191.4012111111")));
+    flushAndClear();
+
+    List<SettlementLine> loaded = lines.findByPartySettlementIdOrderByCostItemIdAsc(party.getId());
+    assertThat(loaded)
+        .singleElement()
+        .satisfies(l -> {
+          assertThat(l.getShareAmount()).isEqualByComparingTo("191.4012111111");
+          assertThat(l.getPartyUnits()).isEqualByComparingTo("2675");
+          assertThat(l.getTotalUnits()).isEqualByComparingTo("14202");
+          assertThat(l.getCostItemId()).isEqualTo(costItemId);
+          assertThat(l.getPartySettlement().getId()).isEqualTo(party.getId());
+        });
+    assertThat(lines.findByPeriodId(period.getId())).hasSize(1);
+
+    assertThat(lines.deleteByPeriodId(period.getId())).isEqualTo(1);
+    assertThat(parties.deleteBySettlementPeriodId(period.getId())).isEqualTo(1);
+    flushAndClear();
+    assertThat(parties.findBySettlementPeriodIdOrderByLeaseIdAsc(period.getId())).isEmpty();
+
+    assertThatThrownBy(() ->
+            new SettlementLine(
+                party, costItemId, new BigDecimal("2"), BigDecimal.ONE, BigDecimal.ZERO))
+        .isInstanceOf(IllegalArgumentException.class);
+    assertThatThrownBy(() ->
+            new SettlementLine(
+                party, costItemId, new BigDecimal("-1"), BigDecimal.ONE, BigDecimal.ZERO))
+        .isInstanceOf(IllegalArgumentException.class);
+  }
+
+  @Test
+  @DisplayName("F-82: the latest released settlement of a lease is found")
+  void releasedSettlementOfLease() {
+    SettlementPeriod older = newPeriod(2024);
+    SettlementPeriod newer = newPeriod(2025);
+    newParty(older);
+    newParty(newer);
+    older.markReleased(Instant.now(), "clerk");
+    newer.markReleased(Instant.now(), "clerk");
+    flushAndClear();
+    assertThat(parties.findReleasedByLeaseIdNewestFirst(leaseId))
+        .extracting(p -> p.getSettlementPeriod().getYear())
+        .containsExactly(2025, 2024);
+
+    // reopening 2025 (back to OPEN) removes it, although its release number stays 1
+    periods
+        .findByPropertyIdAndYear(propertyId, 2025)
+        .orElseThrow()
+        .setStatus(SettlementStatus.OPEN);
+    flushAndClear();
+    assertThat(parties.findReleasedByLeaseIdNewestFirst(leaseId))
+        .extracting(p -> p.getSettlementPeriod().getYear())
+        .containsExactly(2024);
+  }
+
+  @Test
+  @DisplayName("F-85: saving increments the version used for optimistic locking")
+  void versionIncrements() {
+    SettlementPeriod period = newPeriod(2025);
+    flushAndClear();
+    SettlementPeriod loaded = periods.findById(period.getId()).orElseThrow();
+    long before = loaded.getVersion();
+    loaded.setStatus(SettlementStatus.CALCULATED);
+    flushAndClear();
+    assertThat(periods.findById(period.getId()).orElseThrow().getVersion()).isEqualTo(before + 1);
+  }
+}

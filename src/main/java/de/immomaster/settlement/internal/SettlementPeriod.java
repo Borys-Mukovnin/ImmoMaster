@@ -1,0 +1,136 @@
+package de.immomaster.settlement.internal;
+
+import de.immomaster.common.DateRange;
+import de.immomaster.settlement.SettlementStatus;
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.Table;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.util.Objects;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.envers.Audited;
+import org.hibernate.type.SqlTypes;
+
+/**
+ * Settlement period (Abrechnungsperiode, F-40) of a property and year; aggregate root of a
+ * settlement. The property is referenced by ID only. Status changes are guarded by the settlement
+ * services; this entity only enforces the invariants of its own fields.
+ */
+@Entity
+@Table(name = "settlement_period")
+@Audited
+public class SettlementPeriod extends SettlementEntity {
+
+  @Column(name = "property_id", nullable = false)
+  private Long propertyId;
+
+  @JdbcTypeCode(SqlTypes.SMALLINT)
+  @Column(name = "year", nullable = false)
+  private Integer year;
+
+  @Column(name = "period_start", nullable = false)
+  private LocalDate periodStart;
+
+  @Column(name = "period_end", nullable = false)
+  private LocalDate periodEnd;
+
+  @Enumerated(EnumType.STRING)
+  @Column(nullable = false, length = 20)
+  private SettlementStatus status = SettlementStatus.OPEN;
+
+  @Column(name = "released_at")
+  private Instant releasedAt;
+
+  @Column(name = "released_by", length = 100)
+  private String releasedBy;
+
+  @Column(name = "release_number", nullable = false)
+  private int releaseNumber;
+
+  protected SettlementPeriod() {}
+
+  /**
+   * Creates an OPEN period.
+   *
+   * @param propertyId the property
+   * @param year the settlement year
+   * @param period the settlement period, a closed range (default: the calendar year, R-01)
+   * @throws IllegalArgumentException if the period is open-ended
+   */
+  public SettlementPeriod(long propertyId, int year, DateRange period) {
+    Objects.requireNonNull(period, "period");
+    if (period.isOpen()) {
+      throw new IllegalArgumentException("settlement period needs an end date");
+    }
+    this.propertyId = propertyId;
+    this.year = year;
+    this.periodStart = period.start();
+    this.periodEnd = period.end();
+  }
+
+  public Long getPropertyId() {
+    return propertyId;
+  }
+
+  public int getYear() {
+    return year;
+  }
+
+  /**
+   * Returns the settlement period P.
+   *
+   * @return a closed range
+   */
+  public DateRange getPeriod() {
+    return DateRange.of(periodStart, periodEnd);
+  }
+
+  public SettlementStatus getStatus() {
+    return status;
+  }
+
+  /**
+   * Sets the status. Allowed transitions are checked by the settlement services.
+   *
+   * @param status the new status
+   */
+  public void setStatus(SettlementStatus status) {
+    this.status = Objects.requireNonNull(status, "status");
+  }
+
+  public Instant getReleasedAt() {
+    return releasedAt;
+  }
+
+  public String getReleasedBy() {
+    return releasedBy;
+  }
+
+  /**
+   * Returns how often the period was released (0 = never). Used as idempotency key of the ledger
+   * booking (F-25) and as version of the letters (F-46).
+   *
+   * @return the release number
+   */
+  public int getReleaseNumber() {
+    return releaseNumber;
+  }
+
+  /**
+   * Records a release: status RELEASED, time and user, next release number.
+   *
+   * @param at when the period was released
+   * @param by login of the releasing user
+   * @return the new release number
+   */
+  public int markReleased(Instant at, String by) {
+    this.status = SettlementStatus.RELEASED;
+    this.releasedAt = Objects.requireNonNull(at, "at");
+    this.releasedBy = Objects.requireNonNull(by, "by");
+    this.releaseNumber++;
+    return releaseNumber;
+  }
+}
