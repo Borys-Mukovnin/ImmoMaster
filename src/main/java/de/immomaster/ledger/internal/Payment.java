@@ -3,9 +3,12 @@ package de.immomaster.ledger.internal;
 import de.immomaster.common.Money;
 import de.immomaster.common.iban.Iban;
 import de.immomaster.common.iban.IbanEncryptionConverter;
+import de.immomaster.ledger.ChargeType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Convert;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.Table;
 import java.time.LocalDate;
 import java.util.Objects;
@@ -42,6 +45,11 @@ public class Payment extends LedgerEntity {
   @Column(nullable = false, length = 20)
   private String source = SOURCE_MANUAL;
 
+  /** Payment designation of the tenant (§ 366 Abs. 1 BGB, F-22); null = allocation per E-03. */
+  @Enumerated(EnumType.STRING)
+  @Column(length = 30)
+  private ChargeType designation;
+
   protected Payment() {}
 
   /**
@@ -50,9 +58,16 @@ public class Payment extends LedgerEntity {
    * @param amount greater than 0, in cents
    * @param payerIban the payer's IBAN, valid (BR-06) or null; stored normalized
    * @param leaseId the lease, or null to leave the payment open
+   * @param designation the payment designation (§ 366 Abs. 1 BGB), or null
    */
   Payment(
-      LocalDate paymentDate, Money amount, String payerIban, String remittanceInfo, Long leaseId) {
+      LocalDate paymentDate,
+      Money amount,
+      String payerIban,
+      String remittanceInfo,
+      Long leaseId,
+      ChargeType designation) {
+    this.designation = designation;
     this.paymentDate = Objects.requireNonNull(paymentDate, "paymentDate");
     this.amount = requireCents(Objects.requireNonNull(amount, "amount"));
     if (!amount.isPositive()) {
@@ -67,6 +82,15 @@ public class Payment extends LedgerEntity {
     this.remittanceInfo =
         remittanceInfo == null || remittanceInfo.isBlank() ? null : remittanceInfo.strip();
     this.leaseId = leaseId;
+  }
+
+  /** Sets or removes the payment designation (UC-07 step 4); the allocation is recomputed. */
+  void designate(ChargeType designation) {
+    this.designation = designation;
+  }
+
+  public ChargeType getDesignation() {
+    return designation;
   }
 
   /** Assigns an open payment to a lease (UC-07 2a, clarification). */
