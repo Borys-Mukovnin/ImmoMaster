@@ -44,6 +44,13 @@ public class Charge extends LedgerEntity {
   @Column(nullable = false, length = 20)
   private ChargeOrigin origin;
 
+  /** For origin SETTLEMENT: the settlement period (settlement's ID) and its release number. */
+  @Column(name = "settlement_period_id")
+  private Long settlementPeriodId;
+
+  @Column(name = "release_number")
+  private Integer releaseNumber;
+
   protected Charge() {}
 
   private Charge(
@@ -98,6 +105,44 @@ public class Charge extends LedgerEntity {
       throw new IllegalArgumentException(chargeType + " is not a rent component");
     }
     return new Charge(leaseId, month, dueDate, chargeType, amount, ChargeOrigin.CORRECTION);
+  }
+
+  /**
+   * Creates a settlement booking line (F-25): the settlement balance ({@code SETTLEMENT_BALANCE},
+   * positive = receivable, negative = credit note) or the closing of open prepayments of the period
+   * (a prepayment type, negative; decision 2026-12-01 rule 5). Re-releases book the difference with
+   * the new release number.
+   *
+   * @throws IllegalArgumentException if the amount is 0 or not in cents, or the release number is
+   *     below 1
+   */
+  static Charge settlement(
+      long leaseId,
+      YearMonth month,
+      LocalDate dueDate,
+      ChargeType chargeType,
+      Money amount,
+      long settlementPeriodId,
+      int releaseNumber) {
+    if (amount.isZero()) {
+      throw new IllegalArgumentException("a settlement line must not be 0");
+    }
+    if (releaseNumber < 1) {
+      throw new IllegalArgumentException("releaseNumber must be >= 1");
+    }
+    Charge charge =
+        new Charge(leaseId, month, dueDate, chargeType, amount, ChargeOrigin.SETTLEMENT);
+    charge.settlementPeriodId = settlementPeriodId;
+    charge.releaseNumber = releaseNumber;
+    return charge;
+  }
+
+  public Long getSettlementPeriodId() {
+    return settlementPeriodId;
+  }
+
+  public Integer getReleaseNumber() {
+    return releaseNumber;
   }
 
   public long getLeaseId() {

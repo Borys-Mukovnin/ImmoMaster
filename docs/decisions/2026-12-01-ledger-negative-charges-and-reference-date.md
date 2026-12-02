@@ -1,6 +1,6 @@
 # Ledger: correction months, negative charges, reference dates and open prepayments at release
 
-- **Status:** proposed (rule 5 decided by the ledger lead on 2026-12-02; settlement lead sign-off pending)
+- **Status:** accepted on 2026-12-02 by the ledger lead (Borys, repo owner), incl. rules 1, 3, 5 and 7 as revised in #129. The settlement lead (Krischan) was not available; his sign-off is **outstanding** and he reviews these rules later (see #129). Changes he asks for go into a new decision that supersedes this one.
 - **Type:** spec
 - **Date:** 2026-12-01, revised 2026-12-02 after the settlement review of #83
 - **Deciders:** Borys (ledger lead); settlement lead (Krischan) for the F-43/F-25 parts
@@ -34,7 +34,9 @@ and `docs/spec/01.4-fachliche-entscheidungen.md`):
    type a negative correction first reduces the charge with the latest due date; payments and credits settle
    the earliest due date first (E-03). **Period membership for R-10 and settlement uses `month`**, not the due
    date; for MONTHLY charges both are the same. A month belongs to a period if it overlaps the (inclusive)
-   period, e.g. August for 15.08.–31.12. A SETTLEMENT_BALANCE charge gets the month of its due date.
+   period, e.g. August for 15.08.–31.12. A SETTLEMENT_BALANCE charge gets the month of its due date; the differences of later releases of the
+   same period (rule 6, rule 7) are booked in that same month with their own due date, so they net against
+   it (rule 2) and never become a credit for other open items.
 2. **Negative charges are credits, applied like payments.** Charges are first netted per (lease, month, type)
    over all origins. Whatever stays negative (a credit note, a net-negative correction) is applied to the oldest
    open charges in the allocation order of E-03, exactly like a credit from an overpayment (F-22). It is never
@@ -47,7 +49,10 @@ and `docs/spec/01.4-fachliche-entscheidungen.md`):
    Credits count for VZ_IST (a credit note from last year's settlement that settled this year's prepayments was
    paid by the tenant). **Both VZ_SOLL and VZ_IST ignore the bookings of the same period's own settlement** (its
    credit note and the closing lines of rule 5). So they never depend on an earlier release of the period, and a
-   re-release gets the same values as the first release.
+   re-release gets the same values as the first release. For that, once the period was released for the lease, VZ_SOLL,
+   VZ_IST and the closing of rule 5 are computed **as at the day of the first release** (rule 4: charges due
+   and payments dated on or before it). A payment made after the release never counts for the period, also
+   not on a re-release.
 4. **Reference date.** Every figure "at a reference date" counts only payments dated on or before that date and
    credits whose due date is on or before it. Charges due on the reference date are included. Whether they are
    already "in Verzug" (E-23, § 543 BGB) is reporting's decision.
@@ -64,6 +69,15 @@ and `docs/spec/01.4-fachliche-entscheidungen.md`):
    recomputes the closing of rule 5 the same way. The same number with the same balance is a no-op; the same
    number with a different balance or a lower number is rejected. Settlement keeps the release counter in its
    own table (`settlement_period.release_number`, #101).
+   Every booked release is recorded (ledger table `settlement_booking`), also one that books no line, so a
+   replay can never change it, and the period's own lines (rule 3) are found by the recorded period dates.
+7. **Result 0 vs. reversal (F-46).** A booking with balance 0 means "settled with result 0": an earlier
+   balance of the period is taken back, the closing of rule 5 stays. A lease that is **no longer part** of a
+   re-released period is taken back with `reverseSettlementResult(lease, period, release)` instead: balance
+   and closing are reversed with lines of the new release (due today), so the prepayments are open arrears
+   again. Reversing a period that was never booked for the lease does nothing; the same release again is a
+   no-op; a release that is already booked as a result is rejected. Added 2026-12-02 in #17 (ledger lead);
+   settlement (#93) calls it for leases dropped from a re-release.
 
 ## Consequences
 - ledger #11/#12/#14/#15/#17 implement exactly this; the `LedgerService` Javadoc states it.

@@ -135,8 +135,10 @@ class CorrectionIntegrationTests {
   @DisplayName("F-20: settlement lines (closing of open prepayments) are not undone by corrections")
   void settlementLinesAreNotRent() {
     jdbc.update(
-        "INSERT INTO charge (lease_id, month, due_date, charge_type, amount, origin)"
-            + " VALUES (?, '2025-12-01', '2026-07-31', 'PREPAYMENT_OPERATING', -130, 'SETTLEMENT')",
+        "INSERT INTO charge (lease_id, month, due_date, charge_type, amount, origin,"
+            + " settlement_period_id, release_number)"
+            + " VALUES (?, '2025-12-01', '2026-07-31', 'PREPAYMENT_OPERATING', -130, 'SETTLEMENT',"
+            + " 1, 1)",
         LEASE);
 
     assertThat(corrections.apply(LEASE, LocalDate.of(2025, 11, 1))).isZero();

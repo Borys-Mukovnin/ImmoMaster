@@ -30,7 +30,7 @@ import org.springframework.transaction.annotation.Transactional;
  * payments dated on or before the reference date count, and the allocation is recomputed for that
  * date, so a later payment never reduces past arrears.
  *
- * <p>The settlement methods are #17.
+ * <p>The settlement methods are in {@link SettlementBookingService} (F-25, F-43).
  */
 @Service
 @Transactional(readOnly = true)
@@ -43,26 +43,36 @@ class LedgerServiceImpl implements LedgerService {
   private final PaymentRepository payments;
   private final AllocationService allocation;
   private final LeaseService leases;
+  private final SettlementBookingService settlement;
 
   LedgerServiceImpl(
       ChargeRepository charges,
       PaymentRepository payments,
       AllocationService allocation,
-      LeaseService leases) {
+      LeaseService leases,
+      SettlementBookingService settlement) {
     this.charges = charges;
     this.payments = payments;
     this.allocation = allocation;
     this.leases = leases;
+    this.settlement = settlement;
   }
 
   @Override
   public List<PrepaymentSummary> prepaymentsFor(long leaseId, DateRange period) {
-    throw new UnsupportedOperationException("Ledger not implemented yet: TODO #17");
+    return settlement.prepaymentsFor(leaseId, period);
   }
 
   @Override
+  @Transactional
   public void bookSettlementResult(SettlementBooking booking) {
-    throw new UnsupportedOperationException("Ledger not implemented yet: TODO #17");
+    settlement.book(booking);
+  }
+
+  @Override
+  @Transactional
+  public void reverseSettlementResult(long leaseId, long settlementPeriodId, int releaseNumber) {
+    settlement.reverse(leaseId, settlementPeriodId, releaseNumber);
   }
 
   @Override
