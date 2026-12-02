@@ -11,16 +11,37 @@ import java.util.Objects;
  * @param message German text with the details
  * @param propertyId the property it belongs to, {@code null} if it belongs to none (e.g. an
  *     unassigned payment)
- * @param link relative link to the page where it is handled, {@code null} if there is none
+ * @param link link inside the application (starting with {@code /}) to the page where it is
+ *     handled, {@code null} if there is none
+ * @param linkText German text of the link as in figure 7, e.g. "Zum Mietkonto ›"; required with a
+ *     link
  */
 public record Alert(
-    AlertLevel level, String type, String title, String message, Long propertyId, String link) {
+    AlertLevel level,
+    String type,
+    String title,
+    String message,
+    Long propertyId,
+    String link,
+    String linkText) {
 
   public Alert {
     Objects.requireNonNull(level, "level");
     requireText(type, "type");
     requireText(title, "title");
     requireText(message, "message");
+    if (link != null) {
+      if (!link.startsWith("/") || link.startsWith("//")) {
+        throw new IllegalArgumentException("link must be a path inside the application: " + link);
+      }
+      requireText(linkText, "linkText");
+    }
+  }
+
+  /** An alert without a link. */
+  public static Alert withoutLink(
+      AlertLevel level, String type, String title, String message, Long propertyId) {
+    return new Alert(level, type, title, message, propertyId, null, null);
   }
 
   private static void requireText(String value, String name) {

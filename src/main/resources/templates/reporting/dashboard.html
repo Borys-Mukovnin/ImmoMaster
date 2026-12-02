@@ -19,6 +19,9 @@
     button.primary{background:#1f5f9e;color:#fff}
     .alert{display:flex;justify-content:space-between;gap:1rem;border:1px solid;border-radius:4px;padding:.6rem .8rem;margin-bottom:.5rem}
     .alert strong{display:block}
+    .alert-body{display:flex;gap:.6rem}
+    .alert .symbol{font-size:1.1rem;line-height:1.2}
+    .alert .level{font-weight:600}
     .alert p{margin:.15rem 0 0;font-size:.85rem}
     .alert-critical{background:#fde8e8;border-color:#e3a3a3;color:#8a1c1c}
     .alert-warning{background:#fff5d6;border-color:#e6cf7f;color:#6b4e00}
@@ -36,7 +39,6 @@
     .msg{padding:.6rem;border-radius:4px;margin:1rem 0}
     .err{background:#fde8e8;color:#8a1c1c}
     .info{background:#eaf2fb}
-    .visually-hidden{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
     @media (max-width:800px){.cards{grid-template-columns:1fr}}
   </style>
 </head>
@@ -67,6 +69,7 @@
 </header>
 
 <div th:if="${error}" class="msg err" role="alert" th:text="${error}"></div>
+<div th:if="${info}" class="msg info" role="status" th:text="${info}"></div>
 
 <div th:if="${noProperties}" class="msg info" role="status">
   Es ist noch keine Liegenschaft angelegt. Legen Sie zuerst unter
@@ -76,10 +79,13 @@
 <th:block th:unless="${noProperties}">
   <section aria-label="Hinweise und Warnungen">
     <div th:each="b : ${banners}" th:class="'alert ' + ${b.cssClass}" role="alert">
-      <div>
-        <strong><span class="visually-hidden" th:text="${b.levelLabel} + ': '"></span><span
-            th:text="${b.title}"></span></strong>
-        <p th:text="${b.message}"></p>
+      <div class="alert-body">
+        <span class="symbol" aria-hidden="true" th:text="${b.symbol}"></span>
+        <div>
+          <strong><span class="level" th:text="${b.levelLabel} + ': '"></span><span
+              th:text="${b.title}"></span></strong>
+          <p th:text="${b.message}"></p>
+        </div>
       </div>
       <a th:if="${b.link}" th:href="@{${b.link}}" th:text="${b.linkText}"></a>
     </div>

@@ -3,7 +3,6 @@ package de.immomaster.reporting.web;
 import de.immomaster.common.Money;
 import de.immomaster.masterdata.UnitType;
 import de.immomaster.reporting.Alert;
-import de.immomaster.reporting.AlertLevel;
 import de.immomaster.reporting.DashboardFigures;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -45,6 +44,7 @@ final class DashboardView {
   /** One alert banner of figure 7. */
   record Banner(
       String cssClass,
+      String symbol,
       String levelLabel,
       String title,
       String message,
@@ -56,9 +56,7 @@ final class DashboardView {
     return List.of(
         new Tile("Mietverträge", Integer.toString(f.activeLeases()), occupancyDetail(f)),
         new Tile(
-            "Personen",
-            Integer.toString(f.persons()),
-            "in " + f.activeLeases() + " Mietverhältnissen"),
+            "Personen", Integer.toString(f.persons()), "in " + f.activeLeases() + " Mietparteien"),
         new Tile("Wohnfläche", area(f.rentedArea()) + " m²", areaDetail(f)),
         new Tile(
             "Kaltmiete",
@@ -85,6 +83,10 @@ final class DashboardView {
     return alerts.stream().map(DashboardView::banner).toList();
   }
 
+  /**
+   * The level is shown by colour, a symbol and its label (figure 7 icons; WCAG 1.4.1: colour is not
+   * the only cue).
+   */
   private static Banner banner(Alert alert) {
     String cssClass =
         switch (alert.level()) {
@@ -92,24 +94,20 @@ final class DashboardView {
           case WARNING -> "alert-warning";
           case INFO -> "alert-info";
         };
+    String symbol =
+        switch (alert.level()) {
+          case CRITICAL -> "⊗";
+          case WARNING -> "⚠";
+          case INFO -> "ⓘ";
+        };
     return new Banner(
         cssClass,
+        symbol,
         alert.level().label(),
         alert.title(),
         alert.message(),
         alert.link(),
-        linkText(alert));
-  }
-
-  /** Figure 7 shows a link text per banner; it depends on where the link goes. */
-  private static String linkText(Alert alert) {
-    if (alert.link() == null) {
-      return null;
-    }
-    return switch (alert.type()) {
-      case "LEASE_END" -> "Zum Vertrag ›";
-      default -> alert.level() == AlertLevel.INFO ? "Anzeigen ›" : "Bearbeiten ›";
-    };
+        alert.linkText());
   }
 
   private static String occupancyDetail(DashboardFigures f) {
@@ -117,7 +115,7 @@ final class DashboardView {
       return "keine Einheiten im Bestand";
     }
     if (f.vacantUnitCount() == 0) {
-      return "alle Einheiten vermietet";
+      return "alle Wohnungen vermietet";
     }
     return "Leerstand "
         + percent(f.vacancyRateByArea())
@@ -145,7 +143,7 @@ final class DashboardView {
    */
   static String csv(DashboardFigures f, String scopeName, LocalDate referenceDate) {
     List<String[]> rows = new ArrayList<>();
-    rows.add(new String[] {"Liegenschaft", scopeName, ""});
+    rows.add(new String[] {"Liegenschaft", csvText(scopeName), ""});
     rows.add(new String[] {"Stichtag", GERMAN_DATE.format(referenceDate), ""});
     rows.add(new String[] {"Kennzahl", "Wert", "Einheit"});
     rows.add(new String[] {"Aktive Mietverträge", Integer.toString(f.activeLeases()), ""});
@@ -182,6 +180,18 @@ final class DashboardView {
       out.append("\r\n");
     }
     return out.toString();
+  }
+
+  /**
+   * Neutralises user-entered text (e.g. a property name) that Excel would run as a formula: a
+   * leading {@code = + - @}, tab or line break gets a {@code '} in front (CSV injection). Only for
+   * text cells; numbers may start with {@code -}.
+   */
+  static String csvText(String value) {
+    if (!value.isEmpty() && "=+-@\t\r\n".indexOf(value.charAt(0)) >= 0) {
+      return "'" + value;
+    }
+    return value;
   }
 
   /** Quotes a field if it contains the separator, a quote or a line break (RFC 4180). */

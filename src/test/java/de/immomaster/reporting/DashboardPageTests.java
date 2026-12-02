@@ -21,6 +21,8 @@ import de.immomaster.masterdata.PropertySummary;
 import de.immomaster.masterdata.UnitType;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
+import java.time.Clock;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.List;
@@ -31,7 +33,9 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
@@ -40,8 +44,17 @@ import org.springframework.test.web.servlet.MvcResult;
 /** F-60: dashboard page of figure 7 and its CSV export, with the services mocked. */
 @SpringBootTest
 @AutoConfigureMockMvc
-@Import(TestcontainersConfiguration.class)
+@Import({TestcontainersConfiguration.class, DashboardPageTests.FixedClock.class})
 class DashboardPageTests {
+
+  /** "Today" is 15.03.2026 in Berlin, so the default-date test can't fail at midnight. */
+  @TestConfiguration(proxyBeanMethods = false)
+  static class FixedClock {
+    @Bean
+    Clock clock() {
+      return Clock.fixed(Instant.parse("2026-03-15T10:00:00Z"), ZoneId.of("Europe/Berlin"));
+    }
+  }
 
   private static final LocalDate DATE = LocalDate.of(2026, 2, 28);
   private static final Address ADDRESS =
@@ -75,29 +88,40 @@ class DashboardPageTests {
                     "Mietrückstand kritisch: Mietergemeinschaft2 (OG2_R) – 1.250,00 €",
                     "Warmmiete Januar und Februar 2026 offen (§ 543 Abs. 2 Nr. 3 BGB).",
                     9001L,
-                    "/ledger/leases/6"),
+                    "/ledger/leases/6",
+                    "Zum Mietkonto ›"),
+                Alert.withoutLink(
+                    AlertLevel.WARNING,
+                    "UNASSIGNED_PAYMENT",
+                    "1 Zahlung ohne Zuordnung",
+                    "Eingang 05.02.2026 über 625,00 €.",
+                    null),
                 new Alert(
                     AlertLevel.INFO,
                     "LEASE_END",
                     "Vertragsende in 31 Tagen",
                     "Vertrag V-2025-014 (EG_L, SP1) endet am 31.03.2026.",
                     9001L,
-                    "/leases/1")));
+                    "/leases/1",
+                    "Zum Vertrag ›")));
 
     String html = page("/dashboard?propertyId=9001&referenceDate=2026-02-28", "CLERK");
 
     assertThat(html)
         .contains("Fachinformatikerstraße 31", "Stichtag <span>28.02.2026</span>")
-        .contains("Mietverträge", "alle Einheiten vermietet", "in 6 Mietverhältnissen")
+        .contains("Mietverträge", "alle Wohnungen vermietet", "in 6 Mietparteien")
         .contains("387 m²", "von 387 m² · + 6 Stellplätze, 2 Garagen")
         .contains("2.800,00 €", "pro Monat · 33.600,00 € / Jahr")
         .contains("4.160,00 €", "inkl. 185,00 € Zusatz, 1.175,00 € VZ")
         .contains("7,24 €/m²", "über alle Wohnungen")
         .contains("Rückstände", "Belegung zum Stichtag", "Anstehende Termine")
         .contains("Warmmiete je Monat – Soll und Ist")
-        .contains("href=\"/leases/1\"", "Zum Vertrag ›", "alert-info", "Hinweis: ")
+        .contains("href=\"/ledger/leases/6\"", "Zum Mietkonto ›", "kritisch: ", "⊗")
+        .contains("Warnung: ", "⚠", "1 Zahlung ohne Zuordnung")
+        .contains("href=\"/leases/1\"", "Zum Vertrag ›", "Hinweis: ", "ⓘ")
         .contains("/dashboard/export?propertyId=9001&amp;referenceDate=2026-02-28");
-    assertThat(html.indexOf("alert-critical")).isLessThan(html.indexOf("alert-info"));
+    assertThat(html.indexOf("alert-critical")).isLessThan(html.indexOf("alert-warning"));
+    assertThat(html.indexOf("alert-warning")).isLessThan(html.indexOf("alert-info"));
     assertThat(html).doesNotContain("NaN", "null", "Infinity");
   }
 
@@ -106,7 +130,7 @@ class DashboardPageTests {
   void defaultsToTodayAndAllProperties() throws Exception {
     String html = page("/dashboard", "MANAGEMENT");
 
-    LocalDate today = LocalDate.now(ZoneId.of("Europe/Berlin"));
+    LocalDate today = LocalDate.of(2026, 3, 15); // FixedClock
     verify(dashboard).keyFigures(isNull(), eq(today));
     verify(alerts).openAlerts(isNull(), eq(today));
     assertThat(html).contains("<span>Alle Liegenschaften</span>", "value=\"" + today + "\"");
@@ -164,6 +188,40 @@ class DashboardPageTests {
         .contains("Es ist noch keine Liegenschaft angelegt.")
         .doesNotContain("Kaltmiete");
     verify(dashboard, never()).keyFigures(any(), any());
+  }
+
+  @Test
+  @DisplayName("F-60/F-01: if every property is deactivated, 'all' shows zero figures and a note")
+  void allPropertiesDeactivated() throws Exception {
+    when(properties.findActive()).thenReturn(List.of());
+    when(properties.findAll())
+        .thenReturn(List.of(new PropertySummary(9001L, "Verkauft", ADDRESS, false)));
+
+    String html = page("/dashboard?referenceDate=2026-02-28", "CLERK");
+
+    assertThat(html)
+        .contains("Alle Liegenschaften sind deaktiviert.", "Kaltmiete")
+        .doesNotContain("Es ist noch keine Liegenschaft angelegt.");
+    verify(dashboard).keyFigures(isNull(), eq(DATE));
+  }
+
+  @Test
+  @DisplayName("F-60/3.5: a property name starting with '=' can't run as a formula in Excel")
+  void csvExportNeutralisesFormulas() throws Exception {
+    PropertySummary formula = new PropertySummary(9003L, "=1+1", ADDRESS, true);
+    when(properties.findById(9003L)).thenReturn(Optional.of(formula));
+
+    byte[] bytes =
+        mvc.perform(
+                get("/dashboard/export?propertyId=9003&referenceDate=2026-02-28")
+                    .with(user("c").roles("CLERK")))
+            .andExpect(status().isOk())
+            .andReturn()
+            .getResponse()
+            .getContentAsByteArray();
+
+    String csv = new String(bytes, 3, bytes.length - 3, StandardCharsets.UTF_8);
+    assertThat(csv.split("\r\n")).contains("Liegenschaft;'=1+1;");
   }
 
   @Test
