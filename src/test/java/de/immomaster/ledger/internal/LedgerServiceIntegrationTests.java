@@ -1,0 +1,138 @@
+package de.immomaster.ledger.internal;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
+
+import de.immomaster.TestcontainersConfiguration;
+import de.immomaster.common.DateRange;
+import de.immomaster.common.Money;
+import de.immomaster.ledger.Arrears;
+import de.immomaster.ledger.ArrearsItem;
+import de.immomaster.ledger.ChargeType;
+import de.immomaster.ledger.LeaseBalance;
+import de.immomaster.ledger.LedgerService;
+import de.immomaster.ledger.MonthlyIncome;
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.Year;
+import java.time.YearMonth;
+import java.util.List;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.security.test.context.support.WithMockUser;
+import org.springframework.test.context.jdbc.Sql;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * F-23/R-14 ledger read API on {@code ledger/allocation.sql} (lease from 01.10.2025: base rent 500,
+ * prepayment 150; October due 06.10., November due 05.11.). Rolled back.
+ */
+@SpringBootTest
+@Import(TestcontainersConfiguration.class)
+@Transactional
+@Sql("/ledger/allocation.sql")
+@WithMockUser(roles = "CLERK")
+class LedgerServiceIntegrationTests {
+
+  private static final long PROPERTY = 8101;
+  private static final long LEASE = 8121;
+
+  @Autowired LedgerService ledger;
+  @Autowired MonthlyChargeService chargeService;
+  @Autowired PaymentService paymentService;
+
+  @BeforeEach
+  void octoberAndNovemberWithT20Payment() {
+    chargeService.generateFor(LEASE, YearMonth.of(2025, 11));
+    pay("2025-10-06", "600", null);
+  }
+
+  @Test
+  @DisplayName("F-23/T-20: balance at 31.10.: due 650, paid 600, arrears 50 € base rent")
+  void t20Totals() {
+    LocalDate endOfOctober = LocalDate.of(2025, 10, 31);
+
+    assertThat(ledger.balancesFor(PROPERTY, endOfOctober))
+        .extracting(
+            LeaseBalance::leaseId, LeaseBalance::due, LeaseBalance::paid, LeaseBalance::arrears)
+        .containsExactly(tuple(LEASE, Money.of("650"), Money.of("600"), Money.of("50")));
+    Arrears arrears = ledger.arrearsFor(LEASE, endOfOctober);
+    assertThat(arrears.items())
+        .extracting(ArrearsItem::month, ArrearsItem::type, ArrearsItem::due, ArrearsItem::paid)
+        .containsExactly(
+            tuple(YearMonth.of(2025, 10), ChargeType.BASE_RENT, Money.of("500"), Money.of("450")));
+    assertThat(arrears.oldestOpenDueDate()).contains(LocalDate.of(2025, 10, 6));
+  }
+
+  @Test
+  @DisplayName("F-23/R-14: charges not yet due don't count; due on the reference date they do")
+  void notYetDue() {
+    assertThat(ledger.arrearsFor(LEASE, LocalDate.of(2025, 11, 4)).total())
+        .isEqualTo(Money.of("50"));
+    assertThat(ledger.arrearsFor(LEASE, LocalDate.of(2025, 11, 5)).total())
+        .isEqualTo(Money.of("700"));
+    assertThat(ledger.arrearsFor(LEASE, LocalDate.of(2025, 9, 30)).isEmpty()).isTrue();
+    assertThat(ledger.balancesFor(PROPERTY, LocalDate.of(2025, 9, 30))).isEmpty();
+  }
+
+  @Test
+  @DisplayName("F-23/R-14: a later payment doesn't reduce past arrears; totals agree")
+  void referenceDateIgnoresLaterPayments() {
+    pay("2025-11-20", "650", null);
+
+    LocalDate before = LocalDate.of(2025, 11, 10);
+    LocalDate after = LocalDate.of(2025, 11, 30);
+    assertThat(ledger.arrearsFor(LEASE, before).total()).isEqualTo(Money.of("700"));
+    assertThat(ledger.arrearsFor(LEASE, after).total()).isEqualTo(Money.of("50"));
+    assertThat(ledger.arrearsOfProperty(PROPERTY, after))
+        .singleElement()
+        .satisfies(a ->
+            assertThat(a.total()).isEqualTo(ledger.balancesFor(PROPERTY, after).get(0).arrears()));
+  }
+
+  @Test
+  @DisplayName("F-62: income per month: received, due and paid; 12 months")
+  void incomeByMonth() {
+    pay("2025-11-20", "650", null);
+
+    List<MonthlyIncome> income = ledger.incomeByMonth(PROPERTY, Year.of(2025));
+
+    assertThat(income).hasSize(12);
+    assertThat(income.get(9))
+        .extracting(MonthlyIncome::received, MonthlyIncome::due, MonthlyIncome::paid)
+        .containsExactly(Money.of("600"), Money.of("650"), Money.of("650"));
+    assertThat(income.get(10))
+        .extracting(MonthlyIncome::received, MonthlyIncome::due, MonthlyIncome::paid)
+        .containsExactly(Money.of("650"), Money.of("650"), Money.of("600"));
+    assertThat(income.get(0).due()).isEqualTo(Money.ZERO);
+  }
+
+  @Test
+  @DisplayName("F-62: unassigned payments per month; the settlement methods are still #17")
+  void unassignedAndSettlement() {
+    pay("2031-03-15", "99.90", null, null);
+    pay("2031-03-20", "0.10", null, null);
+
+    List<Money> unassigned = ledger.unassignedPaymentsByMonth(Year.of(2031));
+    assertThat(unassigned).hasSize(12);
+    assertThat(unassigned.get(2)).isEqualTo(Money.of("100"));
+    assertThat(unassigned.get(3)).isEqualTo(Money.ZERO);
+    assertThatThrownBy(() -> ledger.prepaymentsFor(LEASE, DateRange.ofYear(2025)))
+        .hasMessageContaining("#17");
+  }
+
+  private void pay(String date, String amount, ChargeType designation) {
+    pay(date, amount, designation, LEASE);
+  }
+
+  private void pay(String date, String amount, ChargeType designation, Long lease) {
+    paymentService.record(
+        new PaymentInput(
+            LocalDate.parse(date), new BigDecimal(amount), null, null, lease, designation));
+  }
+}
