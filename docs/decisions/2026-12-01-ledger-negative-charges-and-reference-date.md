@@ -63,14 +63,14 @@ and `docs/spec/01.4-fachliche-entscheidungen.md`):
    number (F-46). The ledger books the difference to what is already booked for the period and lease and
    recomputes the closing of rule 5 the same way. The same number with the same balance is a no-op; the same
    number with a different balance or a lower number is rejected. Settlement keeps the release counter in its
-   own table.
+   own table (`settlement_period.release_number`, #101).
 
 ## Consequences
 - ledger #11/#12/#14/#15/#17 implement exactly this; the `LedgerService` Javadoc states it.
 - #17 needs an additive ledger migration: the data model's `UNIQUE (lease, month, type, origin)` would block two
   settlement bookings in one month, and the booking needs period, release number and the closing lines.
 - settlement gets prepayments by month and never needs to know about corrections or credit notes. It sends the
-  period's date range and release number with each booking and adds the release counter in its own migration.
+  period's date range and release number (`settlement_period.release_number`, #101) with each booking.
 - T-14 is tested end to end in #17 (receivable 100 in the ledger after release, open prepayments closed).
 - reporting (#50, #52, #56) gets consistent numbers from `arrearsFor`, `balancesFor` and `incomeByMonth`.
 - Side note: spec 2.3.4 and AGENTS.md rule 4 cite R-14 for rounding. R-12 is meant (R-14 is Rückstand).
