@@ -1,0 +1,105 @@
+package de.immomaster.ledger.internal;
+
+import de.immomaster.common.Money;
+import de.immomaster.ledger.ChargeOrigin;
+import de.immomaster.ledger.ChargeType;
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.Table;
+import java.time.LocalDate;
+import java.time.YearMonth;
+import java.util.Objects;
+import org.hibernate.envers.Audited;
+
+/**
+ * Charge (Sollstellung, F-20): what a lease owes for one month and charge type. MONTHLY charges are
+ * never changed after creation; changes are booked as CORRECTION charges (decision
+ * 2026-11-30-ledger-retroactive-corrections). The lease is referenced by ID only.
+ */
+@Entity
+@Table(name = "charge")
+@Audited
+public class Charge extends LedgerEntity {
+
+  @Column(name = "lease_id", nullable = false)
+  private Long leaseId;
+
+  /** The month, stored as its first day. */
+  @Column(name = "month", nullable = false)
+  private LocalDate month;
+
+  @Column(name = "due_date", nullable = false)
+  private LocalDate dueDate;
+
+  @Enumerated(EnumType.STRING)
+  @Column(name = "charge_type", nullable = false, length = 30)
+  private ChargeType chargeType;
+
+  @Column(nullable = false, precision = 14, scale = 2)
+  private Money amount;
+
+  @Enumerated(EnumType.STRING)
+  @Column(nullable = false, length = 20)
+  private ChargeOrigin origin;
+
+  protected Charge() {}
+
+  private Charge(
+      long leaseId,
+      YearMonth month,
+      LocalDate dueDate,
+      ChargeType chargeType,
+      Money amount,
+      ChargeOrigin origin) {
+    this.leaseId = leaseId;
+    this.month = Objects.requireNonNull(month, "month").atDay(1);
+    this.dueDate = Objects.requireNonNull(dueDate, "dueDate");
+    this.chargeType = Objects.requireNonNull(chargeType, "chargeType");
+    this.amount = requireCents(Objects.requireNonNull(amount, "amount"));
+    this.origin = Objects.requireNonNull(origin, "origin");
+  }
+
+  /**
+   * Creates the monthly charge of a rent component (F-20, E-17).
+   *
+   * @param amount the amount for the month, prorated and rounded to cents; at least 0
+   * @throws IllegalArgumentException if the amount is negative, not in cents or the type is not a
+   *     rent component
+   */
+  static Charge monthly(
+      long leaseId, YearMonth month, LocalDate dueDate, ChargeType chargeType, Money amount) {
+    if (amount.isNegative()) {
+      throw new IllegalArgumentException("monthly charge must not be negative: " + amount);
+    }
+    if (!chargeType.isRent()) {
+      throw new IllegalArgumentException(chargeType + " is not a rent component");
+    }
+    return new Charge(leaseId, month, dueDate, chargeType, amount, ChargeOrigin.MONTHLY);
+  }
+
+  public long getLeaseId() {
+    return leaseId;
+  }
+
+  public YearMonth getMonth() {
+    return YearMonth.from(month);
+  }
+
+  public LocalDate getDueDate() {
+    return dueDate;
+  }
+
+  public ChargeType getChargeType() {
+    return chargeType;
+  }
+
+  public Money getAmount() {
+    return amount;
+  }
+
+  public ChargeOrigin getOrigin() {
+    return origin;
+  }
+}
