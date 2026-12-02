@@ -4,13 +4,15 @@ import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Table;
 import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.envers.Audited;
 import org.hibernate.type.SqlTypes;
 
 /**
- * Cost type (Kostenart, F-30): the § 2 BetrKV catalog no. 1–17 (seeded) plus custom types.
- * Reference data, not audited.
+ * Cost type (Kostenart, F-30): the § 2 BetrKV catalog no. 1–17 (seeded) plus custom types. Audited
+ * (F-81) because the flags change how settlements are calculated.
  */
 @Entity
+@Audited
 @Table(name = "cost_type")
 public class CostType extends CostsEntity {
 

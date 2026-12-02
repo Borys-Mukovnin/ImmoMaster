@@ -55,7 +55,7 @@ class CostsAuditTests {
   }
 
   @Test
-  @DisplayName("F-81: cost items and invoices are audited incl. timestamps; reference data is not")
+  @DisplayName("F-81: cost items and invoices are audited incl. timestamps")
   void auditsCostItemsAndInvoices() {
     propertyId =
         jdbc.queryForObject(
@@ -103,5 +103,33 @@ class CostsAuditTests {
                 java.math.BigDecimal.class,
                 invoiceId))
         .isEqualByComparingTo("120.50");
+  }
+
+  @Test
+  @DisplayName("F-81: changing the flags of a cost type is audited")
+  void auditsCostTypeChanges() {
+    long waterId = costTypes.findByBetrkvNumber(2).orElseThrow().getId();
+    try {
+      tx.executeWithoutResult(status ->
+          costTypes.findById(waterId).orElseThrow().update("Wasserversorgung", false, false));
+      List<Map<String, Object>> revisions =
+          jdbc.queryForList(
+              "SELECT revtype, allocatable, betrkv_number FROM cost_type_aud WHERE id = ?"
+                  + " ORDER BY rev",
+              waterId);
+      assertThat(revisions).hasSize(1);
+      assertThat(((Number) revisions.get(0).get("revtype")).intValue()).isEqualTo(1);
+      assertThat(revisions.get(0).get("allocatable")).isEqualTo(false);
+      assertThat(((Number) revisions.get(0).get("betrkv_number")).intValue()).isEqualTo(2);
+    } finally {
+      tx.executeWithoutResult(status ->
+          costTypes.findById(waterId).orElseThrow().update("Wasserversorgung", true, false));
+      List<Integer> revs =
+          jdbc.queryForList("SELECT rev FROM cost_type_aud WHERE id = ?", Integer.class, waterId);
+      jdbc.update("DELETE FROM cost_type_aud WHERE id = ?", waterId);
+      for (Integer rev : revs) {
+        jdbc.update("DELETE FROM revinfo WHERE rev = ?", rev);
+      }
+    }
   }
 }

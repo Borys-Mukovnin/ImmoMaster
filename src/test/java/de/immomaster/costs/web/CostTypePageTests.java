@@ -71,6 +71,21 @@ class CostTypePageTests {
   }
 
   @Test
+  @DisplayName("F-30: an admin adds a custom cost type")
+  void adminCreates() throws Exception {
+    mvc.perform(
+            post("/costs/cost-types")
+                .with(csrf())
+                .with(user("a").roles("ADMIN"))
+                .param("name", "Spielplatzwartung")
+                .param("_allocatable", "on")
+                .param("_heating", "on"))
+        .andExpect(redirectedUrl("/costs/cost-types"));
+    mvc.perform(get("/costs/cost-types").with(user("a").roles("ADMIN")))
+        .andExpect(content().string(containsString("Spielplatzwartung")));
+  }
+
+  @Test
   @DisplayName("F-30: a duplicate name is shown as a German message on the form")
   void duplicate() throws Exception {
     mvc.perform(
