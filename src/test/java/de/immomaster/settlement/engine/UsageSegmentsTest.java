@@ -54,6 +54,26 @@ class UsageSegmentsTest {
   }
 
   @Test
+  @DisplayName("T-29: a full-year lease with apartment and garage in 2028 has 366 of 366 days")
+  void fullYearLeapYearLeaseCountsDaysOnce() {
+    DateRange year2028 = DateRange.ofYear(2028);
+    SettlementResult result =
+        engine.calculate(
+            SettlementInput.occupancy(
+                1,
+                year2028,
+                List.of(apartment(1, "79"), EngineUnit.of(2, UnitType.GARAGE, BigDecimal.ZERO)),
+                List.of(
+                    leaseUnit(4, 1, "1", range("2020-01-01", null)),
+                    leaseUnit(4, 2, "1", range("2020-01-01", null))),
+                List.of(condition(4, range("2020-01-01", null), 2))));
+
+    assertThat(result.segmentsOf(4)).extracting(UsageSegment::days).containsExactly(366L, 366L);
+    assertThat(result.usageDays(4)).isEqualTo(366);
+    assertThat(result.usageDays(99)).isZero();
+  }
+
+  @Test
   @DisplayName("T-01: Mietgemeinschaft13 01.01.–31.07. = 212 days, Mieter15 01.08.–31.12. = 153")
   void tenantChangeOnOneUnit() {
     long mg13 = 13;
@@ -131,7 +151,7 @@ class UsageSegmentsTest {
   @Test
   @DisplayName("R-02: free shares become vacancy; equal free shares in a row are merged")
   void partialSharesAndMerging() {
-    // Garage shared by two leases: A uses half all year, B half until June, C half from July.
+    // Garage: lease 1 uses half until June, lease 2 half from July; the other half stays free.
     SettlementResult result =
         run(
             List.of(EngineUnit.of(9, UnitType.GARAGE, BigDecimal.ZERO)),
@@ -231,6 +251,39 @@ class UsageSegmentsTest {
                 List.of(condition(1, YEAR_2025, 1), condition(2, YEAR_2025, 1))))
         .isInstanceOf(IllegalArgumentException.class)
         .hasMessageContaining("exceed 1");
+    // a gap and an overlap of equal length must not cancel out: June twice, December missing
+    assertThatThrownBy(() ->
+            run(
+                units,
+                List.of(leaseUnit(1, 1, "1", YEAR_2025)),
+                List.of(
+                    condition(1, range("2025-01-01", "2025-06-30"), 1),
+                    condition(1, range("2025-06-01", "2025-12-01"), 2))))
+        .isInstanceOf(IllegalArgumentException.class)
+        .hasMessageContaining("condition period");
+    // condition periods ending before the lease unit
+    assertThatThrownBy(() ->
+            run(
+                units,
+                List.of(leaseUnit(1, 1, "1", YEAR_2025)),
+                List.of(condition(1, range("2025-01-01", "2025-11-30"), 1))))
+        .isInstanceOf(IllegalArgumentException.class)
+        .hasMessageContaining("condition period");
+    // the same rental unit twice
+    assertThatThrownBy(
+            () -> run(List.of(apartment(1, "50"), apartment(1, "60")), List.of(), List.of()))
+        .isInstanceOf(IllegalArgumentException.class)
+        .hasMessageContaining("listed twice");
+    // a lease using the unit outside its availability
+    EngineUnit fromApril =
+        new EngineUnit(1, UnitType.APARTMENT, new BigDecimal("40"), range("2025-04-01", null));
+    assertThatThrownBy(() ->
+            run(
+                List.of(fromApril),
+                List.of(leaseUnit(1, 1, "1", YEAR_2025)),
+                List.of(condition(1, YEAR_2025, 1))))
+        .isInstanceOf(IllegalArgumentException.class)
+        .hasMessageContaining("outside its availability");
   }
 
   @Test
@@ -249,6 +302,14 @@ class UsageSegmentsTest {
         .isInstanceOf(IllegalArgumentException.class);
     assertThatThrownBy(() ->
             new UsageSegment(1, null, null, BigDecimal.ONE, 0, DateRange.from(d("2025-01-01"))))
+        .isInstanceOf(IllegalArgumentException.class);
+    assertThatThrownBy(() -> new UsageSegment(1, null, null, BigDecimal.ZERO, 0, YEAR_2025))
+        .isInstanceOf(IllegalArgumentException.class);
+    assertThatThrownBy(() -> new UsageSegment(1, 5L, null, BigDecimal.ONE, 0, YEAR_2025))
+        .isInstanceOf(IllegalArgumentException.class);
+    assertThatThrownBy(() -> new UsageSegment(1, null, null, BigDecimal.ONE, 2, YEAR_2025))
+        .isInstanceOf(IllegalArgumentException.class);
+    assertThatThrownBy(() -> new UsageSegment(1, 5L, 6L, BigDecimal.ONE, -1, YEAR_2025))
         .isInstanceOf(IllegalArgumentException.class);
     SettlementInput input =
         new SettlementInput(1, YEAR_2025, null, null, null, null, null, null, null, null, null);

@@ -30,6 +30,15 @@ public record UsageSegment(
     if (range.isOpen()) {
       throw new IllegalArgumentException("usage segment needs an end date");
     }
+    if (share.signum() <= 0 || share.compareTo(BigDecimal.ONE) > 0) {
+      throw new IllegalArgumentException("share must be > 0 and <= 1: " + share);
+    }
+    if ((leaseId == null) != (leaseUnitId == null)) {
+      throw new IllegalArgumentException("lease and lease unit must both be set or both be null");
+    }
+    if (householdSize < 0 || (leaseId == null && householdSize != 0)) {
+      throw new IllegalArgumentException("invalid household size: " + householdSize);
+    }
   }
 
   /**

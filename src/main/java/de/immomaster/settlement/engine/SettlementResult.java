@@ -28,6 +28,21 @@ public record SettlementResult(long periodDays, List<UsageSegment> segments) {
   }
 
   /**
+   * Returns the usage days of a party (Nutzungstage, e.g. "Ihr Anteil in x von 365 Tagen"): the
+   * number of distinct days on which the lease used at least one unit. A lease with an apartment
+   * and a garage therefore counts each day once.
+   *
+   * @param leaseId the lease
+   * @return the days, 0 if the lease has no segment
+   */
+  public long usageDays(long leaseId) {
+    return segmentsOf(leaseId).stream()
+        .flatMap(s -> s.range().start().datesUntil(s.range().end().plusDays(1)))
+        .distinct()
+        .count();
+  }
+
+  /**
    * Returns the vacancy segments.
    *
    * @return the segments without lease

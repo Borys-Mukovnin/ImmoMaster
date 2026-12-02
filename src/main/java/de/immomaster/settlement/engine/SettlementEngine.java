@@ -65,20 +65,29 @@ public final class SettlementEngine {
     DateRange period = input.period();
     Map<Long, EngineUnit> units =
         input.units().stream()
-            .collect(Collectors.toMap(EngineUnit::rentalUnitId, Function.identity()));
+            .collect(
+                Collectors.toMap(
+                    EngineUnit::rentalUnitId,
+                    Function.identity(),
+                    (a, b) -> {
+                      throw new IllegalArgumentException(
+                          "rental unit " + a.rentalUnitId() + " is listed twice");
+                    }));
     Map<Long, List<EngineConditionPeriod>> conditions =
         input.conditionPeriods().stream()
             .collect(Collectors.groupingBy(EngineConditionPeriod::leaseId));
 
     List<UsageSegment> segments = new ArrayList<>();
     for (EngineLeaseUnit leaseUnit : input.leaseUnits()) {
-      if (!units.containsKey(leaseUnit.rentalUnitId())) {
+      EngineUnit unit = units.get(leaseUnit.rentalUnitId());
+      if (unit == null) {
         throw new IllegalArgumentException(
             "lease unit "
                 + leaseUnit.leaseUnitId()
                 + " refers to unknown rental unit "
                 + leaseUnit.rentalUnitId());
       }
+      requireWithinAvailability(leaseUnit, unit, period);
       leaseUnit
           .active()
           .intersection(period)
@@ -99,7 +108,6 @@ public final class SettlementEngine {
   private static List<UsageSegment> leaseSegments(
       EngineLeaseUnit leaseUnit, DateRange inPeriod, List<EngineConditionPeriod> conditions) {
     List<UsageSegment> result = new ArrayList<>();
-    long coveredDays = 0;
     for (EngineConditionPeriod condition : conditions) {
       Optional<DateRange> range = inPeriod.intersection(condition.valid());
       if (range.isPresent()) {
@@ -111,19 +119,56 @@ public final class SettlementEngine {
                 leaseUnit.share(),
                 condition.householdSize(),
                 range.get()));
-        coveredDays += range.get().days();
       }
     }
-    if (coveredDays != inPeriod.days()) {
-      throw new IllegalArgumentException(
-          "lease "
-              + leaseUnit.leaseId()
-              + " needs exactly one condition period for every day of "
-              + inPeriod.start()
-              + " – "
-              + inPeriod.end());
+    result.sort(Comparator.comparing(s -> s.range().start()));
+    // The segments must tile the lease unit's days exactly: no gap and no overlap anywhere.
+    LocalDate expectedStart = inPeriod.start();
+    for (UsageSegment segment : result) {
+      if (!segment.range().start().equals(expectedStart)) {
+        throw missingConditionPeriod(leaseUnit, inPeriod);
+      }
+      expectedStart = segment.range().end().plusDays(1);
+    }
+    if (!expectedStart.equals(inPeriod.end().plusDays(1))) {
+      throw missingConditionPeriod(leaseUnit, inPeriod);
     }
     return result;
+  }
+
+  /**
+   * A lease unit may only use the unit while it is available (rentable from/until). Otherwise lease
+   * days outside the availability would not be checked against the other shares (R-02).
+   */
+  private static void requireWithinAvailability(
+      EngineLeaseUnit leaseUnit, EngineUnit unit, DateRange period) {
+    if (unit.availability() == null) {
+      return;
+    }
+    Optional<DateRange> used = leaseUnit.active().intersection(period);
+    if (used.isEmpty()) {
+      return;
+    }
+    DateRange days = used.get();
+    if (!unit.availability().contains(days.start()) || !unit.availability().contains(days.end())) {
+      throw new IllegalArgumentException(
+          "lease unit "
+              + leaseUnit.leaseUnitId()
+              + " uses rental unit "
+              + unit.rentalUnitId()
+              + " outside its availability");
+    }
+  }
+
+  private static IllegalArgumentException missingConditionPeriod(
+      EngineLeaseUnit leaseUnit, DateRange inPeriod) {
+    return new IllegalArgumentException(
+        "lease "
+            + leaseUnit.leaseId()
+            + " needs exactly one condition period for every day of "
+            + inPeriod.start()
+            + " – "
+            + inPeriod.end());
   }
 
   private static List<UsageSegment> vacancySegments(
