@@ -63,6 +63,20 @@ public class FuelStockReading extends CostsEntity {
     return quantity;
   }
 
+  /**
+   * Replaces the stock quantity (re-entered reading).
+   *
+   * @param quantity the stock quantity, at least 0
+   * @throws IllegalArgumentException if the quantity is negative
+   */
+  public void setQuantity(BigDecimal quantity) {
+    Objects.requireNonNull(quantity, "quantity");
+    if (quantity.signum() < 0) {
+      throw new IllegalArgumentException("stock quantity must not be negative: " + quantity);
+    }
+    this.quantity = quantity;
+  }
+
   public Money getStockValue() {
     return stockValue;
   }
