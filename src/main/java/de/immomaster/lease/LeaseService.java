@@ -21,7 +21,8 @@ public interface LeaseService {
 
   /**
    * Finds a lease by its number, e.g. from the remittance information of a payment (F-21).
-   * Surrounding spaces and case are ignored.
+   * Surrounding spaces and case are ignored (lease numbers are generated, so they never differ only
+   * by case). Drafts are included; check {@link LeaseSummary#draft()}.
    *
    * @param leaseNumber the lease number, e.g. {@code V-2025-014}
    * @return the lease, empty if no lease has this number

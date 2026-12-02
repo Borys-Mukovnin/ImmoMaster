@@ -63,7 +63,8 @@ class LeaseServiceImpl implements LeaseService {
     Objects.requireNonNull(period, "period");
     List<Lease> found =
         em.createQuery(
-                "SELECT l FROM Lease l WHERE l.draft = false AND l.startDate <= :end"
+                "SELECT DISTINCT l FROM Lease l LEFT JOIN FETCH l.leaseUnits"
+                    + " WHERE l.draft = false AND l.startDate <= :end"
                     + " AND (l.endDate IS NULL OR l.endDate >= :start) ORDER BY l.id",
                 Lease.class)
             .setParameter("start", period.start())
@@ -82,11 +83,12 @@ class LeaseServiceImpl implements LeaseService {
     }
     List<Lease> found =
         em.createQuery(
-                "SELECT DISTINCT l FROM Lease l JOIN l.leaseUnits lu"
+                "SELECT DISTINCT l FROM Lease l LEFT JOIN FETCH l.leaseUnits"
                     + " WHERE l.draft = false AND l.startDate <= :end"
                     + " AND (l.endDate IS NULL OR l.endDate >= :start)"
-                    + " AND lu.rentalUnitId IN :units AND lu.validFrom <= :end"
-                    + " AND (lu.validTo IS NULL OR lu.validTo >= :start)",
+                    + " AND EXISTS (SELECT 1 FROM LeaseUnit lu WHERE lu.lease = l"
+                    + "   AND lu.rentalUnitId IN :units AND lu.validFrom <= :end"
+                    + "   AND (lu.validTo IS NULL OR lu.validTo >= :start))",
                 Lease.class)
             .setParameter("start", period.start())
             .setParameter("end", end(period))
@@ -108,8 +110,18 @@ class LeaseServiceImpl implements LeaseService {
     if (inTerm.isEmpty()) {
       return List.of();
     }
+    // Two queries instead of one per period and unit: the lease units first, so the components'
+    // unit references resolve from the persistence context, then periods with their components.
+    lease.getLeaseUnits().size();
+    List<ConditionPeriod> periods =
+        em.createQuery(
+                "SELECT DISTINCT cp FROM ConditionPeriod cp LEFT JOIN FETCH cp.rentComponents"
+                    + " WHERE cp.lease = :lease",
+                ConditionPeriod.class)
+            .setParameter("lease", lease)
+            .getResultList();
     List<MonthlyRentComponent> result = new ArrayList<>();
-    for (ConditionPeriod period : lease.getConditionPeriods()) {
+    for (ConditionPeriod period : periods) {
       Optional<DateRange> inPeriod =
           inTerm.get().intersection(new DateRange(period.getValidFrom(), period.getValidTo()));
       if (inPeriod.isEmpty()) {
@@ -158,8 +170,9 @@ class LeaseServiceImpl implements LeaseService {
   public List<LeaseSummary> leasesOfPerson(long personId) {
     List<Lease> found =
         em.createQuery(
-                "SELECT DISTINCT l FROM Lease l JOIN l.parties p"
-                    + " WHERE l.draft = false AND p.personId = :person",
+                "SELECT DISTINCT l FROM Lease l LEFT JOIN FETCH l.leaseUnits"
+                    + " WHERE l.draft = false AND EXISTS (SELECT 1 FROM LeaseParty p"
+                    + "   WHERE p.lease = l AND p.personId = :person)",
                 Lease.class)
             .setParameter("person", personId)
             .getResultList();
