@@ -1,12 +1,15 @@
 package de.immomaster.reporting.web;
 
+import de.immomaster.common.audit.AuditEvent;
 import de.immomaster.masterdata.PropertyService;
 import de.immomaster.masterdata.PropertySummary;
 import de.immomaster.reporting.AlertLevel;
 import de.immomaster.reporting.ArrearsEntry;
 import de.immomaster.reporting.ArrearsService;
+import de.immomaster.reporting.ArrearsUnavailableException;
 import de.immomaster.reporting.web.ArrearsView.Sort;
 import java.nio.charset.StandardCharsets;
+import java.security.Principal;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -17,9 +20,11 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.stream.Collectors;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -27,6 +32,7 @@ import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.util.UriComponentsBuilder;
 
 /**
  * Arrears list per property and party (F-61) with filters, sorting, 25 rows per page and CSV export
@@ -43,12 +49,17 @@ class ArrearsController {
 
   private final ArrearsService arrears;
   private final PropertyService properties;
+  private final ApplicationEventPublisher events;
   private final Clock clock;
 
   ArrearsController(
-      ArrearsService arrears, PropertyService properties, ObjectProvider<Clock> clock) {
+      ArrearsService arrears,
+      PropertyService properties,
+      ApplicationEventPublisher events,
+      ObjectProvider<Clock> clock) {
     this.arrears = arrears;
     this.properties = properties;
+    this.events = events;
     this.clock = clock.getIfAvailable(() -> Clock.system(BERLIN));
   }
 
@@ -103,17 +114,33 @@ class ArrearsController {
       @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
           LocalDate referenceDate,
       @RequestParam(required = false) String sort,
-      @RequestParam(required = false) String dir) {
+      @RequestParam(required = false) String dir,
+      Principal principal) {
     LocalDate date = referenceDate != null ? referenceDate : LocalDate.now(clock);
     Scope scope = scope(propertyId);
     Sort sortBy = Sort.parse(sort);
-    // While the ledger is not ready the export is empty (header only), like the page.
+    Optional<List<ArrearsEntry>> loaded = load(scope.propertyId(), date);
+    if (loaded.isEmpty()) {
+      // No file that could be mistaken for "no arrears": back to the page, which explains why.
+      return ResponseEntity.status(HttpStatus.SEE_OTHER)
+          .location(
+              UriComponentsBuilder.fromPath("/reporting/arrears")
+                  .queryParamIfPresent("propertyId", Optional.ofNullable(scope.propertyId()))
+                  .queryParam("referenceDate", date)
+                  .build()
+                  .toUri())
+          .build();
+    }
     List<ArrearsEntry> entries =
-        ArrearsView.filterAndSort(
-            load(scope.propertyId(), date).orElse(List.of()),
-            level,
-            sortBy,
-            ascending(sortBy, dir));
+        ArrearsView.filterAndSort(loaded.get(), level, sortBy, ascending(sortBy, dir));
+    // F-81: exports of personal and financial data are logged with user and time.
+    events.publishEvent(
+        AuditEvent.of("EXPORT_CREATED", "ArrearsList", scope.propertyId(), principal.getName())
+            .withDetails(
+                Map.of(
+                    "referenceDate", date.toString(),
+                    "level", level == null ? "ALL" : level.name(),
+                    "rows", Integer.toString(entries.size()))));
     byte[] body = ArrearsView.csv(entries, scope.name(), date).getBytes(StandardCharsets.UTF_8);
     byte[] withBom = new byte[UTF8_BOM.length + body.length];
     System.arraycopy(UTF8_BOM, 0, withBom, 0, UTF8_BOM.length);
@@ -133,7 +160,7 @@ class ArrearsController {
   private Optional<List<ArrearsEntry>> load(Long propertyId, LocalDate date) {
     try {
       return Optional.of(arrears.arrears(propertyId, date));
-    } catch (UnsupportedOperationException e) {
+    } catch (ArrearsUnavailableException e) {
       return Optional.empty();
     }
   }

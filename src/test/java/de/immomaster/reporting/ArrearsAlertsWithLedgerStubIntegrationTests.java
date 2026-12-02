@@ -55,6 +55,7 @@ class ArrearsAlertsWithLedgerStubIntegrationTests {
   @DisplayName("F-61: the arrears list itself reports that the ledger is not ready yet")
   void arrearsListFailsWithLedgerStub() {
     assertThatThrownBy(() -> arrears.arrears(PROPERTY_ID, LocalDate.of(2026, 1, 1)))
+        .isInstanceOf(ArrearsUnavailableException.class)
         .hasMessageContaining("#15");
   }
 }

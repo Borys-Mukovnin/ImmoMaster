@@ -8,10 +8,12 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrl;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import de.immomaster.TestcontainersConfiguration;
 import de.immomaster.common.Money;
+import de.immomaster.common.audit.AuditEvent;
 import de.immomaster.masterdata.Address;
 import de.immomaster.masterdata.PropertyService;
 import de.immomaster.masterdata.PropertySummary;
@@ -33,12 +35,15 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.context.event.ApplicationEvents;
+import org.springframework.test.context.event.RecordApplicationEvents;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
 /** F-61: arrears list page and CSV export, with a mocked {@link ArrearsService}. */
 @SpringBootTest
 @AutoConfigureMockMvc
+@RecordApplicationEvents
 @Import({TestcontainersConfiguration.class, ArrearsPageTests.FixedClock.class})
 class ArrearsPageTests {
 
@@ -62,6 +67,7 @@ class ArrearsPageTests {
   @Autowired MockMvc mvc;
   @MockitoBean ArrearsService arrears;
   @MockitoBean PropertyService properties;
+  @Autowired ApplicationEvents events;
 
   private static final ArrearsEntry CRITICAL =
       entry(6, "V-2017-001", "Mietergemeinschaft2", "OG2_R", "1250.00", 1, AlertLevel.CRITICAL);
@@ -179,16 +185,72 @@ class ArrearsPageTests {
                 + "\"'=HYPERLINK(\"\"x\"\")\";\"A;1\";V-16;30,00;05.02.2026;Hinweis\r\n"
                 + "Mieter4;EG_R;V-2019-002;700,00;05.03.2026;Warnung\r\n"
                 + "Mietergemeinschaft2;OG2_R;V-2017-001;1250,00;05.01.2026;kritisch\r\n");
+    verify(arrears).arrears(9001L, DATE);
+    assertThat(events.stream(AuditEvent.class))
+        .singleElement()
+        .satisfies(event -> {
+          assertThat(event.action()).isEqualTo("EXPORT_CREATED");
+          assertThat(event.objectType()).isEqualTo("ArrearsList");
+          assertThat(event.objectId()).isEqualTo("9001");
+          assertThat(event.actor()).isEqualTo("u");
+          assertThat(event.details())
+              .containsEntry("referenceDate", "2026-02-28")
+              .containsEntry("level", "ALL")
+              .containsEntry("rows", "3");
+        });
   }
 
   @Test
-  @DisplayName("F-61: while the ledger is not ready the page says so instead of failing (#15)")
+  @DisplayName("F-61: the CSV export applies the level filter")
+  void csvExportFilteredByLevel() throws Exception {
+    String csv =
+        mvc.perform(get("/reporting/arrears/export?level=CRITICAL").with(user("u").roles("CLERK")))
+            .andExpect(status().isOk())
+            .andReturn()
+            .getResponse()
+            .getContentAsString(StandardCharsets.UTF_8);
+
+    assertThat(csv).contains("Mietergemeinschaft2").doesNotContain("Mieter4;", "Mieter15");
+  }
+
+  @Test
+  @DisplayName(
+      "F-61: while the ledger is not ready (#15) the page says so, offers no CSV, and the export"
+          + " leads back to the page instead of an empty file")
   void ledgerNotReady() throws Exception {
     when(arrears.arrears(any(), any()))
-        .thenThrow(new UnsupportedOperationException("Ledger not implemented yet: TODO #15"));
+        .thenThrow(
+            new ArrearsUnavailableException(
+                new UnsupportedOperationException("Ledger not implemented yet: TODO #15")));
 
     assertThat(page("/reporting/arrears", "ADMIN"))
-        .contains("Rückstände können angezeigt werden, sobald das Mietkonto fertig ist.");
+        .contains("Rückstände können angezeigt werden, sobald das Mietkonto fertig ist.")
+        .doesNotContain("CSV-Export");
+    mvc.perform(
+            get("/reporting/arrears/export?propertyId=9001&referenceDate=2026-02-28")
+                .with(user("u").roles("CLERK")))
+        .andExpect(status().isSeeOther())
+        .andExpect(redirectedUrl("/reporting/arrears?propertyId=9001&referenceDate=2026-02-28"));
+    assertThat(events.stream(AuditEvent.class)).isEmpty();
+  }
+
+  @Test
+  @DisplayName("F-61: an unknown property shows a hint and all properties")
+  void unknownProperty() throws Exception {
+    String html = page("/reporting/arrears?propertyId=424242", "CLERK");
+
+    assertThat(html)
+        .contains("Die gewählte Liegenschaft gibt es nicht. Angezeigt werden alle Liegenschaften.");
+    verify(arrears).arrears(isNull(), any());
+  }
+
+  @Test
+  @DisplayName("F-61: a lease without a main tenant is still listed with a visible link text")
+  void leaseWithoutParty() throws Exception {
+    when(arrears.arrears(any(), any()))
+        .thenReturn(List.of(entry(7, "V-7", "", "", "50.00", 2, AlertLevel.INFO)));
+
+    assertThat(page("/reporting/arrears", "CLERK")).contains(">Vertrag V-7</a>");
   }
 
   @Test

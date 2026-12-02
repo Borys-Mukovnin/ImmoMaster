@@ -130,12 +130,8 @@ class ArrearsEvaluator {
     }
   }
 
-  /**
-   * The ledger does not provide arrears yet (stub until #15). An {@link
-   * UnsupportedOperationException}, so callers outside this package (the web layer) can tell it
-   * from real errors without seeing this type.
-   */
-  static final class LedgerNotReadyException extends UnsupportedOperationException {
+  /** The ledger does not provide arrears yet (stub until #15). */
+  static final class LedgerNotReadyException extends RuntimeException {
     LedgerNotReadyException(UnsupportedOperationException cause) {
       super(cause.getMessage(), cause);
     }

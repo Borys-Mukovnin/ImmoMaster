@@ -113,7 +113,9 @@ class DashboardPageTests {
   @DisplayName("F-61: while the ledger is not ready the card says so instead of failing (#15)")
   void arrearsCardWithoutLedger() throws Exception {
     when(arrears.arrears(any(), any()))
-        .thenThrow(new UnsupportedOperationException("Ledger not implemented yet: TODO #15"));
+        .thenThrow(
+            new ArrearsUnavailableException(
+                new UnsupportedOperationException("Ledger not implemented yet: TODO #15")));
 
     assertThat(page("/dashboard", "CLERK"))
         .contains("Rückstände können angezeigt werden, sobald das Mietkonto fertig ist.");

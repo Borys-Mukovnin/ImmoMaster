@@ -3,7 +3,6 @@ package de.immomaster.reporting.web;
 import de.immomaster.common.Money;
 import de.immomaster.reporting.AlertLevel;
 import de.immomaster.reporting.ArrearsEntry;
-import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -121,7 +120,8 @@ final class ArrearsView {
   private static Row row(ArrearsEntry entry) {
     return new Row(
         entry.leaseId(),
-        entry.partyName(),
+        // A lease without a main tenant has no name; the link must still have a visible text.
+        entry.partyName().isBlank() ? "Vertrag " + entry.leaseNumber() : entry.partyName(),
         entry.unitCodes(),
         entry.leaseNumber(),
         entry.amount().format(),
@@ -169,10 +169,6 @@ final class ArrearsView {
   }
 
   private static String plain(Money amount) {
-    return amount
-        .amount()
-        .setScale(Money.SCALE, RoundingMode.HALF_UP)
-        .toPlainString()
-        .replace('.', ',');
+    return amount.rounded().amount().toPlainString().replace('.', ',');
   }
 }
