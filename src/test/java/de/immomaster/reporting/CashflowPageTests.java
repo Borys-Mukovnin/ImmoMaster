@@ -90,7 +90,7 @@ class CashflowPageTests {
             "4.200,00 €", // open
             "12.600,00 €", // expenses in June
             "-8.400,00 €", // June: 4,200 - 12,600
-            "Zahlungen ohne Zuordnung (in keiner Summe enthalten)",
+            "Zahlungen ohne Zuordnung (alle Liegenschaften, in keiner Summe enthalten)",
             "625,00 €",
             "/reporting/cashflow/export?propertyId=9001&amp;year=2026");
     assertThat(html).contains("class=\"num neg\"");
@@ -112,6 +112,17 @@ class CashflowPageTests {
     String html = page("/reporting/cashflow?year=1999", "CLERK");
 
     assertThat(html).contains("Bitte ein Jahr zwischen 2000 und 2100 wählen.", "Summe 2026");
+  }
+
+  @Test
+  @DisplayName("F-62/3.5: a wrong year and an unknown property are both reported")
+  void bothErrorsShown() throws Exception {
+    String html = page("/reporting/cashflow?propertyId=4711&year=3000", "CLERK");
+
+    assertThat(html)
+        .contains(
+            "Bitte ein Jahr zwischen 2000 und 2100 wählen.",
+            "Die gewählte Liegenschaft gibt es nicht.");
   }
 
   @Test
@@ -177,7 +188,7 @@ class CashflowPageTests {
             "Juni;4200,00;12600,00;-8400,00;4200,00;4200,00;0,00",
             "Dezember;0,00;0,00;0,00;4200,00;0,00;4200,00",
             "Summe;46200,00;12600,00;33600,00;50400,00;46200,00;4200,00",
-            "Zahlungen ohne Zuordnung (in keiner Summe enthalten);625,00");
+            "Zahlungen ohne Zuordnung (alle Liegenschaften, in keiner Summe enthalten);625,00");
   }
 
   @Test

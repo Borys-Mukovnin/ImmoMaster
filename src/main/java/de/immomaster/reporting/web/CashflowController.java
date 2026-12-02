@@ -60,9 +60,10 @@ class CashflowController {
       @RequestParam(required = false) Integer year,
       Model model) {
     Year chosenYear = year(year);
+    List<String> errors = new ArrayList<>();
+    model.addAttribute("errors", errors);
     if (year != null && (year < MIN_YEAR || year > MAX_YEAR)) {
-      model.addAttribute(
-          "error",
+      errors.add(
           "Bitte ein Jahr zwischen "
               + MIN_YEAR
               + " und "
@@ -82,9 +83,7 @@ class CashflowController {
     model.addAttribute("propertyId", scope.propertyId());
     model.addAttribute("scopeName", scope.name());
     if (scope.unknown()) {
-      model.addAttribute(
-          "error",
-          "Die gewählte Liegenschaft gibt es nicht. Angezeigt werden alle Liegenschaften.");
+      errors.add("Die gewählte Liegenschaft gibt es nicht. Angezeigt werden alle Liegenschaften.");
     }
     if (options.isEmpty() && properties.findAll().isEmpty()) {
       model.addAttribute("noProperties", true);

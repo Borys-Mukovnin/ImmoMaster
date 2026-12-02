@@ -14,7 +14,8 @@ import java.util.Locale;
  */
 final class CashflowView {
 
-  static final String UNASSIGNED_LABEL = "Zahlungen ohne Zuordnung (in keiner Summe enthalten)";
+  static final String UNASSIGNED_LABEL =
+      "Zahlungen ohne Zuordnung (alle Liegenschaften, in keiner Summe enthalten)";
 
   private CashflowView() {}
 
@@ -26,6 +27,7 @@ final class CashflowView {
       String net,
       String rentDue,
       String rentPaid,
+      String rentOpen,
       boolean negative) {}
 
   /** The 12 month rows, January to December. */
@@ -101,6 +103,7 @@ final class CashflowView {
         net.format(),
         rentDue.format(),
         rentPaid.format(),
+        rentDue.minus(rentPaid).format(),
         net.rounded().isNegative());
   }
 

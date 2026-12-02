@@ -61,7 +61,7 @@
   </form>
 </header>
 
-<div th:if="${error}" class="msg err" role="alert" th:text="${error}"></div>
+<div th:each="e : ${errors}" class="msg err" role="alert" th:text="${e}"></div>
 <div th:if="${info}" class="msg info" role="status" th:text="${info}"></div>
 
 <div th:if="${noProperties}" class="msg info" role="status">
@@ -98,6 +98,7 @@
       <th scope="col" class="num">Saldo</th>
       <th scope="col" class="num">Soll Mieten</th>
       <th scope="col" class="num">Ist Mieten</th>
+      <th scope="col" class="num">Offen Mieten</th>
     </tr>
     </thead>
     <tbody>
@@ -108,6 +109,7 @@
       <td th:class="${r.negative} ? 'num neg' : 'num'" th:text="${r.net}">3.150,00 €</td>
       <td class="num" th:text="${r.rentDue}">4.200,00 €</td>
       <td class="num" th:text="${r.rentPaid}">4.200,00 €</td>
+      <td class="num" th:text="${r.rentOpen}">0,00 €</td>
     </tr>
     </tbody>
     <tfoot>
@@ -118,6 +120,7 @@
       <td th:class="${totals.negative} ? 'num neg' : 'num'" th:text="${totals.net}">37.800,00 €</td>
       <td class="num" th:text="${totals.rentDue}">50.400,00 €</td>
       <td class="num" th:text="${totals.rentPaid}">48.800,00 €</td>
+      <td class="num" th:text="${totals.rentOpen}">1.600,00 €</td>
     </tr>
     </tfoot>
   </table>
