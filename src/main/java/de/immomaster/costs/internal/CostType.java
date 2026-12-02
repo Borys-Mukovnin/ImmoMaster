@@ -4,13 +4,15 @@ import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Table;
 import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.envers.Audited;
 import org.hibernate.type.SqlTypes;
 
 /**
- * Cost type (Kostenart, F-30): the § 2 BetrKV catalog no. 1–17 (seeded) plus custom types.
- * Reference data, not audited.
+ * Cost type (Kostenart, F-30): the § 2 BetrKV catalog no. 1–17 (seeded) plus custom types. Audited
+ * (F-81) because the flags change how settlements are calculated.
  */
 @Entity
+@Audited
 @Table(name = "cost_type")
 public class CostType extends CostsEntity {
 
@@ -59,5 +61,27 @@ public class CostType extends CostsEntity {
 
   public boolean isHeating() {
     return heating;
+  }
+
+  /**
+   * Changes name and flags. The BetrKV number never changes.
+   *
+   * @param name the new name
+   * @param allocatable whether costs of this type may be passed on to tenants
+   * @param heating whether costs of this type are heating ancillary costs (F-34)
+   */
+  public void update(String name, boolean allocatable, boolean heating) {
+    this.name = name;
+    this.allocatable = allocatable;
+    this.heating = heating;
+  }
+
+  /**
+   * Returns whether this is one of the seeded § 2 BetrKV types (no. 1–17).
+   *
+   * @return true for BetrKV types, false for custom types
+   */
+  public boolean isBetrkv() {
+    return betrkvNumber != null;
   }
 }

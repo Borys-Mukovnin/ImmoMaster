@@ -15,4 +15,7 @@ public interface CostTypeRepository extends JpaRepository<CostType, Long> {
 
   /** Whether a cost type with this name exists, ignoring case (names are unique, F-30). */
   boolean existsByNameIgnoreCase(String name);
+
+  /** Whether another cost type than {@code id} has this name, ignoring case. */
+  boolean existsByNameIgnoreCaseAndIdNot(String name, Long id);
 }
