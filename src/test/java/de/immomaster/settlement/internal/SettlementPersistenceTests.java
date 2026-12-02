@@ -75,12 +75,18 @@ class SettlementPersistenceTests {
     return periods.save(new SettlementPeriod(propertyId, year, DateRange.ofYear(year)));
   }
 
+  private static int release(SettlementPeriod period) {
+    period.setStatus(SettlementStatus.CALCULATED);
+    return period.markReleased(Instant.now(), "clerk");
+  }
+
   private PartySettlement newParty(SettlementPeriod period) {
+    int year = period.getYear();
     return parties.save(
         new PartySettlement(
             period,
             leaseId,
-            DateRange.of(LocalDate.of(2025, 8, 1), LocalDate.of(2025, 12, 31)),
+            DateRange.of(LocalDate.of(year, 8, 1), LocalDate.of(year, 12, 31)),
             153,
             Money.of("696.95"),
             Money.of("900.00"),
@@ -122,7 +128,16 @@ class SettlementPersistenceTests {
   void releaseNumber() {
     SettlementPeriod period = newPeriod(2025);
     Instant now = Instant.parse("2026-03-01T10:00:00Z");
+    // 2.3.3: only a CALCULATED period can be released; RELEASED is never set directly
+    assertThatThrownBy(() -> period.markReleased(now, "clerk"))
+        .isInstanceOf(IllegalStateException.class);
+    assertThatThrownBy(() -> period.setStatus(SettlementStatus.RELEASED))
+        .isInstanceOf(IllegalArgumentException.class);
+    period.setStatus(SettlementStatus.CALCULATED);
     assertThat(period.markReleased(now, "clerk")).isEqualTo(1);
+    // a second release without reopen and recalculation would create a second booking key
+    assertThatThrownBy(() -> period.markReleased(now, "clerk"))
+        .isInstanceOf(IllegalStateException.class);
     flushAndClear();
 
     SettlementPeriod loaded = periods.findById(period.getId()).orElseThrow();
@@ -132,6 +147,7 @@ class SettlementPersistenceTests {
     assertThat(loaded.getReleaseNumber()).isEqualTo(1);
 
     loaded.setStatus(SettlementStatus.OPEN); // reopened by the admin
+    loaded.setStatus(SettlementStatus.CALCULATED); // recalculated
     assertThat(loaded.markReleased(now.plusSeconds(60), "admin")).isEqualTo(2);
   }
 
@@ -142,9 +158,12 @@ class SettlementPersistenceTests {
     LocalDate june = LocalDate.of(2025, 6, 1);
     assertThat(periods.existsCovering(propertyId, june, LOCKED)).isFalse();
 
-    period.markReleased(Instant.now(), "clerk");
+    release(period);
     flushAndClear();
     assertThat(periods.existsCovering(propertyId, june, LOCKED)).isTrue();
+    // open-ended ranges (SettlementLock.isLocked with a range without end)
+    assertThat(periods.existsFrom(propertyId, LocalDate.of(2025, 12, 31), LOCKED)).isTrue();
+    assertThat(periods.existsFrom(propertyId, LocalDate.of(2026, 1, 1), LOCKED)).isFalse();
     assertThat(periods.existsCovering(propertyId, LocalDate.of(2026, 1, 1), LOCKED)).isFalse();
     assertThat(periods.existsCovering(propertyId + 1, june, LOCKED)).isFalse();
     assertThat(
@@ -165,6 +184,12 @@ class SettlementPersistenceTests {
   void partySettlement() {
     SettlementPeriod period = newPeriod(2025);
     PartySettlement party = newParty(period);
+    // F-46: no letter before the release; its version is the period's release number
+    assertThatThrownBy(() -> party.recordLetter("x.pdf", 1))
+        .isInstanceOf(IllegalStateException.class);
+    release(period);
+    assertThatThrownBy(() -> party.recordLetter("x.pdf", 2))
+        .isInstanceOf(IllegalArgumentException.class);
     party.recordLetter("letters/2025/V-TEST-1-v1.pdf", 1);
     flushAndClear();
 
@@ -182,7 +207,10 @@ class SettlementPersistenceTests {
     assertThat(loaded.getLeaseId()).isEqualTo(leaseId);
     assertThat(loaded.getSettlementPeriod().getId()).isEqualTo(period.getId());
     assertThat(parties.findBySettlementPeriodIdOrderByLeaseIdAsc(period.getId())).hasSize(1);
-    assertThat(parties.findReleasedByLeaseIdNewestFirst(leaseId)).isEmpty();
+    assertThat(loaded.getCreatedAt()).isNotNull();
+    assertThat(loaded.getCreatedBy()).isEqualTo("system");
+    assertThat(loaded.getModifiedBy()).isEqualTo("system");
+    assertThat(loaded.getModifiedAt()).isNotNull();
   }
 
   @Test
@@ -219,9 +247,19 @@ class SettlementPersistenceTests {
                 paid,
                 Money.of("200")))
         .isInstanceOf(IllegalArgumentException.class);
-    PartySettlement party = newParty(period);
-    assertThatThrownBy(() -> party.recordLetter("x.pdf", 0))
-        .isInstanceOf(IllegalArgumentException.class);
+    // usage period outside the settlement period
+    assertThatThrownBy(() ->
+            new PartySettlement(
+                period,
+                leaseId,
+                DateRange.of(LocalDate.of(2024, 12, 1), LocalDate.of(2025, 1, 31)),
+                62,
+                Money.of("700"),
+                paid,
+                paid,
+                Money.of("200")))
+        .isInstanceOf(IllegalArgumentException.class)
+        .hasMessageContaining("within the settlement period");
     assertThatThrownBy(
             () -> new SettlementPeriod(propertyId, 2025, DateRange.from(LocalDate.of(2025, 1, 1))))
         .isInstanceOf(IllegalArgumentException.class);
@@ -254,8 +292,9 @@ class SettlementPersistenceTests {
         });
     assertThat(lines.findByPeriodId(period.getId())).hasSize(1);
 
-    assertThat(lines.deleteByPeriodId(period.getId())).isEqualTo(1);
-    assertThat(parties.deleteBySettlementPeriodId(period.getId())).isEqualTo(1);
+    // replace results: lines first, then party settlements, through entity deletes (audited)
+    lines.deleteAll(lines.findByPeriodId(period.getId()));
+    parties.deleteAll(parties.findBySettlementPeriodIdOrderByLeaseIdAsc(period.getId()));
     flushAndClear();
     assertThat(parties.findBySettlementPeriodIdOrderByLeaseIdAsc(period.getId())).isEmpty();
 
@@ -276,8 +315,8 @@ class SettlementPersistenceTests {
     SettlementPeriod newer = newPeriod(2025);
     newParty(older);
     newParty(newer);
-    older.markReleased(Instant.now(), "clerk");
-    newer.markReleased(Instant.now(), "clerk");
+    release(older);
+    release(newer);
     flushAndClear();
     assertThat(parties.findReleasedByLeaseIdNewestFirst(leaseId))
         .extracting(p -> p.getSettlementPeriod().getYear())

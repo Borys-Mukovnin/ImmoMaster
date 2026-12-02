@@ -93,12 +93,18 @@ public class SettlementPeriod extends SettlementEntity {
   }
 
   /**
-   * Sets the status. Allowed transitions are checked by the settlement services.
+   * Sets the status. Allowed transitions are checked by the settlement services; a release must go
+   * through {@link #markReleased} so the release number moves with it.
    *
-   * @param status the new status
+   * @param status the new status, not RELEASED
+   * @throws IllegalArgumentException for RELEASED
    */
   public void setStatus(SettlementStatus status) {
-    this.status = Objects.requireNonNull(status, "status");
+    Objects.requireNonNull(status, "status");
+    if (status == SettlementStatus.RELEASED) {
+      throw new IllegalArgumentException("use markReleased to release a period");
+    }
+    this.status = status;
   }
 
   public Instant getReleasedAt() {
@@ -125,8 +131,13 @@ public class SettlementPeriod extends SettlementEntity {
    * @param at when the period was released
    * @param by login of the releasing user
    * @return the new release number
+   * @throws IllegalStateException unless the period is CALCULATED, so a period can never get a
+   *     second release number (idempotency key, letter version) without being recalculated
    */
   public int markReleased(Instant at, String by) {
+    if (status != SettlementStatus.CALCULATED) {
+      throw new IllegalStateException("only a CALCULATED period can be released, not " + status);
+    }
     this.status = SettlementStatus.RELEASED;
     this.releasedAt = Objects.requireNonNull(at, "at");
     this.releasedBy = Objects.requireNonNull(by, "by");

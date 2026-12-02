@@ -43,6 +43,19 @@ public interface SettlementPeriodRepository extends JpaRepository<SettlementPeri
       @Param("to") LocalDate to,
       @Param("statuses") Collection<SettlementStatus> statuses);
 
+  /**
+   * Whether a period of the property in one of the given states ends on or after {@code from}, i.e.
+   * overlaps an open-ended range starting at {@code from} (used by {@code
+   * SettlementLock.isLocked(propertyId, DateRange)} for ranges without end).
+   */
+  @Query(
+      "select count(p) > 0 from SettlementPeriod p where p.propertyId = :propertyId"
+          + " and p.status in :statuses and p.periodEnd >= :from")
+  boolean existsFrom(
+      @Param("propertyId") long propertyId,
+      @Param("from") LocalDate from,
+      @Param("statuses") Collection<SettlementStatus> statuses);
+
   /** Periods of all properties in one of the given states, e.g. for deadline monitoring (F-47). */
   List<SettlementPeriod> findByStatusInOrderByPeriodEndAsc(Collection<SettlementStatus> statuses);
 }

@@ -86,6 +86,10 @@ public class PartySettlement extends SettlementEntity {
     if (usagePeriod.isOpen()) {
       throw new IllegalArgumentException("usage period needs an end date");
     }
+    DateRange period = settlementPeriod.getPeriod();
+    if (!period.contains(usagePeriod.start()) || !period.contains(usagePeriod.end())) {
+      throw new IllegalArgumentException("usage period must lie within the settlement period");
+    }
     if (usageDays < 1 || usageDays > usagePeriod.days()) {
       throw new IllegalArgumentException(
           "usage days must be between 1 and the days of the usage period: " + usageDays);
@@ -156,12 +160,21 @@ public class PartySettlement extends SettlementEntity {
    * Records a generated letter.
    *
    * @param pdfPath where the PDF is stored
-   * @param letterVersion the release number the letter belongs to, at least 1
-   * @throws IllegalArgumentException if the version is below 1
+   * @param letterVersion the release number the letter belongs to; must be the period's current
+   *     release number (F-46: the letters of a release carry its number)
+   * @throws IllegalStateException if the period is not released or closed
+   * @throws IllegalArgumentException if the version differs from the period's release number
    */
   public void recordLetter(String pdfPath, int letterVersion) {
-    if (letterVersion < 1) {
-      throw new IllegalArgumentException("letter version must be >= 1: " + letterVersion);
+    if (!settlementPeriod.getStatus().isLocked()) {
+      throw new IllegalStateException("letters exist only for released periods");
+    }
+    if (letterVersion != settlementPeriod.getReleaseNumber()) {
+      throw new IllegalArgumentException(
+          "letter version "
+              + letterVersion
+              + " must equal the release number "
+              + settlementPeriod.getReleaseNumber());
     }
     this.pdfPath = Objects.requireNonNull(pdfPath, "pdfPath");
     this.letterVersion = letterVersion;
