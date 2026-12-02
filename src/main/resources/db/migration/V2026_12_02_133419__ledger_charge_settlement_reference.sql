@@ -34,6 +34,8 @@ CREATE TABLE settlement_booking
   balance               NUMERIC(14, 2) NOT NULL,
   -- The lease is no longer part of the re-released period: result and closing are reversed.
   reversed              BOOLEAN        NOT NULL DEFAULT FALSE,
+  -- The day the release was booked; the first release's day fixes the period's values (rule 3).
+  booked_on             DATE           NOT NULL,
   created_at            TIMESTAMPTZ    NOT NULL DEFAULT now(),
   created_by            VARCHAR(100),
   modified_at           TIMESTAMPTZ,
@@ -48,7 +50,7 @@ CREATE TABLE settlement_booking_aud
 (
   id BIGINT NOT NULL, rev INTEGER NOT NULL REFERENCES revinfo (rev), revtype SMALLINT,
   lease_id BIGINT, settlement_period_id BIGINT, release_number INTEGER, period_start DATE, period_end DATE,
-  balance NUMERIC(14, 2), reversed BOOLEAN,
+  balance NUMERIC(14, 2), reversed BOOLEAN, booked_on DATE,
   created_at TIMESTAMPTZ, created_by VARCHAR(100), modified_at TIMESTAMPTZ, modified_by VARCHAR(100),
   PRIMARY KEY (id, rev)
 );

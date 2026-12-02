@@ -14,6 +14,10 @@ public interface SettlementBookingRecordRepository
   Optional<SettlementBookingRecord> findFirstByLeaseIdAndSettlementPeriodIdOrderByReleaseNumberDesc(
       long leaseId, long settlementPeriodId);
 
+  /** The first release booked for a lease and settlement period. */
+  Optional<SettlementBookingRecord> findFirstByLeaseIdAndSettlementPeriodIdOrderByReleaseNumberAsc(
+      long leaseId, long settlementPeriodId);
+
   /** All releases of a lease, to find the settlement periods covering some months. */
   @Query("SELECT r FROM SettlementBookingRecord r WHERE r.leaseId = :leaseId")
   List<SettlementBookingRecord> findByLease(@Param("leaseId") long leaseId);

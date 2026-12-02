@@ -34,7 +34,9 @@ and `docs/spec/01.4-fachliche-entscheidungen.md`):
    type a negative correction first reduces the charge with the latest due date; payments and credits settle
    the earliest due date first (E-03). **Period membership for R-10 and settlement uses `month`**, not the due
    date; for MONTHLY charges both are the same. A month belongs to a period if it overlaps the (inclusive)
-   period, e.g. August for 15.08.–31.12. A SETTLEMENT_BALANCE charge gets the month of its due date.
+   period, e.g. August for 15.08.–31.12. A SETTLEMENT_BALANCE charge gets the month of its due date; the differences of later releases of the
+   same period (rule 6, rule 7) are booked in that same month with their own due date, so they net against
+   it (rule 2) and never become a credit for other open items.
 2. **Negative charges are credits, applied like payments.** Charges are first netted per (lease, month, type)
    over all origins. Whatever stays negative (a credit note, a net-negative correction) is applied to the oldest
    open charges in the allocation order of E-03, exactly like a credit from an overpayment (F-22). It is never
@@ -47,7 +49,10 @@ and `docs/spec/01.4-fachliche-entscheidungen.md`):
    Credits count for VZ_IST (a credit note from last year's settlement that settled this year's prepayments was
    paid by the tenant). **Both VZ_SOLL and VZ_IST ignore the bookings of the same period's own settlement** (its
    credit note and the closing lines of rule 5). So they never depend on an earlier release of the period, and a
-   re-release gets the same values as the first release.
+   re-release gets the same values as the first release. For that, once the period was released for the lease, VZ_SOLL,
+   VZ_IST and the closing of rule 5 are computed **as at the day of the first release** (rule 4: charges due
+   and payments dated on or before it). A payment made after the release never counts for the period, also
+   not on a re-release.
 4. **Reference date.** Every figure "at a reference date" counts only payments dated on or before that date and
    credits whose due date is on or before it. Charges due on the reference date are included. Whether they are
    already "in Verzug" (E-23, § 543 BGB) is reporting's decision.

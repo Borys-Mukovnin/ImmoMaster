@@ -29,11 +29,12 @@ import org.springframework.transaction.annotation.Transactional;
  *
  * <ul>
  *   <li>VZ_SOLL and VZ_IST per month and prepayment type, at least 0 and VZ_IST ≤ VZ_SOLL, never
- *       counting the bookings of the settlement periods that cover these months (so a re-release
- *       sees the same values).
+ *       counting the bookings of the settlement periods that cover these months, and computed as at
+ *       the period's first release (so a re-release sees the same values).
  *   <li>Every release is recorded ({@link SettlementBookingRecord}); the balance is booked as the
- *       difference to earlier releases and the open prepayments of the period are closed. A
- *       reversal (lease no longer part of the period) takes back both.
+ *       difference to earlier releases, in the month of the first balance line, and the open
+ *       prepayments of the period are closed. A reversal (lease no longer part of the period) takes
+ *       back both.
  * </ul>
  */
 @Service
@@ -75,18 +76,24 @@ class SettlementBookingService {
   List<PrepaymentSummary> prepaymentsFor(long leaseId, DateRange period) {
     List<YearMonth> months = months(period);
     Set<Long> ownPeriods = new HashSet<>();
+    LocalDate asOf = LocalDate.now(clock);
     for (SettlementBookingRecord record : records.findByLease(leaseId)) {
       if (record.getPeriod().overlaps(period)) {
         ownPeriods.add(record.getSettlementPeriodId());
+        if (record.getBookedOn().isBefore(asOf)) {
+          asOf = record.getBookedOn(); // the first release of the period (rule 3)
+        }
       }
     }
     List<Charge> considered =
-        charges.findByLease(leaseId).stream()
-            .filter(c ->
-                !(c.getOrigin() == ChargeOrigin.SETTLEMENT
-                    && ownPeriods.contains(c.getSettlementPeriodId())))
-            .toList();
-    Result result = allocate(leaseId, considered);
+        dueBy(
+            charges.findByLease(leaseId).stream()
+                .filter(c ->
+                    !(c.getOrigin() == ChargeOrigin.SETTLEMENT
+                        && ownPeriods.contains(c.getSettlementPeriodId())))
+                .toList(),
+            asOf);
+    Result result = allocate(leaseId, considered, asOf);
 
     List<PrepaymentSummary> summaries = new ArrayList<>();
     for (ChargeType type : PREPAYMENT_TYPES) {
@@ -171,7 +178,9 @@ class SettlementBookingService {
                 + " is older");
       }
       if (releaseNumber == last.getReleaseNumber()) {
-        if (last.isReversed() == reversal && last.getBalance().equals(balance)) {
+        if (last.isReversed() == reversal
+            && last.getBalance().equals(balance)
+            && last.getPeriod().equals(period)) {
           return; // the same release again: nothing to do
         }
         throw new IllegalStateException(
@@ -184,8 +193,17 @@ class SettlementBookingService {
                 + " with another result");
       }
     }
+    LocalDate today = LocalDate.now(clock);
+    // Rule 3: every release sees the account as at the period's first release, so payments that
+    // arrive later never count for the period (rule 5), also on a re-release.
+    LocalDate asOf =
+        records
+            .findFirstByLeaseIdAndSettlementPeriodIdOrderByReleaseNumberAsc(leaseId, periodId)
+            .map(SettlementBookingRecord::getBookedOn)
+            .orElse(today);
     records.save(
-        new SettlementBookingRecord(leaseId, periodId, releaseNumber, period, balance, reversal));
+        new SettlementBookingRecord(
+            leaseId, periodId, releaseNumber, period, balance, reversal, today));
 
     List<Charge> all = charges.findByLease(leaseId);
     List<Charge> own =
@@ -196,15 +214,18 @@ class SettlementBookingService {
     Set<YearMonth> changed = new HashSet<>();
 
     // Rule 6: the balance as the difference to what earlier releases booked.
-    Money bookedBalance =
-        Money.sum(
-            own.stream()
-                .filter(c -> c.getChargeType() == ChargeType.SETTLEMENT_BALANCE)
-                .map(Charge::getAmount)
-                .toList());
+    List<Charge> bookedBalanceLines =
+        own.stream().filter(c -> c.getChargeType() == ChargeType.SETTLEMENT_BALANCE).toList();
+    Money bookedBalance = Money.sum(bookedBalanceLines.stream().map(Charge::getAmount).toList());
     Money balanceDifference = balance.negate().minus(bookedBalance);
     if (!balanceDifference.isZero()) {
-      YearMonth month = YearMonth.from(dueDate);
+      // Rule 1: a difference goes into the month of the period's first balance line, so it nets
+      // against it (rule 2) instead of becoming a credit for other open items.
+      YearMonth month =
+          bookedBalanceLines.stream()
+              .map(Charge::getMonth)
+              .min(YearMonth::compareTo)
+              .orElse(YearMonth.from(dueDate));
       charges.save(
           Charge.settlement(
               leaseId,
@@ -219,8 +240,8 @@ class SettlementBookingService {
 
     // Rule 5: close the open prepayments of the period (computed without the period's own lines);
     // a reversal takes the closing back.
-    List<Charge> others = all.stream().filter(c -> !own.contains(c)).toList();
-    Result result = allocate(leaseId, others);
+    List<Charge> others = dueBy(all.stream().filter(c -> !own.contains(c)).toList(), asOf);
+    Result result = allocate(leaseId, others, asOf);
     for (YearMonth month : months(period)) {
       for (ChargeType type : PREPAYMENT_TYPES) {
         Money open = Money.ZERO;
@@ -251,11 +272,20 @@ class SettlementBookingService {
     changed.forEach(month -> events.publishEvent(new LedgerChangedEvent(leaseId, month)));
   }
 
-  private Result allocate(long leaseId, List<Charge> considered) {
+  /** The allocation as at a date (rule 4): only payments dated on or before it count. */
+  private Result allocate(long leaseId, List<Charge> considered, LocalDate asOf) {
     return Allocator.allocate(
         AllocationService.rows(considered),
-        AllocationService.paymentRows(payments.findByLease(leaseId)),
+        AllocationService.paymentRows(
+            payments.findByLease(leaseId).stream()
+                .filter(p -> !p.getPaymentDate().isAfter(asOf))
+                .toList()),
         allocation.order());
+  }
+
+  /** Charges due on or before the date (rule 4). */
+  private static List<Charge> dueBy(List<Charge> charges, LocalDate asOf) {
+    return charges.stream().filter(c -> !c.getDueDate().isAfter(asOf)).toList();
   }
 
   /** The months that overlap the (closed) period, e.g. August for 15.08.–31.12. */

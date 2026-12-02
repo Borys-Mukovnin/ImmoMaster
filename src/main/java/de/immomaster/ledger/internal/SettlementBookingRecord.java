@@ -39,6 +39,12 @@ public class SettlementBookingRecord extends LedgerEntity {
   @Column(nullable = false)
   private boolean reversed;
 
+  /**
+   * The day this release was booked; the first release's day fixes the period's values (rule 3).
+   */
+  @Column(name = "booked_on", nullable = false)
+  private LocalDate bookedOn;
+
   protected SettlementBookingRecord() {}
 
   SettlementBookingRecord(
@@ -47,7 +53,8 @@ public class SettlementBookingRecord extends LedgerEntity {
       int releaseNumber,
       DateRange period,
       Money balance,
-      boolean reversed) {
+      boolean reversed,
+      LocalDate bookedOn) {
     this.leaseId = leaseId;
     this.settlementPeriodId = settlementPeriodId;
     this.releaseNumber = releaseNumber;
@@ -55,6 +62,7 @@ public class SettlementBookingRecord extends LedgerEntity {
     this.periodEnd = Objects.requireNonNull(period.end(), "period end");
     this.balance = requireCents(Objects.requireNonNull(balance, "balance"));
     this.reversed = reversed;
+    this.bookedOn = Objects.requireNonNull(bookedOn, "bookedOn");
   }
 
   public long getSettlementPeriodId() {
@@ -76,5 +84,9 @@ public class SettlementBookingRecord extends LedgerEntity {
 
   public boolean isReversed() {
     return reversed;
+  }
+
+  public LocalDate getBookedOn() {
+    return bookedOn;
   }
 }
