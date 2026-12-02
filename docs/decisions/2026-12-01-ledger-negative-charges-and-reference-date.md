@@ -1,6 +1,6 @@
 # Ledger: correction months, negative charges, reference dates and open prepayments at release
 
-- **Status:** proposed (rule 5 decided by the ledger lead on 2026-12-02; settlement lead sign-off pending)
+- **Status:** accepted on 2026-12-02 by the ledger lead (Borys, repo owner), incl. rules 1, 3, 5 and 7 as revised in #129. The settlement lead (Krischan) was not available; his sign-off is **outstanding** and he reviews these rules later (see #129). Changes he asks for go into a new decision that supersedes this one.
 - **Type:** spec
 - **Date:** 2026-12-01, revised 2026-12-02 after the settlement review of #83
 - **Deciders:** Borys (ledger lead); settlement lead (Krischan) for the F-43/F-25 parts
