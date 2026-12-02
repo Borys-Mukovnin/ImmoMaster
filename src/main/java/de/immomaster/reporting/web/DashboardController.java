@@ -74,8 +74,11 @@ class DashboardController {
           "Die gewählte Liegenschaft gibt es nicht. Angezeigt werden alle Liegenschaften.");
     }
     if (options.isEmpty()) {
-      model.addAttribute("noProperties", true);
-      return "reporting/dashboard";
+      if (properties.findAll().isEmpty()) {
+        model.addAttribute("noProperties", true);
+        return "reporting/dashboard";
+      }
+      model.addAttribute("info", "Alle Liegenschaften sind deaktiviert.");
     }
 
     DashboardFigures figures = dashboard.keyFigures(scope.propertyId(), date);

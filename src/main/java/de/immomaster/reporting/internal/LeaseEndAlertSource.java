@@ -51,6 +51,12 @@ class LeaseEndAlertSource implements AlertSource {
         "Vertrag %s (%s) endet am %s."
             .formatted(lease.leaseNumber(), lease.unitCodes(), GERMAN_DATE.format(lease.endDate()));
     return new Alert(
-        AlertLevel.INFO, TYPE, title, message, lease.propertyId(), "/leases/" + lease.leaseId());
+        AlertLevel.INFO,
+        TYPE,
+        title,
+        message,
+        lease.propertyId(),
+        "/leases/" + lease.leaseId(),
+        "Zum Vertrag ›");
   }
 }

@@ -54,12 +54,20 @@ class AlertServiceImplTest {
   }
 
   @Test
-  @DisplayName("F-64: alerts need level, type, title and message; the days must be set, >= 0")
+  @DisplayName(
+      "F-64: alerts need level, type, title, message and an internal link with text; days >= 0")
   void validation() {
-    assertThatThrownBy(() -> new Alert(AlertLevel.INFO, "X", " ", "m", null, null))
+    assertThatThrownBy(() -> new Alert(AlertLevel.INFO, "X", " ", "m", null, null, null))
         .isInstanceOf(IllegalArgumentException.class);
-    assertThatThrownBy(() -> new Alert(null, "X", "t", "m", null, null))
+    assertThatThrownBy(() -> new Alert(null, "X", "t", "m", null, null, null))
         .isInstanceOf(NullPointerException.class);
+    assertThatThrownBy(
+            () -> new Alert(AlertLevel.INFO, "X", "t", "m", null, "javascript:alert(1)", "Los ›"))
+        .isInstanceOf(IllegalArgumentException.class);
+    assertThatThrownBy(() -> new Alert(AlertLevel.INFO, "X", "t", "m", null, "//evil", "Los ›"))
+        .isInstanceOf(IllegalArgumentException.class);
+    assertThatThrownBy(() -> new Alert(AlertLevel.INFO, "X", "t", "m", null, "/leases/1", null))
+        .isInstanceOf(IllegalArgumentException.class);
     assertThat(new ReportingProperties(30).leaseEndAlertDays()).isEqualTo(30);
     assertThatThrownBy(() -> new ReportingProperties(null))
         .isInstanceOf(IllegalArgumentException.class);
@@ -68,6 +76,6 @@ class AlertServiceImplTest {
   }
 
   private static Alert alert(AlertLevel level, Long propertyId, String title) {
-    return new Alert(level, "TEST", title, "message", propertyId, null);
+    return Alert.withoutLink(level, "TEST", title, "message", propertyId);
   }
 }
