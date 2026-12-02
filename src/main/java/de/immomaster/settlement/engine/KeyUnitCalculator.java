@@ -13,7 +13,9 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -25,10 +27,12 @@ final class KeyUnitCalculator {
 
   private static final BigDecimal FIFTEEN = BigDecimal.valueOf(15);
 
+  /** A recorded consumption value: per WVZ key, for a lease unit or the vacancy of a unit. */
+  private record ReadingKey(String keyCode, boolean vacancy, long id) {}
+
   private final Map<Long, EngineUnit> units;
   private final List<DegreeDayTable> degreeDayTables;
-  private final Map<Long, BigDecimal> leaseUnitReadings = new HashMap<>();
-  private final Map<Long, BigDecimal> vacancyReadings = new HashMap<>();
+  private final Map<ReadingKey, BigDecimal> readings = new HashMap<>();
 
   KeyUnitCalculator(SettlementInput input) {
     this.units =
@@ -36,28 +40,35 @@ final class KeyUnitCalculator {
             .collect(Collectors.toMap(EngineUnit::rentalUnitId, Function.identity()));
     this.degreeDayTables = input.degreeDayTables();
     for (ConsumptionReadingSummary reading : input.consumptionReadings()) {
-      Map<Long, BigDecimal> target = reading.isVacancy() ? vacancyReadings : leaseUnitReadings;
-      long key = reading.isVacancy() ? reading.rentalUnitId() : reading.leaseUnitId();
-      target.merge(key, reading.value(), BigDecimal::add);
+      ReadingKey key =
+          new ReadingKey(
+              reading.allocationKeyCode(),
+              reading.isVacancy(),
+              reading.isVacancy() ? reading.rentalUnitId() : reading.leaseUnitId());
+      readings.merge(key, reading.value(), BigDecimal::add);
     }
   }
 
   /**
    * Calculates the units of all segments.
    *
-   * <p>WVZ: a recorded value belongs to a lease unit (or to the vacancy of a rental unit), not to a
-   * segment. It is assigned once, to the first segment of that lease unit (or the first vacancy
-   * segment of the unit); further segments of the same lease unit get 0. A recorded value without a
-   * matching segment is an error, because it would silently drop consumption from the total.
+   * <p>WVZ: a recorded value belongs to a WVZ allocation key and a lease unit (or the vacancy of a
+   * rental unit), not to a segment. It is assigned once, to the first segment of that lease unit
+   * (or the first vacancy segment of the unit); further segments get 0. Values are kept per key
+   * code, because several keys may use the WVZ method (e.g. heat and water meters). A value other
+   * than 0 without a matching segment is an error, because it would silently drop consumption.
+   *
+   * <p>AGT: only calculated if a degree-day table is valid for every year touched by a segment;
+   * otherwise AGT is left out and requesting it fails (the pre-check F-41 reports the gap).
    *
    * @param segments the segments in result order
    * @return the key units per segment, same order
-   * @throws IllegalArgumentException if a WVZ value has no segment or a degree-day table is missing
-   *     for a year of a segment
+   * @throws IllegalArgumentException if a WVZ value other than 0 has no segment
    */
   List<SegmentKeyUnits> calculate(List<UsageSegment> segments) {
-    Set<Long> wvzAssignedLeaseUnits = new HashSet<>();
-    Set<Long> wvzAssignedVacancies = new HashSet<>();
+    boolean agtAvailable =
+        segments.stream().allMatch(s -> degreeDaysIfAvailable(s.range()).isPresent());
+    Set<ReadingKey> assigned = new HashSet<>();
     List<SegmentKeyUnits> result = new ArrayList<>();
     for (UsageSegment segment : segments) {
       EngineUnit unit = units.get(segment.rentalUnitId());
@@ -73,38 +84,43 @@ final class KeyUnitCalculator {
       keyUnits.put(
           AllocationMethod.AWE,
           unit.unitType() == UnitType.APARTMENT ? segment.share().multiply(days) : BigDecimal.ZERO);
-      if (!degreeDayTables.isEmpty()) {
+      if (agtAvailable) {
         keyUnits.put(AllocationMethod.AGT, area.multiply(degreeDays(segment.range())));
       }
-      keyUnits.put(AllocationMethod.WVZ, wvz(segment, wvzAssignedLeaseUnits, wvzAssignedVacancies));
-      result.add(new SegmentKeyUnits(segment, keyUnits));
+      result.add(new SegmentKeyUnits(segment, keyUnits, consumption(segment, assigned)));
     }
-    requireAllReadingsAssigned(wvzAssignedLeaseUnits, wvzAssignedVacancies);
+    requireAllReadingsAssigned(assigned);
     return result;
   }
 
-  private BigDecimal wvz(UsageSegment segment, Set<Long> leaseUnitsDone, Set<Long> vacanciesDone) {
-    if (segment.isVacancy()) {
-      BigDecimal value = vacancyReadings.get(segment.rentalUnitId());
-      return value != null && vacanciesDone.add(segment.rentalUnitId()) ? value : BigDecimal.ZERO;
-    }
-    BigDecimal value = leaseUnitReadings.get(segment.leaseUnitId());
-    return value != null && leaseUnitsDone.add(segment.leaseUnitId()) ? value : BigDecimal.ZERO;
+  private Map<String, BigDecimal> consumption(UsageSegment segment, Set<ReadingKey> assigned) {
+    Map<String, BigDecimal> perKey = new TreeMap<>();
+    long id = segment.isVacancy() ? segment.rentalUnitId() : segment.leaseUnitId();
+    readings.forEach((key, value) -> {
+      if (key.vacancy() == segment.isVacancy() && key.id() == id && assigned.add(key)) {
+        perKey.put(key.keyCode(), value);
+      }
+    });
+    return perKey;
   }
 
-  private void requireAllReadingsAssigned(Set<Long> leaseUnitsDone, Set<Long> vacanciesDone) {
-    for (Long leaseUnitId : leaseUnitReadings.keySet()) {
-      if (!leaseUnitsDone.contains(leaseUnitId)) {
+  private void requireAllReadingsAssigned(Set<ReadingKey> assigned) {
+    readings.forEach((key, value) -> {
+      if (!assigned.contains(key) && value.signum() != 0) {
         throw new IllegalArgumentException(
-            "WVZ value for lease unit " + leaseUnitId + " that has no usage in the period");
+            key.vacancy()
+                ? "WVZ value ("
+                    + key.keyCode()
+                    + ") for vacancy of rental unit "
+                    + key.id()
+                    + " that was never vacant"
+                : "WVZ value ("
+                    + key.keyCode()
+                    + ") for lease unit "
+                    + key.id()
+                    + " that has no usage in the period");
       }
-    }
-    for (Long rentalUnitId : vacancyReadings.keySet()) {
-      if (!vacanciesDone.contains(rentalUnitId)) {
-        throw new IllegalArgumentException(
-            "WVZ value for vacancy of rental unit " + rentalUnitId + " that was never vacant");
-      }
-    }
+    });
   }
 
   /**
@@ -115,17 +131,23 @@ final class KeyUnitCalculator {
    * @throws IllegalArgumentException if no table is valid for one of its years
    */
   BigDecimal degreeDays(DateRange range) {
+    return degreeDaysIfAvailable(range)
+        .orElseThrow(() -> new IllegalArgumentException("no degree-day table valid for " + range));
+  }
+
+  private Optional<BigDecimal> degreeDaysIfAvailable(DateRange range) {
     BigDecimal total = BigDecimal.ZERO;
     for (DateRange yearPart : range.splitByYear()) {
       int year = yearPart.start().getYear();
-      DegreeDayTable table =
+      Optional<DegreeDayTable> table =
           degreeDayTables.stream()
               .filter(t -> t.validFromYear() <= year)
-              .reduce((a, b) -> a.validFromYear() >= b.validFromYear() ? a : b)
-              .orElseThrow(
-                  () -> new IllegalArgumentException("no degree-day table valid in " + year));
-      total = total.add(table.degreeDays(yearPart));
+              .reduce((a, b) -> a.validFromYear() >= b.validFromYear() ? a : b);
+      if (table.isEmpty()) {
+        return Optional.empty();
+      }
+      total = total.add(table.get().degreeDays(yearPart));
     }
-    return total;
+    return Optional.of(total);
   }
 }
