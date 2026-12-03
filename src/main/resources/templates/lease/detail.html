@@ -71,6 +71,34 @@
     </section>
   </div>
 
+  <section class="card mb-4" aria-labelledby="deposit-heading">
+    <div class="card-body">
+      <div class="d-flex justify-content-between align-items-start">
+        <h2 id="deposit-heading" class="h5">Kaution</h2>
+        <a class="btn btn-sm btn-outline-primary" sec:authorize="hasAnyRole('ADMIN','CLERK')" th:if="${depositEditable}"
+           th:href="@{/leases/{id}/deposit(id=${lease.id})}"
+           th:text="${deposit == null} ? 'Kaution erfassen' : 'Kaution bearbeiten'">Kaution erfassen</a>
+      </div>
+      <p class="mb-0" th:if="${deposit == null}">Keine Kaution erfasst.</p>
+      <dl class="row mb-0" th:if="${deposit != null}">
+        <dt class="col-sm-3">Art</dt><dd class="col-sm-9" th:text="${deposit.type}">Barkaution</dd>
+        <dt class="col-sm-3">Betrag</dt><dd class="col-sm-9" th:text="${deposit.amount}">1.500,00 €</dd>
+        <th:block th:if="${deposit.excessReason != null}">
+          <dt class="col-sm-3">Begründung Höhe</dt><dd class="col-sm-9" th:text="${deposit.excessReason}">Begründung</dd>
+        </th:block>
+        <dt class="col-sm-3">Eingänge</dt>
+        <dd class="col-sm-9">
+          <span class="d-block" th:each="p : ${deposit.payments}" th:text="${p}">01.01.2025: 500,00 €</span>
+          <span th:if="${#lists.isEmpty(deposit.payments)}">–</span></dd>
+        <dt class="col-sm-3">Eingegangen gesamt</dt><dd class="col-sm-9" th:text="${deposit.received}">1.500,00 €</dd>
+        <dt class="col-sm-3">Rückzahlung</dt><dd class="col-sm-9" th:text="${deposit.refund ?: '–'}">–</dd>
+        <th:block th:if="${deposit.offsetNote != null}">
+          <dt class="col-sm-3">Verrechnungsvermerk</dt><dd class="col-sm-9" th:text="${deposit.offsetNote}">Vermerk</dd>
+        </th:block>
+      </dl>
+    </div>
+  </section>
+
   <section aria-labelledby="history-heading">
     <h2 id="history-heading" class="h5">Konditionsperioden</h2>
     <table class="table table-striped app-table">

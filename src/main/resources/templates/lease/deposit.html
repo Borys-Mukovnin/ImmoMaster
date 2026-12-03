@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<!--/* Deposit form (F-14, BR-05; UC-04 step 6): type, amount, payments (instalments), refund, offset note. */-->
+<html lang="de" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layout/main :: page(${'Kaution · ' + lease.leaseNumber}, 'leases', ~{::crumbs}, ~{}, ~{::content})}">
+<body>
+<th:block th:fragment="crumbs">
+  <li class="breadcrumb-item"><a th:href="@{/leases}">Mietverträge</a></li>
+  <li class="breadcrumb-item"><a th:href="@{/leases/{id}(id=${lease.id})}" th:text="${lease.leaseNumber}">V-2025-001</a></li>
+  <li class="breadcrumb-item active" aria-current="page">Kaution</li>
+</th:block>
+<th:block th:fragment="content">
+  <div th:replace="~{layout/fragments :: pageHeader('Kaution',
+       |${lease.leaseNumber} · ${leaseType} · ${term}|, ~{})}"></div>
+
+  <div th:if="${error}" class="alert alert-danger" role="alert">
+    <span th:text="${error}">Fehler</span>
+    <a th:if="${reload != null}" th:href="@{/leases/{id}/deposit(id=${lease.id})}">Aktuellen Stand neu laden</a>
+  </div>
+
+  <p class="text-body-secondary" th:if="${depositLimit != null}">
+    Höchstbetrag ohne Begründung (Nettokaltmieten bei Mietbeginn, § 551 BGB):
+    <strong th:text="${depositLimit}">1.500,00 €</strong></p>
+
+  <form method="post" th:object="${form}" novalidate th:action="@{/leases/{id}/deposit(id=${lease.id})}">
+    <input type="hidden" th:field="*{version}">
+
+    <section class="card mb-4" aria-labelledby="deposit-heading">
+      <div class="card-body">
+        <h2 id="deposit-heading" class="h5">Kaution</h2>
+        <div class="row g-3">
+          <div class="col-md-4">
+            <label for="depositType" class="form-label">Kautionsart *</label>
+            <select id="depositType" th:field="*{depositType}" required class="form-select"
+                    th:errorclass="is-invalid" aria-describedby="depositType-error">
+              <option value="">Bitte wählen</option>
+              <option th:each="t : ${depositTypes}" th:value="${t.key}" th:text="${t.value}">Barkaution</option>
+            </select>
+            <div th:replace="~{layout/fragments :: fieldError('depositType')}"></div>
+          </div>
+          <div class="col-md-4">
+            <label for="amount" class="form-label">Betrag (€) *</label>
+            <input type="text" id="amount" th:field="*{amount}" inputmode="decimal" required
+                   class="form-control" th:errorclass="is-invalid" aria-describedby="amount-error">
+            <div th:replace="~{layout/fragments :: fieldError('amount')}"></div>
+          </div>
+          <div class="col-12">
+            <label for="excessReason" class="form-label">Begründung, falls die Kaution den Höchstbetrag übersteigt</label>
+            <textarea id="excessReason" th:field="*{excessReason}" rows="2" maxlength="500"
+                      class="form-control" th:errorclass="is-invalid" aria-describedby="excessReason-error"></textarea>
+            <div th:replace="~{layout/fragments :: fieldError('excessReason')}"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="card mb-4" aria-labelledby="payments-heading">
+      <div class="card-body">
+        <h2 id="payments-heading" class="h5">Eingänge</h2>
+        <p class="text-body-secondary">Auch Raten. Leere Zeilen werden ignoriert, ein geleerter Eingang wird entfernt.</p>
+        <table class="table app-table">
+          <thead><tr><th scope="col">Datum</th><th scope="col">Betrag (€)</th></tr></thead>
+          <tbody>
+          <tr th:each="row, it : *{payments}">
+            <td>
+              <label class="visually-hidden" th:for="|payments${it.index}.receivedOn|" th:text="|Eingang ${it.count}: Datum|">Datum</label>
+              <input type="date" class="form-control" th:field="*{payments[__${it.index}__].receivedOn}"
+                     th:errorclass="is-invalid" th:attr="aria-describedby=|payments[${it.index}].receivedOn-error|">
+              <div th:replace="~{layout/fragments :: fieldError(|payments[${it.index}].receivedOn|)}"></div>
+            </td>
+            <td>
+              <label class="visually-hidden" th:for="|payments${it.index}.amount|" th:text="|Eingang ${it.count}: Betrag|">Betrag</label>
+              <input type="text" inputmode="decimal" class="form-control" th:field="*{payments[__${it.index}__].amount}"
+                     th:errorclass="is-invalid" th:attr="aria-describedby=|payments[${it.index}].amount-error|">
+              <div th:replace="~{layout/fragments :: fieldError(|payments[${it.index}].amount|)}"></div>
+            </td>
+          </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="card mb-4" aria-labelledby="refund-heading">
+      <div class="card-body">
+        <h2 id="refund-heading" class="h5">Rückzahlung</h2>
+        <div class="row g-3">
+          <div class="col-md-4">
+            <label for="refundDate" class="form-label">Datum</label>
+            <input type="date" id="refundDate" th:field="*{refundDate}" class="form-control"
+                   th:errorclass="is-invalid" aria-describedby="refundDate-error">
+            <div th:replace="~{layout/fragments :: fieldError('refundDate')}"></div>
+          </div>
+          <div class="col-md-4">
+            <label for="refundAmount" class="form-label">Betrag (€)</label>
+            <input type="text" id="refundAmount" th:field="*{refundAmount}" inputmode="decimal" class="form-control"
+                   th:errorclass="is-invalid" aria-describedby="refundAmount-error">
+            <div th:replace="~{layout/fragments :: fieldError('refundAmount')}"></div>
+          </div>
+          <div class="col-12">
+            <label for="offsetNote" class="form-label">Verrechnungsvermerk</label>
+            <textarea id="offsetNote" th:field="*{offsetNote}" rows="2" maxlength="1000" class="form-control"></textarea>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <div class="d-flex gap-2">
+      <button type="submit" class="btn btn-primary">Speichern</button>
+      <a class="btn btn-outline-secondary" th:href="@{/leases/{id}(id=${lease.id})}">Abbrechen</a>
+    </div>
+  </form>
+</th:block>
+</body>
+</html>

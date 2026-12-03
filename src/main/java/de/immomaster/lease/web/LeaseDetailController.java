@@ -10,6 +10,11 @@ import de.immomaster.lease.ConditionChangeData;
 import de.immomaster.lease.ConditionChangeReason;
 import de.immomaster.lease.ConditionChangeService;
 import de.immomaster.lease.ConditionPeriodDetails;
+import de.immomaster.lease.DepositAboveLimitException;
+import de.immomaster.lease.DepositData;
+import de.immomaster.lease.DepositDetails;
+import de.immomaster.lease.DepositService;
+import de.immomaster.lease.DepositType;
 import de.immomaster.lease.LeaseDetails;
 import de.immomaster.lease.LeasePartySummary;
 import de.immomaster.lease.LeaseSaveResult;
@@ -53,8 +58,9 @@ import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
 /**
- * Lease detail page with the current conditions and their history (F-11), and the form "Änderung ab
- * Datum" (UC-05). The page is read-only for management; changes are for ADMIN and CLERK.
+ * Lease detail page with the current conditions and their history (F-11), the deposit (F-14), the
+ * form "Änderung ab Datum" (UC-05) and the deposit form (F-14, UC-04 step 6). The page is read-only
+ * for management; changes are for ADMIN and CLERK.
  */
 @Controller
 @PreAuthorize("hasAnyRole('ADMIN', 'CLERK', 'MANAGEMENT')")
@@ -67,11 +73,17 @@ class LeaseDetailController {
       Map.of(
           LeaseType.RESIDENTIAL, "Wohnraummietvertrag",
           LeaseType.GARAGE_PARKING, "Garagen-/Stellplatzmietvertrag");
+  static final Map<DepositType, String> DEPOSIT_TYPE_LABELS =
+      Map.of(
+          DepositType.CASH, "Barkaution",
+          DepositType.DEPOSIT_ACCOUNT, "Kautionskonto",
+          DepositType.GUARANTEE, "Bürgschaft");
   static final Map<PartyRole, String> ROLE_LABELS =
       Map.of(PartyRole.MAIN_TENANT, "Hauptmieter", PartyRole.CO_TENANT, "Mitmieter");
 
   private final LeaseService leases;
   private final ConditionChangeService changes;
+  private final DepositService deposits;
   private final PropertyService properties;
   private final RentalUnitService rentalUnits;
   private final PersonService persons;
@@ -81,6 +93,7 @@ class LeaseDetailController {
   LeaseDetailController(
       LeaseService leases,
       ConditionChangeService changes,
+      DepositService deposits,
       PropertyService properties,
       RentalUnitService rentalUnits,
       PersonService persons,
@@ -88,6 +101,7 @@ class LeaseDetailController {
       ObjectProvider<Clock> clock) {
     this.leases = leases;
     this.changes = changes;
+    this.deposits = deposits;
     this.properties = properties;
     this.rentalUnits = rentalUnits;
     this.persons = persons;
@@ -104,7 +118,73 @@ class LeaseDetailController {
     model.addAttribute("current", current == null ? null : PeriodView.of(current, unitLabels));
     model.addAttribute(
         "history", history.reversed().stream().map(p -> PeriodView.of(p, unitLabels)).toList());
+    model.addAttribute("deposit", deposits.deposit(leaseId).map(DepositView::of).orElse(null));
+    model.addAttribute("depositEditable", deposits.depositEditable(leaseId));
     return "lease/detail";
+  }
+
+  @GetMapping("/leases/{leaseId}/deposit")
+  @PreAuthorize(WRITE_ROLES)
+  String editDeposit(@PathVariable long leaseId, Model model) {
+    LeaseSummary lease = depositEditable(leaseId);
+    long version = version(leaseId);
+    DepositForm form =
+        deposits
+            .deposit(leaseId)
+            .map(d -> DepositForm.of(d, version))
+            .orElseGet(() -> DepositForm.empty(version));
+    return renderDepositForm(model, lease, form);
+  }
+
+  @PostMapping("/leases/{leaseId}/deposit")
+  @PreAuthorize(WRITE_ROLES)
+  String saveDeposit(
+      @PathVariable long leaseId,
+      @ModelAttribute("form") DepositForm form,
+      BindingResult binding,
+      Model model,
+      RedirectAttributes redirect) {
+    LeaseSummary lease = depositEditable(leaseId);
+    DepositData data = form.toData(binding);
+    if (data == null) {
+      model.addAttribute("error", "Bitte die markierten Felder prüfen.");
+      return renderDepositForm(model, lease, form);
+    }
+    LeaseSaveResult result;
+    try {
+      result = deposits.saveDeposit(leaseId, form.getVersion(), data);
+    } catch (OptimisticLockingFailureException e) {
+      model.addAttribute("error", GlobalExceptionHandler.OPTIMISTIC_LOCK_MESSAGE);
+      model.addAttribute("reload", true);
+      return renderDepositForm(model, lease, form);
+    } catch (DepositAboveLimitException e) {
+      // BR-05: the reason field gets the message; with a reason the next save goes through.
+      binding.rejectValue("excessReason", "required", e.getMessage());
+      model.addAttribute("error", e.getMessage());
+      return renderDepositForm(model, lease, form);
+    } catch (BusinessException e) {
+      model.addAttribute("error", e.getMessage());
+      return renderDepositForm(model, lease, form);
+    }
+    redirect.addFlashAttribute("success", "Kaution gespeichert.");
+    if (!result.warnings().isEmpty()) {
+      redirect.addFlashAttribute("warnings", result.warnings());
+    }
+    return "redirect:/leases/" + leaseId;
+  }
+
+  private String renderDepositForm(Model model, LeaseSummary lease, DepositForm form) {
+    addLeaseHeader(model, lease);
+    form.addFreeRows();
+    model.addAttribute("form", form);
+    Map<String, String> types = new LinkedHashMap<>();
+    for (DepositType type : DepositType.values()) {
+      types.put(type.name(), DEPOSIT_TYPE_LABELS.get(type));
+    }
+    model.addAttribute("depositTypes", types);
+    model.addAttribute(
+        "depositLimit", deposits.depositLimit(lease.id()).map(Money::format).orElse(null));
+    return "lease/deposit";
   }
 
   @GetMapping("/leases/{leaseId}/conditions/new")
@@ -258,6 +338,15 @@ class LeaseDetailController {
     return lease;
   }
 
+  /** Drafts and anonymized leases have no deposit form (F-14, F-82). */
+  private LeaseSummary depositEditable(long leaseId) {
+    LeaseSummary lease = changeable(leaseId);
+    if (!deposits.depositEditable(leaseId)) {
+      throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+    }
+    return lease;
+  }
+
   private long version(long leaseId) {
     return versions.versionOf(leaseId);
   }
@@ -328,6 +417,32 @@ class LeaseDetailController {
           euro(p.totalPrepayment()),
           euro(p.grossRent()),
           p.baseRentPerSquareMeter() == null ? "–" : euro(p.baseRentPerSquareMeter()));
+    }
+  }
+
+  /** The deposit for the detail page (F-14). */
+  record DepositView(
+      String type,
+      String amount,
+      List<String> payments,
+      String received,
+      String refund,
+      String offsetNote,
+      String excessReason) {
+
+    static DepositView of(DepositDetails d) {
+      return new DepositView(
+          DEPOSIT_TYPE_LABELS.get(d.depositType()),
+          d.amount().format(),
+          d.payments().stream()
+              .map(p -> p.receivedOn().format(GERMAN_DATE) + ": " + p.amount().format())
+              .toList(),
+          d.received().format(),
+          d.refundDate() == null
+              ? null
+              : d.refundAmount().format() + " am " + d.refundDate().format(GERMAN_DATE),
+          d.offsetNote(),
+          d.excessReason());
     }
   }
 
