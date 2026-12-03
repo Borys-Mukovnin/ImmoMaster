@@ -1,12 +1,29 @@
 package de.immomaster.masterdata.internal;
 
+import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.Collection;
 import java.util.List;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
 
 interface RentalUnitRepository extends JpaRepository<RentalUnit, Long> {
 
   List<RentalUnit> findByIdInOrderByPropertyIdAscCodeAsc(Collection<Long> ids);
 
   List<RentalUnit> findByPropertyIdOrderByCodeAsc(Long propertyId);
+
+  /** Sum of the living areas, {@code null} if no unit has one. */
+  @Query("select sum(u.livingArea) from RentalUnit u where u.propertyId = :propertyId")
+  BigDecimal sumLivingArea(long propertyId);
+
+  /** Same for the units rentable on the date, like {@code RentalUnitSummary.isRentableOn}. */
+  @Query(
+      """
+      select sum(u.livingArea) from RentalUnit u
+      where u.propertyId = :propertyId
+        and (u.rentableFrom is null or u.rentableFrom <= :date)
+        and (u.rentableUntil is null or u.rentableUntil >= :date)
+      """)
+  BigDecimal sumLivingAreaRentableOn(long propertyId, LocalDate date);
 }
