@@ -55,11 +55,14 @@ class OccupancyServiceImpl implements OccupancyService {
             .collect(Collectors.toCollection(TreeSet::new));
     // Serialises checks per unit until the caller commits, so two concurrent saves of partial
     // shares can't both pass (the DB exclusion constraint only covers full shares). Ascending
-    // order avoids deadlocks between saves touching several units.
+    // order avoids deadlocks between saves touching several units. The key folds the BIGINT ID
+    // into an int: two units sharing a key only wait for each other, which is harmless.
+    // FlushMode COMMIT: a native query would otherwise flush the caller's pending changes first.
     for (Long unitId : unitIds) {
       em.createNativeQuery("SELECT 1 FROM pg_advisory_xact_lock(:namespace, :unit)")
           .setParameter("namespace", LOCK_NAMESPACE)
-          .setParameter("unit", Math.toIntExact(unitId))
+          .setParameter("unit", Long.hashCode(unitId))
+          .setFlushMode(FlushModeType.COMMIT)
           .getSingleResult();
     }
     List<OccupancyCalculator.Holding> stored =
@@ -83,9 +86,8 @@ class OccupancyServiceImpl implements OccupancyService {
   }
 
   /**
-   * Loads the stored lease units of the rental units. Pending, unflushed changes of the caller are
-   * not flushed (and therefore not seen), so a caller that already added its planned units doesn't
-   * conflict with itself.
+   * Loads the stored lease units of the rental units. The caller's pending changes are not flushed;
+   * rows are selected by their stored state.
    *
    * @param withinLeaseTerm limit each unit to its lease's term (usage); the check counts the stored
    *     validity as is, like the DB exclusion constraint, so both always agree
