@@ -29,16 +29,24 @@ class WorkingDaysTest {
   }
 
   @Test
-  @DisplayName("F-20: Easter-based holidays (Good Friday, Easter Monday, Ascension, Whit Monday)")
-  void movableHolidays() {
-    assertThat(WorkingDays.easterSunday(2024)).isEqualTo(LocalDate.of(2024, 3, 31));
-    assertThat(WorkingDays.easterSunday(2025)).isEqualTo(LocalDate.of(2025, 4, 20));
-    assertThat(WorkingDays.easterSunday(2026)).isEqualTo(LocalDate.of(2026, 4, 5));
-    assertThat(WorkingDays.isPublicHoliday(LocalDate.of(2026, 4, 3))).isTrue();
-    assertThat(WorkingDays.isPublicHoliday(LocalDate.of(2026, 4, 6))).isTrue();
-    assertThat(WorkingDays.isPublicHoliday(LocalDate.of(2026, 5, 14))).isTrue();
-    assertThat(WorkingDays.isPublicHoliday(LocalDate.of(2026, 5, 25))).isTrue();
-    assertThat(WorkingDays.isPublicHoliday(LocalDate.of(2026, 12, 24))).isFalse();
+  @DisplayName(
+      "F-20: nationwide holidays (fixed and Easter-based) are no working days, 24 Dec is one;"
+          + " the calendar itself is tested in PublicHolidaysTest")
+  void holidaysAreNoWorkingDays() {
+    for (LocalDate holiday :
+        new LocalDate[] {
+          LocalDate.of(2026, 1, 1),
+          LocalDate.of(2026, 4, 3),
+          LocalDate.of(2026, 4, 6),
+          LocalDate.of(2026, 5, 14),
+          LocalDate.of(2026, 5, 25),
+          LocalDate.of(2026, 5, 1),
+          LocalDate.of(2025, 10, 3),
+          LocalDate.of(2026, 12, 25)
+        }) {
+      assertThat(WorkingDays.isWorkingDay(holiday)).as(holiday.toString()).isFalse();
+    }
+    assertThat(WorkingDays.isWorkingDay(LocalDate.of(2026, 12, 24))).as("Thursday").isTrue();
     assertThat(WorkingDays.isWorkingDay(LocalDate.of(2026, 1, 3))).as("Saturday").isFalse();
     assertThatThrownBy(() -> WorkingDays.nthWorkingDay(YearMonth.of(2026, 1), 0))
         .isInstanceOf(IllegalArgumentException.class);
