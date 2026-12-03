@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="de" xmlns:th="http://www.thymeleaf.org">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Zahlung erfassen – ImmoMaster</title>
+  <style th:replace="~{ledger/payment-parts :: style}"></style>
+</head>
+<body>
+<p class="crumbs">Mietkonten › Zahlung erfassen</p>
+<h1>Zahlung erfassen</h1>
+<th:block th:replace="~{ledger/payment-parts :: messages}"></th:block>
+
+<form class="payment" method="post" novalidate th:action="@{/ledger/payments/new}" th:object="${form}">
+  <section class="panel">
+    <h2>Zahlung</h2>
+    <div class="fields">
+      <label class="field">Datum *
+        <input type="date" name="paymentDate" required th:value="*{paymentDate}"
+               th:attr="aria-invalid=${#fields.hasErrors('paymentDate')}">
+        <span class="fielderr" th:if="${#fields.hasErrors('paymentDate')}" th:errors="*{paymentDate}"></span>
+      </label>
+      <label class="field">Betrag in € *
+        <input type="text" name="amount" inputmode="decimal" required placeholder="1.234,56" th:value="*{amount}"
+               th:attr="aria-invalid=${#fields.hasErrors('amount')}">
+        <span class="fielderr" th:if="${#fields.hasErrors('amount')}" th:errors="*{amount}"></span>
+      </label>
+      <label class="field">IBAN des Zahlers
+        <input type="text" name="payerIban" class="wide" maxlength="50" autocomplete="off" th:value="*{payerIban}"
+               th:attr="aria-invalid=${#fields.hasErrors('payerIban')}">
+        <span class="fielderr" th:if="${#fields.hasErrors('payerIban')}" th:errors="*{payerIban}"></span>
+      </label>
+      <label class="field">Verwendungszweck
+        <input type="text" name="remittanceInfo" class="wide" maxlength="500" th:value="*{remittanceInfo}"
+               th:attr="aria-invalid=${#fields.hasErrors('remittanceInfo')}">
+        <span class="fielderr" th:if="${#fields.hasErrors('remittanceInfo')}" th:errors="*{remittanceInfo}"></span>
+      </label>
+      <label class="field">Zahlungsbestimmung des Mieters (optional)
+        <select name="designation" th:attr="aria-invalid=${#fields.hasErrors('designation')}">
+          <option value="">keine (Tilgungsreihenfolge)</option>
+          <option th:each="t : ${types}" th:value="${t.key}" th:text="${t.value}"
+                  th:selected="${form.designation == t.key.name()}">Kaltmiete</option>
+        </select>
+        <span class="fielderr" th:if="${#fields.hasErrors('designation')}" th:errors="*{designation}"></span>
+      </label>
+    </div>
+    <p class="muted">* Pflichtfeld. Ohne Zahlungsbestimmung gilt die Tilgungsreihenfolge (§ 366 BGB, E-03).</p>
+    <!-- First button of the form, so Enter never saves. -->
+    <div class="actions">
+      <button type="submit" th:classappend="${proposal == null} ? 'primary'"
+              th:text="${proposal == null} ? 'Weiter' : 'Vorschau aktualisieren'">Weiter</button>
+    </div>
+  </section>
+
+  <th:block th:if="${proposal == null}">
+    <input type="hidden" name="choice" th:if="*{choice != null}" th:value="*{choice}">
+    <input type="hidden" name="suggested" th:if="*{suggested != null}" th:value="*{suggested}">
+    <input type="hidden" name="leaseQuery" th:if="*{leaseQuery != null}" th:value="*{leaseQuery}">
+  </th:block>
+  <th:block th:if="${proposal != null}">
+    <section th:replace="~{ledger/payment-parts :: lease(true)}"></section>
+    <section th:replace="~{ledger/payment-parts :: preview}"></section>
+    <div class="actions">
+      <button type="submit">Vorschau aktualisieren</button>
+      <button type="submit" class="primary" name="save" value="true">Speichern</button>
+    </div>
+  </th:block>
+</form>
+<p><a th:href="@{/ledger/payments/open}">Offene Zahlungen (Klärungsliste)</a></p>
+<script th:replace="~{ledger/payment-parts :: once}"></script>
+</body>
+</html>

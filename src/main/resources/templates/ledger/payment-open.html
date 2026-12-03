@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="de" xmlns:th="http://www.thymeleaf.org"
+      xmlns:sec="http://www.thymeleaf.org/extras/spring-security">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Offene Zahlungen – ImmoMaster</title>
+  <style th:replace="~{ledger/payment-parts :: style}"></style>
+</head>
+<body>
+<p class="crumbs">Mietkonten › Offene Zahlungen</p>
+<h1>Offene Zahlungen (Klärungsliste)</h1>
+<th:block th:replace="~{ledger/payment-parts :: messages}"></th:block>
+<p class="muted">Zahlungen, die noch keinem Vertrag zugeordnet sind. Sie zählen noch nicht auf einem Mietkonto.</p>
+<p sec:authorize="hasAnyRole('ADMIN','CLERK')">
+  <a class="button primary" th:href="@{/ledger/payments/new}">Zahlung erfassen</a></p>
+
+<table>
+  <thead><tr>
+    <th scope="col">Datum</th><th scope="col" class="num">Betrag</th><th scope="col">Zahler (IBAN)</th>
+    <th scope="col">Verwendungszweck</th><th scope="col">Zahlungsbestimmung</th>
+    <th scope="col" sec:authorize="hasAnyRole('ADMIN','CLERK')">Aktion</th>
+  </tr></thead>
+  <tbody>
+  <tr th:each="p : ${payments}">
+    <td th:text="${#temporals.format(p.paymentDate, 'dd.MM.yyyy')}">06.10.2025</td>
+    <td class="num" th:text="${p.amount.format()}">600,00 €</td>
+    <td th:text="${p.payerIban} ?: '–'">DE** … 3000</td>
+    <td th:text="${p.remittanceInfo} ?: '–'">Miete Oktober</td>
+    <td th:text="${p.designation != null} ? ${types.get(p.designation)} : '–'">–</td>
+    <td sec:authorize="hasAnyRole('ADMIN','CLERK')">
+      <a th:href="@{/ledger/payments/{id}/assign(id=${p.id})}">Vertrag zuordnen</a></td>
+  </tr>
+  <tr th:if="${payments.isEmpty()}"><td colspan="6" class="muted">Keine offenen Zahlungen.</td></tr>
+  </tbody>
+</table>
+</body>
+</html>
