@@ -87,4 +87,7 @@ public interface SettlementPeriodRepository extends JpaRepository<SettlementPeri
 
   /** Periods of all properties in one of the given states, e.g. for deadline monitoring (F-47). */
   List<SettlementPeriod> findByStatusInOrderByPeriodEndAsc(Collection<SettlementStatus> statuses);
+
+  /** Periods of all properties for the given years, e.g. to find years without a period (F-47). */
+  List<SettlementPeriod> findByYearIn(Collection<Integer> years);
 }
