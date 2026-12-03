@@ -4,6 +4,7 @@ import de.immomaster.common.Money;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Optional;
 
 /**
  * The single deliveries and stock readings behind {@link FuelService}, to list, correct and delete
@@ -22,6 +23,16 @@ public interface FuelEntryService {
    * @return oldest first, in the order used for the FIFO valuation
    */
   List<FuelDeliveryDetails> deliveries(long propertyId, int year);
+
+  /**
+   * Returns the unit of the fuel quantities in a year, because stock readings have none: the unit
+   * of the year's deliveries or, without any, of the latest delivery before.
+   *
+   * @param propertyId the property
+   * @param year the settlement year
+   * @return the unit; empty if there is no delivery yet or the year's deliveries differ in it
+   */
+  Optional<String> unit(long propertyId, int year);
 
   /**
    * Returns the stock readings that matter for a year: from the opening stock on 31.12. of the

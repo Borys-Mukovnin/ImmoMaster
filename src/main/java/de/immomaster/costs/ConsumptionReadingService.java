@@ -49,4 +49,24 @@ public interface ConsumptionReadingService {
    */
   void saveReadings(
       long propertyId, int year, String allocationKeyCode, List<ConsumptionReadingData> readings);
+
+  /**
+   * Like {@link #saveReadings(long, int, String, List)}, but only if the stored values are still
+   * the ones the user started from (F-85).
+   *
+   * @param propertyId the property
+   * @param year the settlement year (2000–2100)
+   * @param allocationKeyCode the consumption-based allocation key
+   * @param readings the values, at most one per user
+   * @param seen the values the form was loaded with, for the users in {@code readings}; null =
+   *     there was no value
+   * @throws org.springframework.dao.OptimisticLockingFailureException if one of them was changed
+   *     meanwhile; nothing is saved then
+   */
+  void saveReadings(
+      long propertyId,
+      int year,
+      String allocationKeyCode,
+      List<ConsumptionReadingData> readings,
+      List<ConsumptionReadingData> seen);
 }

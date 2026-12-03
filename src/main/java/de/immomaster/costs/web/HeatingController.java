@@ -29,6 +29,7 @@ import java.time.ZoneId;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Controller;
@@ -187,7 +188,7 @@ class HeatingController {
           }
         },
         "Lieferung gespeichert.",
-        data.deliveryDate());
+        data.deliveryDate() == null ? year : data.deliveryDate().getYear());
   }
 
   /** Deletes a delivery. */
@@ -206,7 +207,7 @@ class HeatingController {
         new Target(propertyId, year, "#fuel"),
         () -> fuelEntries.deleteDelivery(id, version),
         "Lieferung gelöscht.",
-        null);
+        year);
   }
 
   /** Adds a stock reading, or corrects the one with {@code id}. */
@@ -250,7 +251,7 @@ class HeatingController {
           }
         },
         "Bestandsablesung gespeichert.",
-        id == null ? data.readingDate() : null);
+        yearOf(data.readingDate(), year));
   }
 
   /** Deletes a stock reading. */
@@ -269,7 +270,7 @@ class HeatingController {
         new Target(propertyId, year, "#fuel"),
         () -> fuelEntries.deleteStockReading(id, version),
         "Bestandsablesung gelöscht.",
-        null);
+        year);
   }
 
   // ---- CO2 costs (F-35) ----
@@ -289,6 +290,9 @@ class HeatingController {
     if (data == null) {
       return failed(model, target, CHECK_INPUT);
     }
+    if (form.getVersion() == null && co2Costs.find(propertyId, year).isPresent()) {
+      model.addAttribute("reload", target.url()); // someone else was first; the service says so
+    }
     return save(
         model,
         redirect,
@@ -296,7 +300,7 @@ class HeatingController {
         () ->
             co2Costs.record(propertyId, year, data.amount(), data.emissionsKg(), form.getVersion()),
         "CO2-Kosten gespeichert.",
-        null);
+        year);
   }
 
   // ---- consumption values (F-36) ----
@@ -322,9 +326,13 @@ class HeatingController {
         target,
         () ->
             consumption.saveReadings(
-                propertyId, year, ConsumptionReadingService.HEATING_CONSUMPTION_KEY, changes),
+                propertyId,
+                year,
+                ConsumptionReadingService.HEATING_CONSUMPTION_KEY,
+                changes,
+                form.seen()),
         "Verbrauchswerte gespeichert.",
-        null);
+        year);
   }
 
   // ---- shared ----
@@ -340,8 +348,7 @@ class HeatingController {
   /**
    * Runs a change and returns to the page; on an error the page is shown again with the input.
    *
-   * @param entryDate the date of a new or moved entry: the page then shows that year, so the entry
-   *     is visible; null stays on the year of the page
+   * @param nextYear the year shown after saving, so a new or moved entry is visible
    */
   private String save(
       Model model,
@@ -349,27 +356,29 @@ class HeatingController {
       Target target,
       Runnable change,
       String success,
-      LocalDate entryDate) {
+      int nextYear) {
     if (options.properties().stream().noneMatch(p -> p.id() == target.propertyId())) {
       return failed(model, target, "Die Liegenschaft wurde nicht gefunden.");
     }
     try {
       change.run();
-    } catch (OptimisticLockingFailureException e) {
+    } catch (OptimisticLockingFailureException | DataIntegrityViolationException e) {
+      // the second one: someone saved the same new entry at the same moment, e.g. a double click
       model.addAttribute("reload", target.url());
       return failed(model, target, GlobalExceptionHandler.OPTIMISTIC_LOCK_MESSAGE);
     } catch (BusinessException e) {
       return failed(model, target, e.getMessage());
     }
     redirect.addFlashAttribute("success", success);
-    // a reading on 31.12. of the previous year is this year's opening stock and shown here as well
-    boolean visible =
-        entryDate == null
-            || entryDate.getYear() == target.year()
-            || entryDate.equals(LocalDate.of(target.year() - 1, 12, 31));
-    Target next =
-        visible ? target : new Target(target.propertyId(), entryDate.getYear(), target.anchor());
-    return "redirect:" + next.url();
+    return "redirect:" + new Target(target.propertyId(), nextYear, target.anchor()).url();
+  }
+
+  /** A reading on 31.12. is also shown in the following year, as its opening stock. */
+  private static int yearOf(LocalDate readingDate, int shownYear) {
+    if (readingDate == null || readingDate.equals(LocalDate.of(shownYear - 1, 12, 31))) {
+      return shownYear;
+    }
+    return readingDate.getYear();
   }
 
   private String failed(Model model, Target target, String message) {
@@ -401,8 +410,7 @@ class HeatingController {
   private void addFuel(Model model, long propertyId, int year) {
     List<FuelDeliveryDetails> deliveries = fuelEntries.deliveries(propertyId, year);
     List<FuelStockReadingDetails> readings = fuelEntries.stockReadings(propertyId, year);
-    List<String> units = deliveries.stream().map(FuelDeliveryDetails::unit).distinct().toList();
-    String unit = units.size() == 1 ? units.getFirst() : null; // readings have no unit of their own
+    String unit = fuelEntries.unit(propertyId, year).orElse(null);
     model.addAttribute("deliveries", deliveries.stream().map(DeliveryRow::of).toList());
     model.addAttribute("readings", readings.stream().map(r -> ReadingRow.of(r, unit)).toList());
     try {
@@ -437,7 +445,11 @@ class HeatingController {
       Optional<Co2CostSplit> split = costs.co2CostSplit(propertyId, year);
       model.addAttribute(
           "co2",
-          split.map(s -> Co2View.of(s, co2Tiers.tierNumber(s.specificEmissions()))).orElse(null));
+          split
+              .map(s ->
+                  Co2View.of(
+                      s, co2Tiers.tierNumber(propertyId, s.specificEmissions()).orElse(null)))
+              .orElse(null));
     } catch (BusinessException e) {
       model.addAttribute("co2Problem", e.getMessage());
     }

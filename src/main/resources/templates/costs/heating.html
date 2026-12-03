@@ -67,6 +67,7 @@
 
         <h3 class="h6">Lieferungen</h3>
         <table class="table table-striped app-table">
+          <caption class="visually-hidden">Lieferungen</caption>
           <thead><tr>
             <th scope="col">Datum</th><th scope="col">Lieferant</th><th scope="col" class="text-end">Menge</th>
             <th scope="col" class="text-end">Betrag</th>
@@ -143,6 +144,7 @@
 
         <h3 class="h6">Bestandsablesungen</h3>
         <table class="table table-striped app-table">
+          <caption class="visually-hidden">Bestandsablesungen</caption>
           <thead><tr>
             <th scope="col">Stichtag</th><th scope="col" class="text-end">Bestand</th>
             <th scope="col" class="text-end">Lagerkapazität</th><th scope="col">Ermittlung</th>
@@ -239,8 +241,9 @@
            th:text="|Noch nicht berechenbar: ${heatingProblem}|">Noch nicht berechenbar</p>
         <p th:if="${heatingProblem == null and heatingLines == null}"
            th:text="|Für ${year} sind weder Brennstoff noch Heiznebenkosten erfasst.|">…</p>
-        <table th:if="${heatingLines != null}"
-               th:replace="~{:: calculation(${heatingLines}, 'Heizkosten und ihre Aufteilung')}"></table>
+        <div th:if="${heatingLines != null}">
+          <table th:replace="~{:: calculation(${heatingLines}, 'Heizkosten und ihre Aufteilung')}"></table>
+        </div>
         <p class="form-text mb-0">Verbrauchsanteil und Schlüssel der Grundkosten werden bei der
           <a th:href="@{/properties}">Liegenschaft</a> gepflegt, die Heiznebenkosten unter
           <a th:href="@{/costs(property=${property.id},year=${year})}">Kosten &amp; Belege</a>.</p>
@@ -255,7 +258,8 @@
           <dt class="col-sm-4">CO2-Kosten</dt><dd class="col-sm-8" th:text="${co2.amount}">120,00 €</dd>
           <dt class="col-sm-4">Spezifischer Ausstoß</dt>
           <dd class="col-sm-8" th:text="${co2.specificEmissions}">24,5 kg CO2 je m² und Jahr</dd>
-          <dt class="col-sm-4">Stufe</dt><dd class="col-sm-8" th:text="${co2.tier}">4</dd>
+          <dt class="col-sm-4" th:if="${co2.tier != null}">Stufe</dt>
+          <dd class="col-sm-8" th:if="${co2.tier != null}" th:text="${co2.tier}">4</dd>
           <dt class="col-sm-4">Anteil Vermieter</dt>
           <dd class="col-sm-8" th:text="|${co2.landlordShare} (${co2.landlordPercent})|">36,00 € (30 %)</dd>
           <dt class="col-sm-4">Anteil Mieter</dt>
@@ -296,6 +300,7 @@
               th:object="${consumptionForm}" novalidate aria-labelledby="consumption-heading">
           <th:block th:if="${canEdit}"><th:block th:replace="~{:: target}"></th:block></th:block>
           <table class="table table-striped app-table align-middle">
+            <caption class="visually-hidden">Verbrauchswerte</caption>
             <thead><tr>
               <th scope="col">Einheit</th><th scope="col">Nutzer</th><th scope="col">Zeitraum</th>
               <th scope="col" class="text-end">Verbrauchswert</th>

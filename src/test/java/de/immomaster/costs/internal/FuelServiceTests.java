@@ -447,6 +447,24 @@ class FuelServiceTests {
   }
 
   @Test
+  @DisplayName("BR-08: a delivery can't be moved out of or into a released year")
+  void movingIsLockedFromTheEarlierDay() {
+    long id = fuel.recordDelivery(propertyId, d("2025-03-10"), null, bd("1"), "kg", Money.ZERO);
+    long open = fuel.recordDelivery(propertyId, d("2026-03-10"), null, bd("1"), "kg", Money.ZERO);
+    Mockito.doReturn(true)
+        .when(lock)
+        .isLocked(eq(propertyId), argThat((DateRange r) -> r.contains(d("2025-12-31"))));
+
+    assertThatThrownBy(
+            () -> entries.updateDelivery(id, d("2026-01-02"), null, bd("1"), "kg", Money.ZERO, 0))
+        .isInstanceOf(SettlementPeriodLockedException.class);
+    assertThatThrownBy(
+            () -> entries.updateDelivery(open, d("2025-12-30"), null, bd("1"), "kg", Money.ZERO, 0))
+        .isInstanceOf(SettlementPeriodLockedException.class);
+    entries.updateDelivery(open, d("2026-01-02"), null, bd("2"), "kg", Money.ZERO, 0);
+  }
+
+  @Test
   @DisplayName("F-33, BR-11: values the database can't hold get a German message")
   void limits() {
     LocalDate day = d("2025-01-10");

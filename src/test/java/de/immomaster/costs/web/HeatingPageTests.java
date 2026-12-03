@@ -14,6 +14,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import de.immomaster.TestcontainersConfiguration;
 import de.immomaster.common.DateRange;
 import de.immomaster.common.period.SettlementLock;
+import de.immomaster.costs.FuelEntryService;
 import jakarta.persistence.EntityManager;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
@@ -28,9 +29,12 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.context.jdbc.Sql;
+import org.springframework.test.util.AopTestUtils;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.transaction.annotation.Transactional;
@@ -55,6 +59,8 @@ class HeatingPageTests {
 
   @MockitoBean(answers = Answers.CALLS_REAL_METHODS)
   SettlementLock lock;
+
+  @MockitoSpyBean FuelEntryService fuelEntries;
 
   @BeforeEach
   void setUp() {
@@ -100,7 +106,7 @@ class HeatingPageTests {
 
     assertThat(html(get(PAGE_2025), "CLERK"))
         .contains("Noch nicht berechenbar: Für den 31.12.2025 fehlt die Bestandsablesung")
-        .doesNotContain("= Heizkosten H");
+        .doesNotContain("= Heizkosten H", "Heizkosten und ihre Aufteilung");
   }
 
   @Test
@@ -111,6 +117,8 @@ class HeatingPageTests {
         .andExpect(flash().attribute("success", "Lieferung gespeichert."));
     mvc.perform(delivery("", "2026-01-02", "10", "5").with(user("c").roles("CLERK")))
         .andExpect(redirectedUrl(PAGE + "?propertyId=8801&year=2026"));
+    mvc.perform(delivery("", "2024-12-31", "10", "5").with(user("c").roles("CLERK")))
+        .andExpect(redirectedUrl(PAGE + "?propertyId=8801&year=2024"));
 
     assertThat(html(get(PAGE_2025), "CLERK")).containsSubsequence("01.11.2025", "1.000,5 kg");
   }
@@ -185,11 +193,12 @@ class HeatingPageTests {
     // 6,500 kg / 260 m² = 25 kg per m² and year: 22 to below 27 → 30 % landlord (4th tier)
     assertThat(html(get(PAGE_2025), "MANAGEMENT"))
         .containsSubsequence("120,00 €", "25 kg CO2 je m² und Jahr")
-        .containsPattern("<dt[^>]*>Stufe</dt><dd[^>]*>4</dd>")
+        .containsPattern("<dt[^>]*>Stufe</dt>\\s*<dd[^>]*>4</dd>")
         .containsSubsequence("36,00 € (30 %)", "84,00 € (70 %)");
     assertThat(html(co2("", "x"), "CLERK"))
         .contains("Bitte den Betrag angeben, notfalls 0.", "Bitte eine Menge ab 0", "value=\"x\"");
-    assertThat(html(co2("1", "1"), "CLERK")).contains("bereits CO2-Kosten erfasst");
+    assertThat(html(co2("1", "1"), "CLERK"))
+        .contains("bereits CO2-Kosten erfasst", "Aktuellen Stand neu laden");
   }
 
   @Test
@@ -198,7 +207,8 @@ class HeatingPageTests {
     jdbc.update("UPDATE property SET fuel_type = 'Pellets' WHERE id = 8801");
 
     assertThat(html(get(PAGE_2025), "CLERK"))
-        .containsPattern("<dt[^>]*>CO2-Kosten</dt><dd[^>]*>0,00 €</dd>");
+        .containsPattern("<dt[^>]*>CO2-Kosten</dt><dd[^>]*>0,00 €</dd>")
+        .doesNotContain(">Stufe<");
   }
 
   @Test
@@ -240,6 +250,40 @@ class HeatingPageTests {
     mvc.perform(row("", "812,5").with(user("b").roles("CLERK")));
     em.flush();
     assertThat(html(get(PAGE_2025), "MANAGEMENT")).doesNotContain(">812,5<");
+  }
+
+  @Test
+  @DisplayName("F-36, F-85: a value a colleague changed meanwhile is not overwritten")
+  void changedMeanwhile() throws Exception {
+    mvc.perform(row("812,5", "").with(user("a").roles("CLERK")));
+    em.flush();
+
+    for (String mine : new String[] {"900", ""}) {
+      assertThat(html(row(mine, "700"), "CLERK"))
+          .contains("zwischenzeitlich von einem anderen Benutzer geändert")
+          .contains("Aktuellen Stand neu laden");
+    }
+    assertThat(html(row("900", ""), "CLERK")).contains("zwischenzeitlich", "value=\"900\"");
+    assertThat(html(get(PAGE_2025), "MANAGEMENT")).contains(">812,5<");
+  }
+
+  @Test
+  @DisplayName("F-33: quantities keep their unit in a year without deliveries")
+  void unitWithoutDelivery() throws Exception {
+    assertThat(html(get(PAGE + "?propertyId=8801&year=2026"), "CLERK"))
+        .containsSubsequence("31.12.2025", "11.065 kg")
+        .contains("value=\"kg\"");
+  }
+
+  @Test
+  @DisplayName("F-33: the same new entry saved twice at once gives a hint, not an error page")
+  void doubleClick() throws Exception {
+    Mockito.doThrow(new DataIntegrityViolationException("uq_fuel_stock_reading"))
+        .when(
+            AopTestUtils.<FuelEntryService>getUltimateTargetObject(fuelEntries)) // behind security
+        .addStockReading(anyLong(), any(), any(), any(), any(), any());
+
+    assertThat(html(reading("", "2025-06-30", "1"), "CLERK")).contains("Aktuellen Stand neu laden");
   }
 
   @Test

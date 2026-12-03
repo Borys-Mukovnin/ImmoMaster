@@ -305,20 +305,30 @@ final class HeatingForms {
       List<ConsumptionReadingData> changes = new ArrayList<>();
       for (int i = 0; i < rows.size(); i++) {
         ConsumptionRow row = rows.get(i);
-        String entered = row.value == null ? "" : row.value.strip();
-        if (row.rentalUnitId == null
-            || Objects.equals(entered, row.original == null ? "" : row.original)) {
+        if (!row.isChanged()) {
           continue;
         }
         BigDecimal value =
             number(
                 "rows[" + i + "].value",
-                entered,
+                row.value,
                 "Bitte einen Verbrauchswert ab 0 als Zahl angeben, z. B. 1.234,5.",
                 binding);
         changes.add(new ConsumptionReadingData(row.rentalUnitId, row.leaseUnitId, value));
       }
       return binding.hasErrors() ? null : changes;
+    }
+
+    /** Returns the values the page was loaded with, for the rows in {@link #changes} (F-85). */
+    List<ConsumptionReadingData> seen() {
+      return rows.stream()
+          .filter(ConsumptionRow::isChanged)
+          .map(row ->
+              new ConsumptionReadingData(
+                  row.rentalUnitId,
+                  row.leaseUnitId,
+                  row.original == null ? null : GermanNumbers.parse(row.original)))
+          .toList();
     }
 
     public List<ConsumptionRow> getRows() {
@@ -345,6 +355,11 @@ final class HeatingForms {
       row.value = text(slot.value());
       row.original = row.value;
       return row;
+    }
+
+    private boolean isChanged() {
+      return rentalUnitId != null
+          && !Objects.equals(value == null ? "" : value.strip(), original == null ? "" : original);
     }
 
     boolean isFor(ConsumptionSlot slot) {

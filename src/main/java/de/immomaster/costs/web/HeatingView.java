@@ -106,17 +106,17 @@ final class HeatingView {
     return key == AllocationMethod.NHN ? "Wohnfläche (NHN)" : "Wohnfläche und Gradtagen (AGT)";
   }
 
-  /** The CO2 split of the year (R-09). */
+  /** The CO2 split of the year (R-09); {@code tier} is null for wood fuels (E-07). */
   record Co2View(
       String specificEmissions,
-      int tier,
+      Integer tier,
       String amount,
       String landlordPercent,
       String landlordShare,
       String tenantPercent,
       String tenantShare) {
 
-    static Co2View of(Co2CostSplit split, int tier) {
+    static Co2View of(Co2CostSplit split, Integer tier) {
       return new Co2View(
           GermanNumbers.quantity(split.specificEmissions().setScale(2, RoundingMode.HALF_UP))
               + " kg CO2 je m² und Jahr",

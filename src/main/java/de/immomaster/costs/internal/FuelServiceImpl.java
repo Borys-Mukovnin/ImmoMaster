@@ -167,6 +167,20 @@ class FuelServiceImpl implements FuelService, FuelEntryService {
 
   @Override
   @PreAuthorize(READ_ROLES)
+  public Optional<String> unit(long propertyId, int year) {
+    List<String> units =
+        deliveriesOf(propertyId, year).stream().map(FuelDelivery::getUnit).distinct().toList();
+    if (units.isEmpty()) {
+      return deliveries
+          .findFirstByPropertyIdAndDeliveryDateBeforeOrderByDeliveryDateDescIdDesc(
+              propertyId, LocalDate.of(year, 1, 1))
+          .map(FuelDelivery::getUnit);
+    }
+    return units.size() == 1 ? Optional.of(units.getFirst()) : Optional.empty();
+  }
+
+  @Override
+  @PreAuthorize(READ_ROLES)
   public List<FuelStockReadingDetails> stockReadings(long propertyId, int year) {
     List<FuelStockReading> all = readings.findByPropertyIdOrderByReadingDateAsc(propertyId);
     return all.stream()
