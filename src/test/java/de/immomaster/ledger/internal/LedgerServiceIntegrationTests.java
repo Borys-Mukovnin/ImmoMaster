@@ -161,6 +161,30 @@ class LedgerServiceIntegrationTests {
   }
 
   @Test
+  @DisplayName("F-23/F-62: a first rent paid before the lease starts counts from its payment date")
+  void paymentBeforeLeaseStart() {
+    jdbc.update(
+        "INSERT INTO lease (id, lease_number, lease_type, start_date, draft)"
+            + " OVERRIDING SYSTEM VALUE VALUES (8129, 'V-A-NEXT', 'RESIDENTIAL', '2026-01-01', FALSE)");
+    jdbc.update(
+        "INSERT INTO lease_unit (lease_id, rental_unit_id, share, valid_from)"
+            + " VALUES (8129, 8111, 1, '2026-01-01')");
+    pay("2025-12-28", "300", null, 8129L);
+
+    assertThat(ledger.balancesFor(PROPERTY, LocalDate.of(2025, 12, 27)))
+        .extracting(LeaseBalance::leaseId)
+        .containsExactly(LEASE);
+    assertThat(ledger.balancesFor(PROPERTY, LocalDate.of(2025, 12, 28)))
+        .filteredOn(b -> b.leaseId() == 8129)
+        .extracting(LeaseBalance::paid, LeaseBalance::balance, LeaseBalance::arrears)
+        .containsExactly(tuple(Money.of("300"), Money.of("300"), Money.ZERO));
+    assertThat(ledger.incomeByMonth(PROPERTY, Year.of(2025)).get(11).received())
+        .isEqualTo(Money.of("300"));
+    assertThat(ledger.incomeByMonth(PROPERTY, Year.of(2026)))
+        .allSatisfy(month -> assertThat(month.received()).isEqualTo(Money.ZERO));
+  }
+
+  @Test
   @DisplayName("F-62: unassigned payments per month")
   void unassignedPayments() {
     pay("2031-03-15", "99.90", null, null);

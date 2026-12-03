@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="de" xmlns:th="http://www.thymeleaf.org"
+      xmlns:sec="http://www.thymeleaf.org/extras/spring-security"
+      th:replace="~{layout/main :: page(${'Salden ' + property.name}, 'ledger', ~{::crumbs}, ~{ledger/parts :: style}, ~{::content})}">
+<body>
+<th:block th:fragment="crumbs">
+  <li class="breadcrumb-item"><a th:href="@{/ledger}">Mietkonten</a></li>
+  <li class="breadcrumb-item active" aria-current="page" th:text="${property.name}">Fachinformatikerstraße 31</li>
+</th:block>
+<th:block th:fragment="actions">
+  <a class="btn btn-outline-primary"
+     th:href="@{/ledger/properties/{id}/export(id=${property.id},referenceDate=${referenceDate},state=${state},q=${q},sort=${sort},dir=${dir})}">CSV-Export</a>
+  <a class="btn btn-primary" sec:authorize="hasAnyRole('ADMIN','CLERK')"
+     th:href="@{/ledger/payments/new}">Zahlung erfassen</a>
+</th:block>
+<th:block th:fragment="content">
+  <div th:replace="~{layout/fragments :: pageHeader(${'Salden ' + property.name}, ${'Stichtag ' + referenceDateText}, ~{::actions})}"></div>
+
+  <form class="row g-2 align-items-end mb-3" method="get" th:action="@{/ledger/properties/{id}(id=${property.id})}">
+    <div class="col-auto"><label class="form-label" for="referenceDate">Stichtag</label>
+      <input class="form-control" type="date" id="referenceDate" name="referenceDate" th:value="${referenceDate}"></div>
+    <div class="col-auto"><label class="form-label" for="state">Konten</label>
+      <select class="form-select" id="state" name="state">
+        <option th:each="s : ${states}" th:value="${s.param()}" th:text="${s.label()}"
+                th:selected="${s.param() == state}">alle</option>
+      </select></div>
+    <div class="col-auto"><label class="form-label" for="q">Suche</label>
+      <input class="form-control" type="search" id="q" name="q" th:value="${q}" placeholder="Mietpartei, Einheit, Vertrag"></div>
+    <input type="hidden" name="sort" th:value="${sort}">
+    <input type="hidden" name="dir" th:value="${dir}">
+    <div class="col-auto"><button class="btn btn-outline-primary" type="submit">Anzeigen</button></div>
+  </form>
+
+  <table class="table table-striped app-table">
+    <thead><tr>
+      <th scope="col" th:each="c : ${columns}" th:classappend="${c.amount} ? 'text-end'" th:attr="aria-sort=${c.aria}"><a
+          th:href="@{/ledger/properties/{id}(id=${property.id},referenceDate=${referenceDate},state=${state},q=${q},sort=${c.sort},dir=${c.dir})}"
+          th:text="${c.label + c.mark}">Mietpartei</a></th>
+      <th scope="col">Status</th>
+    </tr></thead>
+    <tbody>
+    <tr th:each="r : ${rows}">
+      <td><a th:href="@{/ledger/leases/{id}(id=${r.leaseId},referenceDate=${referenceDate})}" th:text="${r.tenants}">Mieter4</a></td>
+      <td th:text="${r.units}">EG_R</td>
+      <td th:text="${r.leaseNumber}">V-2019-002</td>
+      <td class="text-end" th:text="${r.due}">2.430,00 €</td>
+      <td class="text-end" th:text="${r.paid}">2.430,00 €</td>
+      <td class="text-end" th:classappend="${r.negative} ? 'neg'" th:text="${r.balance}">0,00 €</td>
+      <td class="text-end" th:classappend="${r.hasArrears} ? 'neg'" th:text="${r.arrears}">0,00 €</td>
+      <td><span class="badge" th:classappend="${r.stateCss}" th:text="${r.state}">ausgeglichen</span></td>
+    </tr>
+    <tr th:if="${total == 0}"><td colspan="8">Keine Mietkonten mit Buchungen bis zum Stichtag für diese Auswahl.</td></tr>
+    <tr class="sum" th:if="${total > 0}">
+      <td colspan="3" th:text="${total == 1} ? 'Summe (1 Vertrag)' : |Summe (${total} Verträge)|">Summe (12 Verträge)</td>
+      <td class="text-end" th:text="${totals.dueText()}">2.430,00 €</td>
+      <td class="text-end" th:text="${totals.paid.format()}">2.430,00 €</td>
+      <td class="text-end" th:classappend="${totals.balance.isNegative()} ? 'neg'" th:text="${totals.balanceText()}">0,00 €</td>
+      <td class="text-end" th:classappend="${totals.arrears.isPositive()} ? 'neg'" th:text="${totals.arrears.format()}">0,00 €</td>
+      <td></td>
+    </tr>
+    </tbody>
+  </table>
+  <nav th:replace="~{layout/fragments :: pagination(${page}, ${pageSize}, ${total}, @{/ledger/properties/{id}(id=${property.id},referenceDate=${referenceDate},state=${state},q=${q},sort=${sort},dir=${dir})})}"></nav>
+  <p class="text-body-secondary mt-3">Saldo = Bezahlt − Soll. Rückstand: bis zum Stichtag fällige Sollstellungen,
+    die nicht durch Zahlungen oder Gutschriften gedeckt sind. Später Fälliges zählt noch nicht.</p>
+</th:block>
+</body>
+</html>

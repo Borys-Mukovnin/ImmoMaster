@@ -13,6 +13,7 @@ import java.util.Map;
  * Everything the account statement of a lease shows (F-23, figure 8), read in one transaction.
  *
  * @param lease the lease
+ * @param propertyName name of the lease's property; {@code null} if it has none
  * @param partyNames display names of the lease's parties on the reference date (the last ones if
  *     the lease ended before)
  * @param components rent components valid on the reference date (the last day if the lease ended
@@ -30,6 +31,7 @@ import java.util.Map;
  */
 public record AccountStatementData(
     LeaseSummary lease,
+    String propertyName,
     List<String> partyNames,
     List<MonthlyRentComponent> components,
     LocalDate referenceDate,

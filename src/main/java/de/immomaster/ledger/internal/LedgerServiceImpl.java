@@ -34,7 +34,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(readOnly = true)
 class LedgerServiceImpl implements LedgerService {
 
-  /** Earlier than any lease: "every lease up to the reference date". */
+  /** Earlier than any lease. */
   private static final LocalDate BEGINNING = LocalDate.of(1900, 1, 1);
 
   private final ChargeRepository charges;
@@ -79,7 +79,7 @@ class LedgerServiceImpl implements LedgerService {
   @Override
   public List<LeaseBalance> balancesFor(long propertyId, LocalDate referenceDate) {
     List<LeaseBalance> result = new ArrayList<>();
-    for (LeaseSummary lease : leasesUpTo(propertyId, referenceDate)) {
+    for (LeaseSummary lease : leasesOf(propertyId)) {
       LeaseAccounts.Account account = accounts.account(lease.id(), referenceDate);
       if (!account.isEmpty()) {
         result.add(account.balance());
@@ -96,7 +96,7 @@ class LedgerServiceImpl implements LedgerService {
   @Override
   public List<Arrears> arrearsOfProperty(long propertyId, LocalDate referenceDate) {
     List<Arrears> result = new ArrayList<>();
-    for (LeaseSummary lease : leasesUpTo(propertyId, referenceDate)) {
+    for (LeaseSummary lease : leasesOf(propertyId)) {
       Arrears arrears = accounts.account(lease.id(), referenceDate).arrears();
       if (!arrears.isEmpty()) {
         result.add(arrears);
@@ -110,7 +110,7 @@ class LedgerServiceImpl implements LedgerService {
     Map<YearMonth, Money> received = new HashMap<>();
     Map<YearMonth, Money> due = new HashMap<>();
     Map<YearMonth, Money> paid = new HashMap<>();
-    for (LeaseSummary lease : leasesUpTo(propertyId, year.atMonth(12).atEndOfMonth())) {
+    for (LeaseSummary lease : leasesOf(propertyId)) {
       List<Payment> leasePayments = payments.findByLease(lease.id());
       for (Payment payment : leasePayments) {
         if (payment.getPaymentDate().getYear() == year.getValue()) {
@@ -166,8 +166,11 @@ class LedgerServiceImpl implements LedgerService {
     return result;
   }
 
-  /** Non-draft leases of the property that started on or before the date, ended ones included. */
-  private List<LeaseSummary> leasesUpTo(long propertyId, LocalDate date) {
-    return leases.leasesOfProperty(propertyId, DateRange.of(BEGINNING, date));
+  /**
+   * All non-draft leases of the property, ended and future ones included: the first rent is often
+   * paid before the lease starts. Callers limit charges and payments by their own dates.
+   */
+  private List<LeaseSummary> leasesOf(long propertyId) {
+    return leases.leasesOfProperty(propertyId, DateRange.from(BEGINNING));
   }
 }

@@ -1,11 +1,12 @@
 package de.immomaster.ledger.internal;
 
-import de.immomaster.lease.LeasePartySummary;
 import de.immomaster.lease.LeaseService;
 import de.immomaster.lease.LeaseSummary;
 import de.immomaster.lease.MonthlyRentComponent;
 import de.immomaster.masterdata.PersonService;
 import de.immomaster.masterdata.PersonSummary;
+import de.immomaster.masterdata.PropertyService;
+import de.immomaster.masterdata.PropertySummary;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.util.Comparator;
@@ -31,6 +32,7 @@ public class AccountStatementQuery {
   private final AllocationService allocation;
   private final LeaseService leases;
   private final PersonService persons;
+  private final PropertyService properties;
 
   AccountStatementQuery(
       LeaseAccounts accounts,
@@ -39,7 +41,8 @@ public class AccountStatementQuery {
       PaymentAllocationRepository allocations,
       AllocationService allocation,
       LeaseService leases,
-      PersonService persons) {
+      PersonService persons,
+      PropertyService properties) {
     this.accounts = accounts;
     this.charges = charges;
     this.payments = payments;
@@ -47,6 +50,7 @@ public class AccountStatementQuery {
     this.allocation = allocation;
     this.leases = leases;
     this.persons = persons;
+    this.properties = properties;
   }
 
   /**
@@ -64,7 +68,7 @@ public class AccountStatementQuery {
       return Optional.empty();
     }
     LeaseSummary lease = found.get();
-    LocalDate day = dayWithinLease(lease, referenceDate);
+    LocalDate day = LeaseDay.within(lease, referenceDate);
     LeaseAccounts.Account account = accounts.account(leaseId, referenceDate);
 
     List<Charge> leaseCharges = charges.findByLease(leaseId);
@@ -84,6 +88,10 @@ public class AccountStatementQuery {
     return Optional.of(
         new AccountStatementData(
             lease,
+            Optional.ofNullable(lease.propertyId())
+                .flatMap(properties::findById)
+                .map(PropertySummary::name)
+                .orElse(null),
             partyNames(leaseId, day),
             components(leaseId, day),
             referenceDate,
@@ -97,36 +105,9 @@ public class AccountStatementQuery {
             payerIban));
   }
 
-  /** The reference date, or the lease's last day if it ended before, or its first day. */
-  private static LocalDate dayWithinLease(LeaseSummary lease, LocalDate referenceDate) {
-    if (lease.endDate() != null && lease.endDate().isBefore(referenceDate)) {
-      return lease.endDate();
-    }
-    return referenceDate.isBefore(lease.startDate()) ? lease.startDate() : referenceDate;
-  }
-
   /** Parties valid on the day, or the last ones before it. */
   private List<String> partyNames(long leaseId, LocalDate day) {
-    List<LeasePartySummary> parties = leases.partiesOf(leaseId);
-    List<LeasePartySummary> valid =
-        parties.stream()
-            .filter(p -> !p.validFrom().isAfter(day))
-            .filter(p -> p.validTo() == null || !p.validTo().isBefore(day))
-            .toList();
-    if (valid.isEmpty()) {
-      LocalDate lastEnd =
-          parties.stream()
-              .map(LeasePartySummary::validTo)
-              .filter(Objects::nonNull)
-              .max(LocalDate::compareTo)
-              .orElse(null);
-      valid = parties.stream().filter(p -> Objects.equals(p.validTo(), lastEnd)).toList();
-    }
-    List<Long> ids =
-        valid.stream()
-            .sorted(Comparator.comparing(LeasePartySummary::role))
-            .map(LeasePartySummary::personId)
-            .toList();
+    List<Long> ids = LeaseDay.personIds(leases.partiesOf(leaseId), day);
     Map<Long, PersonSummary> byId =
         persons.findByIds(ids).stream()
             .collect(Collectors.toMap(PersonSummary::id, Function.identity()));
