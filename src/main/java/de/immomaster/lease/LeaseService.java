@@ -63,6 +63,29 @@ public interface LeaseService {
   List<LeaseDetails> leaseDetailsOfProperty(long propertyId, DateRange period);
 
   /**
+   * The lease units of a property in force on at least one day of the period, one row each, e.g.
+   * for entering consumption values per lease unit and settlement year (F-36). Same lease units as
+   * in {@link #leaseDetailsOfProperty} (not drafts, limited to the lease term, not cut to the
+   * period; use {@link LeaseUnitDetails#activeIn} for the days within the period).
+   *
+   * @param propertyId the property
+   * @param period the period; may be open-ended
+   * @return ordered by rental unit ID, then start, then lease unit ID; empty for an unknown
+   *     property
+   */
+  List<LeaseUnitDetails> leaseUnitsOfProperty(long propertyId, DateRange period);
+
+  /**
+   * Finds a lease unit, e.g. to check that a consumption value is saved for a lease unit of the
+   * right property and rental unit (F-36).
+   *
+   * @param leaseUnitId the lease unit
+   * @return the lease unit with its validity limited to the lease term; empty if it does not exist,
+   *     belongs to a draft, or is never in force within its lease's term
+   */
+  Optional<LeaseUnitDetails> findLeaseUnit(long leaseUnitId);
+
+  /**
    * Rent components of a lease for one month, split where a condition period changes within the
    * month (F-11, BR-04), so the ledger can prorate per R-10. Only days inside the lease term count.
    *
