@@ -1,49 +1,48 @@
 # CODEOWNERS: GitHub requests these reviewers automatically, for information. Review is optional
 # (docs/process/workflow.md §6), except for the architecture owner's section at the end.
 # Later lines win over earlier ones. Team roster: docs/architecture/modules.md
-#   Borys = @Borys-Mukovnin · Krischan = @Krisch2Frisch · Rawand = @rwdlol · Lukas = TODO (not yet invited)
-# TODO Lukas: replace the temporary @Borys-Mukovnin on masterdata/document/admin with Lukas's login.
+#   Borys = @Borys-Mukovnin · Krischan = @Krisch2Frisch · Rawand = @rwdlol · Lukas = @LukH-MC
 
 # ---------------------------------------------------------------------------
 # Module leads (docs/architecture/modules.md)
 # ---------------------------------------------------------------------------
-/src/main/java/de/immomaster/masterdata/     @Borys-Mukovnin
+/src/main/java/de/immomaster/masterdata/     @LukH-MC
 /src/main/java/de/immomaster/lease/          @rwdlol
 /src/main/java/de/immomaster/ledger/         @Borys-Mukovnin
 /src/main/java/de/immomaster/costs/          @Krisch2Frisch
 /src/main/java/de/immomaster/settlement/     @Krisch2Frisch
 /src/main/java/de/immomaster/reporting/      @Borys-Mukovnin
-/src/main/java/de/immomaster/document/       @Borys-Mukovnin
-/src/main/java/de/immomaster/admin/          @rwdlol
-/src/main/java/de/immomaster/common/         @Borys-Mukovnin @Krisch2Frisch @rwdlol
-/src/main/resources/templates/masterdata/    @Borys-Mukovnin
+/src/main/java/de/immomaster/document/       @LukH-MC
+/src/main/java/de/immomaster/admin/          @rwdlol @LukH-MC
+/src/main/java/de/immomaster/common/         @Borys-Mukovnin @Krisch2Frisch @rwdlol @LukH-MC
+/src/main/resources/templates/masterdata/    @LukH-MC
 /src/main/resources/templates/lease/         @rwdlol
 /src/main/resources/templates/ledger/        @Borys-Mukovnin
 /src/main/resources/templates/costs/         @Krisch2Frisch
 /src/main/resources/templates/settlement/    @Krisch2Frisch
 /src/main/resources/templates/reporting/     @Borys-Mukovnin
-/src/main/resources/templates/document/      @Borys-Mukovnin
-/src/main/resources/templates/admin/         @rwdlol
+/src/main/resources/templates/document/      @LukH-MC
+/src/main/resources/templates/admin/         @rwdlol @LukH-MC
 /src/main/resources/db/migration/            @rwdlol
 /src/test/java/de/immomaster/lease/          @rwdlol
 /src/test/java/de/immomaster/ledger/         @Borys-Mukovnin
 /src/test/java/de/immomaster/costs/          @Krisch2Frisch
 /src/test/java/de/immomaster/settlement/     @Krisch2Frisch
 /src/test/java/de/immomaster/reporting/      @Borys-Mukovnin
-/src/test/java/de/immomaster/admin/          @rwdlol
+/src/test/java/de/immomaster/admin/          @rwdlol @LukH-MC
 
 # ---------------------------------------------------------------------------
 # Shared hotspots (tier 2): all leads are informed
 # ---------------------------------------------------------------------------
-/pom.xml                                      @Borys-Mukovnin @Krisch2Frisch @rwdlol
-/src/main/resources/application*.yml          @Borys-Mukovnin @Krisch2Frisch @rwdlol
-/src/main/resources/templates/layout/         @Borys-Mukovnin @Krisch2Frisch @rwdlol
-/src/main/resources/static/                   @Borys-Mukovnin @Krisch2Frisch @rwdlol
-/Dockerfile                                   @Borys-Mukovnin @Krisch2Frisch @rwdlol
-/docker-compose*.yml                          @Borys-Mukovnin @Krisch2Frisch @rwdlol
-/Caddyfile                                    @Borys-Mukovnin @Krisch2Frisch @rwdlol
-/.env.example                                 @Borys-Mukovnin @Krisch2Frisch @rwdlol
-/docs/glossary.md                             @Borys-Mukovnin @Krisch2Frisch @rwdlol
+/pom.xml                                      @Borys-Mukovnin @Krisch2Frisch @rwdlol @LukH-MC
+/src/main/resources/application*.yml          @Borys-Mukovnin @Krisch2Frisch @rwdlol @LukH-MC
+/src/main/resources/templates/layout/         @Borys-Mukovnin @Krisch2Frisch @rwdlol @LukH-MC
+/src/main/resources/static/                   @Borys-Mukovnin @Krisch2Frisch @rwdlol @LukH-MC
+/Dockerfile                                   @Borys-Mukovnin @Krisch2Frisch @rwdlol @LukH-MC
+/docker-compose*.yml                          @Borys-Mukovnin @Krisch2Frisch @rwdlol @LukH-MC
+/Caddyfile                                    @Borys-Mukovnin @Krisch2Frisch @rwdlol @LukH-MC
+/.env.example                                 @Borys-Mukovnin @Krisch2Frisch @rwdlol @LukH-MC
+/docs/glossary.md                             @Borys-Mukovnin @Krisch2Frisch @rwdlol @LukH-MC
 
 # ---------------------------------------------------------------------------
 # Architecture owner: foundations (tier 3) and team rules.
