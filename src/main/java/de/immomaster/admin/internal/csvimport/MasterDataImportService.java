@@ -11,6 +11,7 @@ import de.immomaster.masterdata.RentalUnitService;
 import de.immomaster.masterdata.UnitType;
 import jakarta.validation.Validator;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
@@ -135,7 +136,16 @@ public class MasterDataImportService {
     for (UnitRow unit : plan.units) {
       Long propertyId = propertyIds.get(key(unit.propertyCode()));
       if (propertyId == null) {
-        propertyId = properties.findByCode(unit.propertyCode()).orElseThrow().id();
+        propertyId =
+            properties
+                .findByCode(unit.propertyCode())
+                .orElseThrow(() ->
+                    new BusinessException(
+                        "Die Liegenschaft „"
+                            + unit.propertyCode()
+                            + "“ wurde während des Imports gelöscht. Es wurde nichts"
+                            + " importiert."))
+                .id();
       }
       rentalUnits.create(propertyId, unit.data());
     }
@@ -239,6 +249,7 @@ public class MasterDataImportService {
               null,
               c.date("vermietbar_ab"),
               null);
+      c.required("lage");
       // T-27: "Pflichtfeld bei WOHNUNG"
       c.validate(
           validator,
@@ -251,6 +262,7 @@ public class MasterDataImportService {
 
       if (propertyCode == null) {
         c.error("liegenschaft_kuerzel", "Pflichtfeld");
+        plan.units.add(new UnitRow(null, data));
         continue;
       }
       Optional<PropertySummary> existing = Optional.empty();
@@ -309,6 +321,8 @@ public class MasterDataImportService {
               c.yesNo("lastschrift"),
               null,
               null);
+      c.required("anrede");
+      c.required("vorname");
       c.validate(validator, data, PERSON_COLUMNS, field -> null);
       String number = c.text("personennr");
       if (number == null) {
@@ -337,6 +351,30 @@ public class MasterDataImportService {
     return code.strip().toLowerCase(Locale.ROOT);
   }
 
+  /** By file, row and column as in spec 5.1; whole-file and whole-row errors first. */
+  private static final Comparator<ImportError> ORDER =
+      Comparator.comparing((ImportError e) -> file(e.file()).ordinal())
+          .thenComparing(ImportError::row, Comparator.nullsFirst(Comparator.naturalOrder()))
+          .thenComparing(e -> columnIndex(file(e.file()), e.column()));
+
+  private static CsvFile file(String fileName) {
+    for (CsvFile file : CsvFile.values()) {
+      if (file.fileName().equals(fileName)) {
+        return file;
+      }
+    }
+    throw new IllegalArgumentException(fileName);
+  }
+
+  /** Unknown columns (header errors) after the known ones; the sort keeps their order. */
+  private static int columnIndex(CsvFile file, String column) {
+    if (column == null) {
+      return -1;
+    }
+    int index = file.columns().indexOf(column);
+    return index < 0 ? Integer.MAX_VALUE : index;
+  }
+
   private record UnitRow(String propertyCode, RentalUnitData data) {}
 
   /** What the files contain and what is wrong with them. */
@@ -347,7 +385,9 @@ public class MasterDataImportService {
     final List<PersonData> persons = new ArrayList<>();
 
     ImportReport report(boolean imported) {
-      return new ImportReport(errors, properties.size(), units.size(), persons.size(), imported);
+      List<ImportError> sorted = new ArrayList<>(errors);
+      sorted.sort(ORDER);
+      return new ImportReport(sorted, properties.size(), units.size(), persons.size(), imported);
     }
   }
 }

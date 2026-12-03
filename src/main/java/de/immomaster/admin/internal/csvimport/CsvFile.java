@@ -20,7 +20,7 @@ enum CsvFile {
           "anteil_verbrauch_heizung")),
   RENTAL_UNITS(
       "einheiten.csv",
-      List.of("liegenschaft_kuerzel", "einheit_kuerzel", "typ"),
+      List.of("liegenschaft_kuerzel", "einheit_kuerzel", "typ", "lage"),
       List.of(
           "liegenschaft_kuerzel",
           "einheit_kuerzel",
@@ -30,7 +30,7 @@ enum CsvFile {
           "vermietbar_ab")),
   PERSONS(
       "personen.csv",
-      List.of("personennr", "nachname"),
+      List.of("personennr", "anrede", "vorname", "nachname"),
       List.of(
           "personennr",
           "anrede",
@@ -61,7 +61,7 @@ enum CsvFile {
     return fileName;
   }
 
-  /** Columns the header must contain, because their values are required. */
+  /** Columns the header must contain: the required ones, bold in spec 5.1 (PDF p. 52). */
   List<String> requiredColumns() {
     return requiredColumns;
   }

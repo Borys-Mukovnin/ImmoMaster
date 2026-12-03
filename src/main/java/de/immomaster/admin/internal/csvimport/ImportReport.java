@@ -5,8 +5,8 @@ import java.util.List;
 /**
  * Result of a dry run or an import of the master data files (F-83).
  *
- * @param errors every error of every file, ordered by file, row and column; empty if the files can
- *     be imported
+ * @param errors every error of every file, ordered by file, row and column (as in spec 5.1), errors
+ *     of the whole file or row first; empty if the files can be imported
  * @param properties the number of properties in the files
  * @param rentalUnits the number of rental units in the files
  * @param persons the number of persons in the files

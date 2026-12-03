@@ -26,8 +26,11 @@ final class RowCheck {
   private static final DateTimeFormatter DATE =
       DateTimeFormatter.ofPattern("dd.MM.uuuu").withResolverStyle(ResolverStyle.STRICT);
 
-  /** Plain digits or groups of thousands with dots, optionally a decimal comma. */
-  private static final Pattern NUMBER = Pattern.compile("-?(\\d+|\\d{1,3}(\\.\\d{3})+)(,\\d+)?");
+  /**
+   * Digits with an optional decimal comma (S-04). No thousands separators: "72.500" is rejected
+   * rather than read as 72500.
+   */
+  private static final Pattern NUMBER = Pattern.compile("-?\\d+(,\\d+)?");
 
   /**
    * Street followed by the house number, e.g. "Hauptstraße 12a" or "Am Markt 12-14" (decision
@@ -64,6 +67,13 @@ final class RowCheck {
     return reported.contains(column);
   }
 
+  /** Reports an empty cell of a column that spec 5.1 marks as required. */
+  void required(String column) {
+    if (text(column) == null) {
+      error(column, "Pflichtfeld");
+    }
+  }
+
   /** The stripped text, or null if the cell is empty. */
   String text(String column) {
     return table.get(row, column);
@@ -93,7 +103,7 @@ final class RowCheck {
       error(column, "Ungültige Zahl „" + value + "“: bitte mit Dezimalkomma angeben, z. B. 58,5.");
       return null;
     }
-    return new BigDecimal(number.replace(".", "").replace(',', '.'));
+    return new BigDecimal(number.replace(',', '.'));
   }
 
   /** "J" or "N", empty means no. */
@@ -151,7 +161,14 @@ final class RowCheck {
       if (column != null && hasError(column)) {
         continue;
       }
+      if (column != null && !table.has(column)) {
+        // an optional column the row needs, e.g. wohnflaeche_qm for an apartment
+        table.reportMissingColumn(column, row.number(), errors);
+        continue;
+      }
       String cause = violation.getMessage();
+      // An empty cell can only violate a "required" rule (@NotNull or a cross-field rule like
+      // BR-01); the value rules (@Size, @Positive, ...) don't apply to null.
       if (column != null && text(column) == null) {
         String required = requiredCause.apply(field);
         cause = required == null ? "Pflichtfeld" : required;

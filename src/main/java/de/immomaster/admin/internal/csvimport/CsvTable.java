@@ -1,8 +1,6 @@
 package de.immomaster.admin.internal.csvimport;
 
 import java.io.IOException;
-import java.io.Reader;
-import java.io.StringReader;
 import java.io.UncheckedIOException;
 import java.nio.ByteBuffer;
 import java.nio.charset.CharacterCodingException;
@@ -10,6 +8,8 @@ import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Iterator;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -21,10 +21,13 @@ import org.apache.commons.csv.CSVRecord;
 
 /**
  * A CSV file of the master data import read by the format of S-04: UTF-8 with or without BOM,
- * semicolon, header row. The header is row 1, so the first data row is row 2 (T-27). Empty lines
- * count as rows but are skipped.
+ * semicolon, header row. Rows are numbered like the lines in an editor: the header is row 1 (T-27),
+ * empty lines count but are skipped, and a row starts on the line of its first value (a quoted
+ * value may span lines). A trailing semicolon on every line (common in Excel exports) is ignored.
  */
 final class CsvTable {
+
+  private static final String BOM = "﻿";
 
   private static final CSVFormat FORMAT =
       CSVFormat.DEFAULT.builder().setDelimiter(';').setIgnoreEmptyLines(false).get();
@@ -32,10 +35,15 @@ final class CsvTable {
   /** One data row. */
   record Row(int number, List<String> values) {}
 
+  private record Line(int number, CSVRecord record) {}
+
+  private final CsvFile file;
   private final Map<String, Integer> columns;
   private final List<Row> rows;
+  private final Set<String> missingReported = new HashSet<>();
 
-  private CsvTable(Map<String, Integer> columns, List<Row> rows) {
+  private CsvTable(CsvFile file, Map<String, Integer> columns, List<Row> rows) {
+    this.file = file;
     this.columns = columns;
     this.rows = rows;
   }
@@ -68,31 +76,43 @@ final class CsvTable {
               "Die Datei ist nicht lesbar: sie ist nicht in UTF-8 gespeichert."));
       return null;
     }
-    if (text.startsWith("﻿")) {
+    if (text.startsWith(BOM)) {
       text = text.substring(1);
     }
-    List<CSVRecord> records = new ArrayList<>();
-    try (Reader reader = new StringReader(text);
-        CSVParser parser = CSVParser.parse(reader, FORMAT)) {
-      parser.forEach(records::add);
+    List<Line> lines = new ArrayList<>();
+    try (CSVParser parser = CSVParser.parse(text, FORMAT)) {
+      Iterator<CSVRecord> records = parser.iterator();
+      while (true) {
+        // the lines read so far end the previous record, so this one starts on the next line
+        int start = (int) parser.getCurrentLineNumber() + 1;
+        if (!records.hasNext()) {
+          break;
+        }
+        lines.add(new Line(start, records.next()));
+      }
     } catch (IOException | UncheckedIOException | IllegalStateException e) {
+      int row = lines.isEmpty() ? 1 : lines.getLast().number() + 1;
       errors.add(
           new ImportError(
               file.fileName(),
-              records.size() + 1,
+              row,
               null,
               "Die Datei ist ab dieser Zeile nicht lesbar (fehlerhafte Anführungszeichen?)."));
       return null;
     }
-    if (records.isEmpty() || blank(records.getFirst())) {
+    if (lines.isEmpty() || blank(lines.getFirst().record().toList())) {
       errors.add(
           new ImportError(file.fileName(), 1, null, "Die Kopfzeile mit den Spaltennamen fehlt."));
       return null;
     }
 
+    List<String> header = lines.getFirst().record().toList();
+    int width = header.size();
+    while (width > 1 && header.get(width - 1).isBlank()) {
+      width--;
+    }
     Map<String, Integer> columns = new HashMap<>();
-    CSVRecord header = records.getFirst();
-    for (int i = 0; i < header.size(); i++) {
+    for (int i = 0; i < width; i++) {
       String name = header.get(i).strip().toLowerCase(Locale.ROOT);
       if (name.isEmpty()) {
         errors.add(
@@ -113,32 +133,54 @@ final class CsvTable {
     }
 
     List<Row> rows = new ArrayList<>();
-    for (int i = 1; i < records.size(); i++) {
-      CSVRecord record = records.get(i);
-      int number = i + 1;
-      if (blank(record)) {
+    for (Line line : lines.subList(1, lines.size())) {
+      List<String> values = line.record().toList();
+      if (blank(values)) {
         continue;
       }
-      if (record.size() != header.size()) {
+      if (values.size() > width && blank(values.subList(width, values.size()))) {
+        values = values.subList(0, width);
+      }
+      if (values.size() != width) {
         errors.add(
             new ImportError(
                 file.fileName(),
-                number,
+                line.number(),
                 null,
                 "Die Zeile hat "
-                    + record.size()
+                    + values.size()
                     + " statt "
-                    + header.size()
+                    + width
                     + " Werte (Semikolon zu viel oder zu wenig?)."));
         continue;
       }
-      rows.add(new Row(number, record.toList()));
+      rows.add(new Row(line.number(), values));
     }
-    return new CsvTable(columns, rows);
+    return new CsvTable(file, columns, rows);
   }
 
   List<Row> rows() {
     return rows;
+  }
+
+  /** Whether the header has the column. */
+  boolean has(String column) {
+    return columns.containsKey(column);
+  }
+
+  /**
+   * Reports once per file that an optional column is missing although a row needs it, e.g. {@code
+   * wohnflaeche_qm} for an apartment.
+   */
+  void reportMissingColumn(String column, int row, List<ImportError> errors) {
+    if (missingReported.add(column)) {
+      errors.add(
+          new ImportError(
+              file.fileName(),
+              1,
+              column,
+              "Die Spalte fehlt, wird aber gebraucht (zuerst in Zeile " + row + ")."));
+    }
   }
 
   /**
@@ -155,7 +197,7 @@ final class CsvTable {
     return value.isEmpty() ? null : value;
   }
 
-  private static boolean blank(CSVRecord record) {
-    return record.stream().allMatch(String::isBlank);
+  private static boolean blank(List<String> values) {
+    return values.stream().allMatch(String::isBlank);
   }
 }
