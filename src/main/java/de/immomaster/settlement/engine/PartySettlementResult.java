@@ -12,7 +12,8 @@ import java.util.Objects;
  *
  * @param leaseId the lease (party)
  * @param usagePeriod first to last day the lease used a unit in the period; null if it has no usage
- *     (prepayments only)
+ *     (prepayments only). With a gap in the usage (moved out and back in) the range is longer than
+ *     {@code usageDays}; the letter shows the usage days.
  * @param usageDays distinct days with usage (Nutzungstage), 0 without usage
  * @param lines its share in every cost line it has units in, in the allocation's line order
  * @param costShareUnrounded Σ of its unrounded shares
@@ -23,8 +24,8 @@ import java.util.Objects;
  * @param prepaymentsPaid VZ_IST: Σ paid, credited in the settlement (E-02)
  * @param prepaymentsDue VZ_SOLL: Σ due, informative only (E-02)
  * @param balance VZ_IST − cost share (R-11): &gt; 0 credit, &lt; 0 amount due, 0 settled
- * @param effectiveMonthlyPrepayment cost share / usage days × Tage_P / 12 (R-15), unrounded; 0
- *     without usage
+ * @param effectiveMonthlyPrepayment cost share (the rounded one, R-12) / usage days × Tage_P / 12
+ *     (R-15), the result unrounded; 0 without usage
  */
 public record PartySettlementResult(
     long leaseId,
@@ -74,7 +75,7 @@ public record PartySettlementResult(
   /**
    * VZ_IST − VZ_SOLL, shown informatively (E-02); negative if prepayments are still open.
    *
-   * @return the difference, never positive
+   * @return the difference, never positive because {@link PrepaymentSummary} keeps paid ≤ due
    */
   public Money prepaymentsDifference() {
     return prepaymentsPaid.minus(prepaymentsDue);

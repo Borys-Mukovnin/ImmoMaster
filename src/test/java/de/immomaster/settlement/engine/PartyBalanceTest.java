@@ -290,6 +290,42 @@ class PartyBalanceTest {
   }
 
   @Test
+  @DisplayName("R-12: the parties' rounded shares may also add up to less than the total (as T-09)")
+  void negativeTotalRoundingDifference() {
+    List<EngineUnit> units = new ArrayList<>();
+    List<EngineLeaseUnit> leaseUnits = new ArrayList<>();
+    List<EngineConditionPeriod> conditions = new ArrayList<>();
+    for (long i = 1; i <= 3; i++) {
+      units.add(EngineUnit.of(i, UnitType.APARTMENT, BigDecimal.TEN));
+      leaseUnits.add(new EngineLeaseUnit(10 + i, i, i, BigDecimal.ONE, YEAR_2025));
+      conditions.add(new EngineConditionPeriod(i, YEAR_2025, 1));
+    }
+    SettlementInput thirds =
+        new SettlementInput(
+            1,
+            YEAR_2025,
+            units,
+            leaseUnits,
+            conditions,
+            List.of(item(1, "Grundsteuer", AllocationMethod.NHN, "100.00")),
+            null,
+            null,
+            List.of(),
+            List.of(),
+            List.of());
+
+    SettlementCalculation calc = engine.settle(thirds);
+
+    // 3 × 33.33 = 99.99, but the rounded sum of the unrounded shares is 100.00
+    assertThat(calc.parties())
+        .extracting(PartySettlementResult::costShare)
+        .containsOnly(m("33.33"));
+    assertThat(calc.totals().tenantCostShare()).isEqualTo(m("100.00"));
+    assertThat(calc.totals().roundingDifference()).isEqualTo(m("-0.01"));
+    assertThat(calc.totals().balance()).isEqualTo(m("-100.00"));
+  }
+
+  @Test
   @DisplayName("R-15: vacancy rate = Σ (area × vacancy days) / Σ (area × Tage_P)")
   void vacancyRate() {
     // 40 m² × 181 days / (100 m² × 365 days) = 7,240 / 36,500

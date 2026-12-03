@@ -91,7 +91,7 @@ final class PartyBalancer {
         paid,
         due,
         paid.minus(costShare),
-        effectiveMonthlyPrepayment(unrounded, usageDays));
+        effectiveMonthlyPrepayment(costShare, usageDays));
   }
 
   private DateRange usagePeriod(long leaseId) {
@@ -145,8 +145,7 @@ final class PartyBalancer {
     for (UsageSegment segment : result.vacancySegments()) {
       vacant =
           vacant.add(
-              units
-                  .get(segment.rentalUnitId())
+              unit(units, segment.rentalUnitId())
                   .livingArea()
                   .multiply(segment.share())
                   .multiply(BigDecimal.valueOf(segment.days())));
@@ -160,5 +159,13 @@ final class PartyBalancer {
       return BigDecimal.ZERO;
     }
     return vacant.divide(total, RATE_SCALE, RoundingMode.HALF_UP);
+  }
+
+  private static EngineUnit unit(Map<Long, EngineUnit> units, long rentalUnitId) {
+    EngineUnit unit = units.get(rentalUnitId);
+    if (unit == null) {
+      throw new IllegalStateException("vacancy segment of unknown rental unit " + rentalUnitId);
+    }
+    return unit;
   }
 }

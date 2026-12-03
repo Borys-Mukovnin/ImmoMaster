@@ -9,7 +9,8 @@ import java.util.Objects;
  *
  * @param allocatedCosts Σ allocation amounts of all lines (parties and vacancy), unrounded
  * @param tenantCostShare Σ unrounded cost shares of all parties, rounded to cents (R-12): the
- *     allocatable costs borne by the tenants
+ *     allocatable costs borne by the tenants ("Umlagefähige Kosten" of T-09). It can differ from
+ *     the sum of the parties' rounded cost shares by {@code roundingDifference}
  * @param vacancyShare the vacancy's share of all lines (landlord), unrounded
  * @param co2LandlordShare the landlord's part of the CO2 costs (R-09), unrounded
  * @param prepaymentsPaid Σ VZ_IST of all parties
