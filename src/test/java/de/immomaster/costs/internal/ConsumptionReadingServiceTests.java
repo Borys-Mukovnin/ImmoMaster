@@ -219,6 +219,69 @@ class ConsumptionReadingServiceTests {
     assertThat(events.stream(CostDataChangedEvent.class)).isEmpty();
   }
 
+  private void sql(String statement) {
+    em.flush();
+    em.createNativeQuery(statement).executeUpdate();
+    em.clear();
+  }
+
+  @Test
+  @DisplayName("F-36, E-10: vacancy only within rentable from/until, also for partial shares")
+  void vacancyWithinAvailability() {
+    sql("UPDATE rental_unit SET rentable_until = '2025-09-30' WHERE id = 8812");
+    sql("UPDATE rental_unit SET rentable_from = '2025-04-01' WHERE id = 8813");
+    sql("UPDATE rental_unit SET rentable_until = '2024-12-31' WHERE id = 8815");
+    sql("UPDATE lease_unit SET share = 0.5 WHERE id = 8851");
+
+    assertThat(service.slots(PROPERTY, 2025, WVZ))
+        .extracting(
+            ConsumptionSlot::rentalUnitCode, ConsumptionSlot::leaseNumber, ConsumptionSlot::period)
+        .containsExactly(
+            tuple("W_1", "V-CR-1", DateRange.ofYear(2025)),
+            tuple("W_1", null, DateRange.ofYear(2025)),
+            tuple(
+                "W_2", "V-CR-2", DateRange.of(LocalDate.of(2025, 1, 1), LocalDate.of(2025, 6, 30))),
+            tuple("W_2", null, DateRange.of(LocalDate.of(2025, 7, 1), LocalDate.of(2025, 9, 30))),
+            tuple("W_3", null, DateRange.of(LocalDate.of(2025, 4, 1), LocalDate.of(2025, 12, 31))),
+            tuple("W_4", "V-CR-3", DateRange.ofYear(2025)));
+    // a unit that could not be rented in the year has no vacancy
+    sql(
+        "UPDATE rental_unit SET rentable_from = NULL, rentable_until = '2024-12-31' WHERE id = 8813");
+    assertThatThrownBy(
+            () -> service.saveReadings(PROPERTY, 2025, WVZ, List.of(value(W_3, null, "1"))))
+        .hasMessageContaining("stand im Jahr 2025 nicht leer");
+  }
+
+  @Test
+  @DisplayName("F-36: a value without a user any more is shown as outdated and can only be removed")
+  void outdatedValue() {
+    service.saveReadings(
+        PROPERTY, 2025, WVZ, List.of(value(W_2, null, "12"), value(W_1, LU_1, "100")));
+    // W_2 can no longer be rented after its lease ended, so its vacancy disappears
+    sql("UPDATE rental_unit SET rentable_until = '2025-06-30' WHERE id = 8812");
+
+    List<ConsumptionSlot> slots = service.slots(PROPERTY, 2025, WVZ);
+    assertThat(slots).hasSize(5);
+    assertThat(slots.getLast())
+        .extracting(
+            ConsumptionSlot::rentalUnitCode,
+            ConsumptionSlot::leaseUnitId,
+            s -> s.value().intValue(),
+            ConsumptionSlot::outdated)
+        .containsExactly("W_2", null, 12, true);
+    assertThat(slots.subList(0, 4)).noneMatch(ConsumptionSlot::outdated);
+
+    assertThatThrownBy(
+            () -> service.saveReadings(PROPERTY, 2025, WVZ, List.of(value(W_2, null, "13"))))
+        .hasMessage(
+            "Für den Leerstand der Einheit W_2 gibt es im Jahr 2025 keinen Nutzer mehr; der Wert"
+                + " kann nur noch entfernt werden.");
+
+    service.saveReadings(PROPERTY, 2025, WVZ, List.of(value(W_2, null, null)));
+    assertThat(stored()).extracting(ConsumptionReadingSummary::rentalUnitId).containsExactly(W_1);
+    assertThat(service.slots(PROPERTY, 2025, WVZ)).hasSize(4).noneMatch(ConsumptionSlot::outdated);
+  }
+
   @Test
   @WithMockUser(roles = "MANAGEMENT")
   @DisplayName("F-36: management can read the values but not save them")

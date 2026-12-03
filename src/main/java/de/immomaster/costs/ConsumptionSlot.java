@@ -15,6 +15,8 @@ import java.util.Objects;
  * @param period the days of the year the lease unit was in use, or from the first to the last day
  *     of vacancy
  * @param value the recorded value, or null if none yet
+ * @param outdated true for a stored value whose user no longer exists in the year (e.g. the lease
+ *     was shortened); it can only be removed, and the settlement can't be calculated until then
  */
 public record ConsumptionSlot(
     long rentalUnitId,
@@ -22,7 +24,8 @@ public record ConsumptionSlot(
     Long leaseUnitId,
     String leaseNumber,
     DateRange period,
-    BigDecimal value) {
+    BigDecimal value,
+    boolean outdated) {
 
   /** Validates the slot. */
   public ConsumptionSlot {

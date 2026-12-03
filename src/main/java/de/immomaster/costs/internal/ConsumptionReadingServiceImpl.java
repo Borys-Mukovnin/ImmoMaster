@@ -18,11 +18,11 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 import org.springframework.beans.factory.ObjectProvider;
@@ -80,21 +80,26 @@ class ConsumptionReadingServiceImpl implements ConsumptionReadingService {
   @PreAuthorize("hasAnyRole('ADMIN', 'CLERK', 'MANAGEMENT')")
   public List<ConsumptionSlot> slots(long propertyId, int year, String allocationKeyCode) {
     AllocationKey key = consumptionKey(allocationKeyCode);
-    Map<String, BigDecimal> values = new HashMap<>();
-    for (ConsumptionReading reading : stored(propertyId, year, key)) {
-      values.put(
-          user(reading.getRentalUnitId(), reading.getLeaseUnitId()), reading.getReadingValue());
+    List<RentalUnitSummary> units = rentalUnits.findByProperty(propertyId);
+    Map<String, ConsumptionReading> stored = storedByUser(propertyId, year, key);
+    List<ConsumptionSlot> result = new ArrayList<>();
+    for (ConsumptionSlot user : users(propertyId, year, units)) {
+      ConsumptionReading reading = stored.remove(user(user.rentalUnitId(), user.leaseUnitId()));
+      result.add(
+          new ConsumptionSlot(
+              user.rentalUnitId(),
+              user.rentalUnitCode(),
+              user.leaseUnitId(),
+              user.leaseNumber(),
+              user.period(),
+              reading == null ? null : reading.getReadingValue(),
+              false));
     }
-    return users(propertyId, year).stream()
-        .map(slot ->
-            new ConsumptionSlot(
-                slot.rentalUnitId(),
-                slot.rentalUnitCode(),
-                slot.leaseUnitId(),
-                slot.leaseNumber(),
-                slot.period(),
-                values.get(user(slot.rentalUnitId(), slot.leaseUnitId()))))
-        .toList();
+    Map<Long, String> codes = codes(units);
+    for (ConsumptionReading reading : stored.values()) {
+      result.add(outdated(reading, codes, year));
+    }
+    return result;
   }
 
   @Override
@@ -111,36 +116,46 @@ class ConsumptionReadingServiceImpl implements ConsumptionReadingService {
       throw new BusinessException("Die Liegenschaft wurde nicht gefunden.");
     }
     AllocationKey key = consumptionKey(allocationKeyCode);
+    List<RentalUnitSummary> units = rentalUnits.findByProperty(propertyId);
     Map<String, ConsumptionSlot> allowed = new LinkedHashMap<>();
-    for (ConsumptionSlot slot : users(propertyId, year)) {
+    for (ConsumptionSlot slot : users(propertyId, year, units)) {
       allowed.put(user(slot.rentalUnitId(), slot.leaseUnitId()), slot);
     }
+    Map<String, ConsumptionReading> existing = storedByUser(propertyId, year, key);
+    Map<Long, String> codes = codes(units);
+    // a stored value without a user any more may only be removed
+    existing.forEach((user, reading) -> allowed.putIfAbsent(user, outdated(reading, codes, year)));
+
     Set<String> seen = new HashSet<>();
     for (ConsumptionReadingData reading : data) {
       String user = user(reading.rentalUnitId(), reading.leaseUnitId());
-      if (!allowed.containsKey(user)) {
+      ConsumptionSlot slot = allowed.get(user);
+      if (slot == null) {
         throw new BusinessException(
             reading.leaseUnitId() == null
                 ? "Die Einheit stand im Jahr "
                     + year
-                    + " nicht leer; für ihren Leerstand kann kein"
-                    + " Verbrauchswert erfasst werden."
+                    + " nicht leer; für ihren Leerstand kann kein Verbrauchswert erfasst werden."
                 : "Die Vertragsposition gehört nicht zur Liegenschaft oder war im Jahr "
                     + year
                     + " nicht aktiv.");
       }
+      if (slot.outdated() && reading.value() != null) {
+        throw new BusinessException(
+            "Für "
+                + describe(slot)
+                + " gibt es im Jahr "
+                + year
+                + " keinen Nutzer mehr; der Wert kann nur noch entfernt werden.");
+      }
       if (!seen.add(user)) {
         throw new BusinessException(
-            "Für " + describe(allowed.get(user)) + " ist der Verbrauchswert doppelt angegeben.");
+            "Für " + describe(slot) + " ist der Verbrauchswert doppelt angegeben.");
       }
-      checkValue(reading.value(), allowed.get(user));
+      checkValue(reading.value(), slot);
     }
     lock.getIfAvailable(SettlementLock::none).assertNotLocked(propertyId, DateRange.ofYear(year));
 
-    Map<String, ConsumptionReading> existing = new HashMap<>();
-    for (ConsumptionReading reading : stored(propertyId, year, key)) {
-      existing.put(user(reading.getRentalUnitId(), reading.getLeaseUnitId()), reading);
-    }
     boolean changed = false;
     for (ConsumptionReadingData reading : data) {
       ConsumptionReading stored = existing.get(user(reading.rentalUnitId(), reading.leaseUnitId()));
@@ -181,23 +196,31 @@ class ConsumptionReadingServiceImpl implements ConsumptionReadingService {
     return key;
   }
 
-  private List<ConsumptionReading> stored(long propertyId, int year, AllocationKey key) {
-    return readings.findByPropertyIdAndYearOrderByRentalUnitIdAsc(propertyId, year).stream()
-        .filter(r -> r.getAllocationKey().getId().equals(key.getId()))
-        .toList();
+  /** The stored values of the key, by user, in stored order. */
+  private Map<String, ConsumptionReading> storedByUser(
+      long propertyId, int year, AllocationKey key) {
+    Map<String, ConsumptionReading> result = new LinkedHashMap<>();
+    for (ConsumptionReading reading :
+        readings.findByPropertyIdAndYearOrderByRentalUnitIdAsc(propertyId, year)) {
+      if (reading.getAllocationKey().getId().equals(key.getId())) {
+        result.put(user(reading.getRentalUnitId(), reading.getLeaseUnitId()), reading);
+      }
+    }
+    return result;
   }
 
   /**
    * The users of the year without values: lease units in use, then the vacancy of each unit that
-   * was (partly) vacant on at least one day (E-10), like the users the pre-check (F-41) expects.
+   * was (partly) vacant on at least one day while it could be rented (E-10). Same users as the
+   * settlement engine and its pre-check (F-41).
    */
-  private List<ConsumptionSlot> users(long propertyId, int year) {
-    List<RentalUnitSummary> units = rentalUnits.findByProperty(propertyId);
+  private List<ConsumptionSlot> users(long propertyId, int year, List<RentalUnitSummary> units) {
     if (units.isEmpty()) {
       return List.of();
     }
-    Map<Long, String> codes =
-        units.stream().collect(Collectors.toMap(RentalUnitSummary::id, RentalUnitSummary::code));
+    Map<Long, RentalUnitSummary> byId =
+        units.stream().collect(Collectors.toMap(RentalUnitSummary::id, u -> u));
+    Map<Long, String> codes = codes(units);
     DateRange period = DateRange.ofYear(year);
     List<ConsumptionSlot> slots = new ArrayList<>();
     for (LeaseUnitDetails leaseUnit : leases.leaseUnitsOfProperty(propertyId, period)) {
@@ -212,16 +235,25 @@ class ConsumptionReadingServiceImpl implements ConsumptionReadingService {
                       leaseUnit.leaseUnit().leaseUnitId(),
                       leaseUnit.leaseNumber(),
                       used,
-                      null)));
+                      null,
+                      false)));
     }
     Map<Long, LocalDate[]> vacancy = new LinkedHashMap<>();
     for (UsageSegment segment : occupancy.usageSegments(codes.keySet(), period)) {
-      if (segment.vacantShare().signum() > 0) {
-        vacancy.merge(
-            segment.rentalUnitId(),
-            new LocalDate[] {segment.period().start(), segment.period().end()},
-            (a, b) -> new LocalDate[] {a[0], b[1]});
+      if (segment.vacantShare().signum() <= 0) {
+        continue;
       }
+      // like the settlement engine: vacancy only while the unit can be rented
+      Optional<DateRange> availability = availability(byId.get(segment.rentalUnitId()));
+      Optional<DateRange> vacant =
+          availability.isEmpty()
+              ? Optional.of(segment.period())
+              : segment.period().intersection(availability.get());
+      vacant.ifPresent(days ->
+          vacancy.merge(
+              segment.rentalUnitId(),
+              new LocalDate[] {days.start(), days.end()},
+              (a, b) -> new LocalDate[] {a[0], b[1]}));
     }
     vacancy.forEach((rentalUnitId, days) ->
         slots.add(
@@ -231,12 +263,45 @@ class ConsumptionReadingServiceImpl implements ConsumptionReadingService {
                 null,
                 null,
                 DateRange.of(days[0], days[1]),
-                null)));
+                null,
+                false)));
     slots.sort(
         Comparator.comparing(ConsumptionSlot::rentalUnitCode, String.CASE_INSENSITIVE_ORDER)
             .thenComparing(ConsumptionSlot::isVacancy)
             .thenComparing(s -> s.period().start()));
     return slots;
+  }
+
+  /** Rentable from/until of a unit, or empty if it is not restricted (same as settlement). */
+  private static Optional<DateRange> availability(RentalUnitSummary unit) {
+    if (unit == null || (unit.rentableFrom() == null && unit.rentableUntil() == null)) {
+      return Optional.empty();
+    }
+    LocalDate from = unit.rentableFrom() == null ? LocalDate.MIN : unit.rentableFrom();
+    return Optional.of(new DateRange(from, unit.rentableUntil()));
+  }
+
+  private static Map<Long, String> codes(List<RentalUnitSummary> units) {
+    return units.stream().collect(Collectors.toMap(RentalUnitSummary::id, RentalUnitSummary::code));
+  }
+
+  /** A stored value whose user no longer exists in the year. */
+  private ConsumptionSlot outdated(ConsumptionReading reading, Map<Long, String> codes, int year) {
+    String leaseNumber =
+        reading.getLeaseUnitId() == null
+            ? null
+            : leases
+                .findLeaseUnit(reading.getLeaseUnitId())
+                .map(LeaseUnitDetails::leaseNumber)
+                .orElse("?");
+    return new ConsumptionSlot(
+        reading.getRentalUnitId(),
+        codes.getOrDefault(reading.getRentalUnitId(), "?"),
+        reading.getLeaseUnitId(),
+        leaseNumber,
+        DateRange.ofYear(year),
+        reading.getReadingValue(),
+        true);
   }
 
   private static void checkValue(BigDecimal value, ConsumptionSlot slot) {
@@ -262,8 +327,8 @@ class ConsumptionReadingServiceImpl implements ConsumptionReadingService {
         : "die Einheit " + slot.rentalUnitCode() + " (Vertrag " + slot.leaseNumber() + ")";
   }
 
+  /** The rental unit is part of the key, so a lease unit given with another unit is rejected. */
   private static String user(long rentalUnitId, Long leaseUnitId) {
-    // the rental unit is part of the key, so a lease unit given with another unit is rejected
     return leaseUnitId == null
         ? "vacancy:" + rentalUnitId
         : "leaseUnit:" + rentalUnitId + ":" + leaseUnitId;

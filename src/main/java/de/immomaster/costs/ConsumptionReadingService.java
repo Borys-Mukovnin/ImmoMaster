@@ -16,7 +16,9 @@ public interface ConsumptionReadingService {
   /**
    * Returns the users that need a value for the year, with the value recorded so far: every lease
    * unit of the property in use on at least one day of the year, then every rental unit with
-   * vacancy in the year. Only these can be saved.
+   * vacancy within its rentable from/until in the year (like the settlement engine). Only these can
+   * be saved. Stored values of users that no longer exist follow, marked {@link
+   * ConsumptionSlot#outdated()}, so they can be removed.
    *
    * @param propertyId the property
    * @param year the settlement year
@@ -31,8 +33,8 @@ public interface ConsumptionReadingService {
 
   /**
    * Saves the values of one form submit (bulk save for a property and year). A value replaces the
-   * stored one of the same user; a null value removes it. Users not given are left as they are.
-   * Publishes {@link CostDataChangedEvent} once if anything changed.
+   * stored one of the same user; a null value removes it, also for an outdated value. Users not
+   * given are left as they are. Publishes {@link CostDataChangedEvent} once if anything changed.
    *
    * @param propertyId the property
    * @param year the settlement year (2000–2100)
