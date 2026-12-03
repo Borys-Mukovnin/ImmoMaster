@@ -16,6 +16,8 @@ import de.immomaster.settlement.engine.SettlementCalculation;
 import de.immomaster.settlement.engine.SettlementEngine;
 import de.immomaster.settlement.engine.SettlementInput;
 import java.util.List;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
@@ -25,6 +27,8 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @Transactional
 class SettlementCalculationServiceImpl implements SettlementCalculationService {
+
+  private static final Logger LOG = LoggerFactory.getLogger(SettlementCalculationServiceImpl.class);
 
   private final SettlementPeriodRepository periods;
   private final PartySettlementRepository partySettlements;
@@ -71,7 +75,6 @@ class SettlementCalculationServiceImpl implements SettlementCalculationService {
     precheck.requireCalculable(periodId);
     if (period.getStatus() == SettlementStatus.CALCULATED) {
       reset.resetToOpen(period); // a new run replaces the previous results
-      lines.flush(); // deletes first: Hibernate would insert the new rows before deleting the old
     }
 
     SettlementInput input =
@@ -84,12 +87,17 @@ class SettlementCalculationServiceImpl implements SettlementCalculationService {
       calculation = engine.settle(input);
     } catch (IllegalArgumentException e) {
       // the pre-check rules these out; reaching here means the data changed in between
+      LOG.warn("Engine rejected the input of settlement period {}", periodId, e);
       throw new BusinessException(
           "Die Daten der Periode sind unvollständig. Bitte die Vorprüfung erneut ausführen.", e);
     }
 
-    int stored = store(period, calculation);
     PeriodStatusTransitions.change(period, SettlementStatus.CALCULATED);
+    // Flush the version-checked period update (and the deletes of a previous run) before the new
+    // rows: a concurrent run then fails on optimistic locking (F-85), not on uq_party_settlement,
+    // and Hibernate cannot insert the new rows before deleting the old ones.
+    periods.saveAndFlush(period);
+    int stored = store(period, calculation);
     period.recordControlTotals(calculation.releaseAllowed());
     periods.saveAndFlush(period);
     return new SettlementRunResult(
@@ -126,8 +134,15 @@ class SettlementCalculationServiceImpl implements SettlementCalculationService {
     int stored = 0;
     for (PartySettlementResult party : calculation.parties()) {
       if (party.usageDays() == 0) {
-        // only leases with lease units in the period are collected, so this cannot happen
-        throw new IllegalStateException("lease " + party.leaseId() + " has no usage in the period");
+        // Only leases with lease units in the period are collected, so every party has usage. A
+        // party without usage has no cost share; with paid prepayments it would need a credit
+        // that party_settlement cannot hold (usage days ≥ 1), so the run stops instead.
+        if (party.prepaymentsPaid().isZero()) {
+          continue;
+        }
+        throw new BusinessException(
+            "Ein Mietvertrag hat Vorauszahlungen, aber keine Nutzung im Abrechnungszeitraum. Bitte"
+                + " die Vertragspositionen prüfen.");
       }
       PartySettlement settlement =
           partySettlements.save(

@@ -2,6 +2,7 @@ package de.immomaster.settlement.internal;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
@@ -20,6 +21,7 @@ import de.immomaster.costs.InMemoryCostService;
 import de.immomaster.ledger.ChargeType;
 import de.immomaster.ledger.LedgerService;
 import de.immomaster.ledger.PrepaymentSummary;
+import de.immomaster.settlement.PrecheckService;
 import de.immomaster.settlement.SettlementCalculationService;
 import de.immomaster.settlement.SettlementRunResult;
 import de.immomaster.settlement.SettlementStatus;
@@ -75,7 +77,26 @@ class SettlementCalculationTests {
           .withCostItems(
               item(9751, 9701, AllocationMethod.NHN, false, "1000.00"),
               item(9752, 9703, AllocationMethod.FEST, false, "200.00"),
-              item(9753, 9704, AllocationMethod.NHN, true, "166.12"))
+              item(9753, 9704, AllocationMethod.NHN, true, "166.12"),
+              new CostItemSummary(
+                  9755,
+                  9705,
+                  2025,
+                  1,
+                  "Gartenpflege",
+                  1,
+                  true,
+                  false,
+                  "Gartenpflege",
+                  null,
+                  null,
+                  null,
+                  "NHN",
+                  "NHN",
+                  AllocationMethod.NHN,
+                  BigDecimal.ONE,
+                  0,
+                  Money.ZERO))
           .withHeatingCostSplit(heating(9702))
           .withHeatingCostSplit(heating(9704))
           .withConsumptionReadings(
@@ -123,6 +144,7 @@ class SettlementCalculationTests {
   @Autowired PartySettlementRepository partySettlements;
   @Autowired SettlementLineRepository lines;
   @Autowired PeriodResetService reset;
+  @Autowired PrecheckService precheck;
   @Autowired EntityManager em;
 
   @BeforeEach
@@ -194,8 +216,8 @@ class SettlementCalculationTests {
         .extracting(
             SettlementLine::getLineKind, SettlementLine::getCostItemId, SettlementLine::getKeyCode)
         .containsExactlyInAnyOrder(
-            org.assertj.core.groups.Tuple.tuple(CostShareKind.HEATING_BASE, null, "NHN"),
-            org.assertj.core.groups.Tuple.tuple(CostShareKind.HEATING_CONSUMPTION, null, "WVZ"));
+            tuple(CostShareKind.HEATING_BASE, null, "NHN"),
+            tuple(CostShareKind.HEATING_CONSUMPTION, null, "WVZ"));
   }
 
   @Test
@@ -205,13 +227,23 @@ class SettlementCalculationTests {
     run(period);
     SettlementPeriod calculated = periods.findById(period.getId()).orElseThrow();
 
+    when(ledger.prepaymentsFor(eq(LEASE), any()))
+        .thenReturn(
+            List.of(
+                new PrepaymentSummary(
+                    ChargeType.PREPAYMENT_OPERATING, Money.of("960.00"), Money.of("950.00"))));
+
     SettlementRunResult again = calculation.calculate(calculated.getId(), calculated.getVersion());
     em.flush();
     em.clear();
 
     assertThat(again.period().status()).isEqualTo(SettlementStatus.CALCULATED);
     assertThat(partySettlements.findBySettlementPeriodIdOrderByLeaseIdAsc(period.getId()))
-        .hasSize(1);
+        .singleElement()
+        .satisfies(p -> {
+          assertThat(p.getPrepaymentPaid()).isEqualTo(Money.of("950.00"));
+          assertThat(p.getBalance()).isEqualTo(Money.of("350.00"));
+        });
     assertThat(lines.findByPeriodId(period.getId())).hasSize(1);
   }
 
@@ -228,6 +260,32 @@ class SettlementCalculationTests {
   }
 
   @Test
+  @DisplayName(
+      "F-41: the run is refused while a warning is unconfirmed, and runs once it is confirmed")
+  void unconfirmedWarningRefuses() {
+    SettlementPeriod period = open(9705);
+
+    assertThatThrownBy(() -> calculation.calculate(period.getId(), period.getVersion()))
+        .isInstanceOf(BusinessException.class)
+        .hasMessage("Eine Warnung der Vorprüfung ist noch nicht bestätigt.");
+
+    precheck.confirmWarnings(period.getId(), List.of("INVOICES:none:9755"));
+    em.flush();
+    SettlementPeriod confirmed = periods.findById(period.getId()).orElseThrow();
+    SettlementRunResult result = run(confirmed);
+
+    assertThat(result.period().status()).isEqualTo(SettlementStatus.CALCULATED);
+    assertThat(result.partyCount()).isEqualTo(1);
+  }
+
+  @Test
+  @WithMockUser(username = "admin", roles = "ADMIN")
+  @DisplayName("F-42: administrators may run the calculation")
+  void adminMayCalculate() {
+    assertThat(run(open(9701)).period().status()).isEqualTo(SettlementStatus.CALCULATED);
+  }
+
+  @Test
   @DisplayName("R-13, UC-10 4b: a violated control total is stored; the release stays blocked")
   void problemsBlockRelease() {
     SettlementPeriod period = open(9704);
@@ -241,7 +299,9 @@ class SettlementCalculationTests {
   }
 
   @Test
-  @DisplayName("2.3.3: a cost data change after the run resets the period and discards the results")
+  @DisplayName(
+      "2.3.3: resetting after a cost data change discards the run's results (the event wiring"
+          + " is covered by PeriodResetListenerTests)")
   void costChangeResets() {
     SettlementPeriod period = open(9701);
     run(period);
