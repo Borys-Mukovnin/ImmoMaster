@@ -115,11 +115,11 @@
       <button type="submit" class="btn btn-outline-primary" th:disabled="${!canCalculate}"
               th:text="${overview == null} ? 'Berechnen' : 'Neu berechnen'">Neu berechnen</button>
     </form>
-    <th:block sec:authorize="hasAnyRole('ADMIN','CLERK')">
-      <!--/* Check report (#99) and release (step 5) follow in their own changes. */-->
-      <span class="btn btn-outline-secondary disabled" aria-disabled="true">Prüfbericht (PDF)</span>
-      <span class="btn btn-primary disabled ms-auto" aria-disabled="true">Weiter zur Freigabe ›</span>
-    </th:block>
+    <!--/* The check report (#99) follows in its own change. */-->
+    <span class="btn btn-outline-secondary disabled" aria-disabled="true"
+          sec:authorize="hasAnyRole('ADMIN','CLERK')">Prüfbericht (PDF)</span>
+    <a class="btn btn-primary ms-auto" th:if="${overview != null}"
+       th:href="@{/settlements/{id}/release(id=${period.id})}">Weiter zur Freigabe ›</a>
   </div>
 </th:block>
 </body>
