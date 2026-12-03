@@ -24,6 +24,12 @@ public interface PaymentRepository extends JpaRepository<Payment, Long> {
   @Query("SELECT p FROM Payment p WHERE p.leaseId = :leaseId ORDER BY p.paymentDate, p.id")
   List<Payment> findByLease(@Param("leaseId") long leaseId);
 
+  /** Leases with payments that still have an IBAN or a remittance text (F-82). */
+  @Query(
+      "SELECT DISTINCT p.leaseId FROM Payment p WHERE p.leaseId IS NOT NULL"
+          + " AND (p.payerIban IS NOT NULL OR p.remittanceInfo IS NOT NULL)")
+  List<Long> leasesWithPersonalData();
+
   /**
    * Removes the personal data in all revisions of the payments of a lease, like {@link
    * Payment#anonymize}, also in those from before the payment was assigned to the lease. Envers has

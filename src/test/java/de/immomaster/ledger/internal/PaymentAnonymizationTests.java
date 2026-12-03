@@ -1,10 +1,13 @@
-package de.immomaster.ledger;
+package de.immomaster.ledger.internal;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.awaitility.Awaitility.await;
 
 import de.immomaster.TestcontainersConfiguration;
 import de.immomaster.common.iban.IbanCipher;
+import de.immomaster.lease.LeaseAnonymizationService;
+import java.time.Duration;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.AfterEach;
@@ -15,13 +18,12 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * {@link PaymentAnonymizationService} with real commits, because Envers writes its history only
- * then. The data is committed and removed again after each test.
+ * {@link PaymentAnonymizer} and its trigger with real commits, because Envers writes its history
+ * only then. The data is committed and removed again after each test.
  */
 @SpringBootTest(
     properties = "immomaster.common.iban-encryption-key=" + PaymentAnonymizationTests.KEY)
@@ -39,7 +41,9 @@ class PaymentAnonymizationTests {
   private static final int REVISION_OPEN = 1_820_001;
   private static final int REVISION_ASSIGNED = 1_820_002;
 
-  @Autowired PaymentAnonymizationService service;
+  @Autowired PaymentAnonymizer anonymizer;
+  @Autowired PaymentAnonymizationTrigger trigger;
+  @Autowired LeaseAnonymizationService leases;
   @Autowired JdbcTemplate jdbc;
   @Autowired TransactionTemplate tx;
 
@@ -55,6 +59,7 @@ class PaymentAnonymizationTests {
           lease,
           "V-PA-" + lease);
     }
+    jdbc.update("UPDATE lease SET anonymized_on = '2026-12-03' WHERE id = ?", LEASE);
     insertPayment(PAYMENT, LEASE, iban, "Miete Erika Beispiel");
     insertPayment(PAYMENT_WITHOUT_DATA, LEASE, null, null);
     insertPayment(OTHER_PAYMENT, OTHER_LEASE, iban, "Miete Max Muster");
@@ -71,14 +76,14 @@ class PaymentAnonymizationTests {
     jdbc.update("DELETE FROM payment_aud WHERE id BETWEEN ? AND ?", PAYMENT, OTHER_PAYMENT);
     jdbc.update("DELETE FROM payment WHERE id BETWEEN ? AND ?", PAYMENT, OTHER_PAYMENT);
     jdbc.update("DELETE FROM lease WHERE id IN (?, ?)", LEASE, OTHER_LEASE);
+    jdbc.update("DELETE FROM lease_aud WHERE id IN (?, ?)", LEASE, OTHER_LEASE);
     jdbc.update("DELETE FROM revinfo WHERE rev IN (?, ?)", REVISION_OPEN, REVISION_ASSIGNED);
   }
 
   @Test
-  @WithMockUser(roles = "ADMIN")
   @DisplayName("F-82, T-24: no IBAN or remittance text is left in the payments or their history")
   void removesPersonalDataFromPaymentsAndHistory() {
-    assertThat(service.anonymizePayments(LEASE)).as("payments with personal data").isEqualTo(1);
+    assertThat(anonymizer.anonymize(LEASE)).as("payments with personal data").isEqualTo(1);
 
     assertThat(personalData(PAYMENT))
         .as("current row, both old revisions and the one Envers wrote at commit")
@@ -87,10 +92,9 @@ class PaymentAnonymizationTests {
   }
 
   @Test
-  @WithMockUser(roles = "ADMIN")
   @DisplayName("F-82: amount, date, designation and lease of the payment stay")
   void keepsTheBooking() {
-    service.anonymizePayments(LEASE);
+    anonymizer.anonymize(LEASE);
 
     assertThat(
             jdbc.queryForObject(
@@ -103,10 +107,9 @@ class PaymentAnonymizationTests {
   }
 
   @Test
-  @WithMockUser(roles = "ADMIN")
   @DisplayName("F-82: payments of other leases are not touched")
   void leavesOtherLeasesAlone() {
-    service.anonymizePayments(LEASE);
+    anonymizer.anonymize(LEASE);
 
     assertThat(personalData(OTHER_PAYMENT))
         .hasSize(2)
@@ -114,22 +117,20 @@ class PaymentAnonymizationTests {
   }
 
   @Test
-  @WithMockUser(roles = "ADMIN")
   @DisplayName("F-82: a second run and an unknown lease change nothing")
   void isIdempotent() {
-    service.anonymizePayments(LEASE);
+    anonymizer.anonymize(LEASE);
 
-    assertThat(service.anonymizePayments(LEASE)).isZero();
-    assertThat(service.anonymizePayments(99_999_999)).isZero();
+    assertThat(anonymizer.anonymize(LEASE)).isZero();
+    assertThat(anonymizer.anonymize(99_999_999)).isZero();
     assertThat(personalData(PAYMENT)).as("no further revision").hasSize(4);
   }
 
   @Test
-  @WithMockUser(roles = "ADMIN")
   @DisplayName("F-82: joins the caller's transaction; a rollback keeps payments and history")
   void rollsBackWithTheCaller() {
     tx.executeWithoutResult(status -> {
-      service.anonymizePayments(LEASE);
+      anonymizer.anonymize(LEASE);
       status.setRollbackOnly();
     });
 
@@ -139,11 +140,47 @@ class PaymentAnonymizationTests {
   }
 
   @Test
-  @WithMockUser(roles = {"CLERK", "MANAGEMENT"})
-  @DisplayName("F-82, 3.3.1: only administrators may anonymize")
-  void onlyForAdmins() {
-    assertThatThrownBy(() -> service.anonymizePayments(LEASE))
-        .isInstanceOf(AccessDeniedException.class);
+  @DisplayName("F-82: a lease that is not anonymized keeps the data of its payments")
+  void onlyAnonymizedLeases() {
+    jdbc.update("UPDATE lease SET anonymized_on = NULL WHERE id = ?", LEASE);
+
+    assertThat(anonymizer.anonymize(LEASE)).isZero();
+    assertThat(anonymizer.pendingLeases()).doesNotContain(LEASE);
+    assertThat(personalData(PAYMENT))
+        .hasSize(3)
+        .allSatisfy(row -> assertThat(row.values()).doesNotContainNull());
+  }
+
+  @Test
+  @WithMockUser(roles = "ADMIN")
+  @DisplayName("F-82, T-24: anonymizing the lease anonymizes its payments after the commit")
+  void followsTheLease() {
+    jdbc.update("UPDATE lease SET anonymized_on = NULL WHERE id = ?", LEASE);
+
+    leases.anonymizeLease(LEASE, LocalDate.of(2026, 12, 3));
+
+    await()
+        .atMost(Duration.ofSeconds(10))
+        .untilAsserted(() ->
+            assertThat(personalData(PAYMENT))
+                .hasSize(4)
+                .allSatisfy(row -> assertThat(row.values()).containsOnlyNulls()));
+  }
+
+  @Test
+  @DisplayName("F-82: the daily run finds payments assigned to an already anonymized lease")
+  void dailyRunFindsLaterPayments() {
+    trigger.run();
+    jdbc.update(
+        "UPDATE payment SET remittance_info = 'Nachzahlung Erika Beispiel' WHERE id = ?",
+        PAYMENT_WITHOUT_DATA);
+    assertThat(anonymizer.pendingLeases()).contains(LEASE).doesNotContain(OTHER_LEASE);
+
+    trigger.run();
+
+    assertThat(anonymizer.pendingLeases()).doesNotContain(LEASE);
+    assertThat(personalData(PAYMENT_WITHOUT_DATA))
+        .allSatisfy(row -> assertThat(row.values()).containsOnlyNulls());
   }
 
   private void insertPayment(long id, long leaseId, String iban, String remittanceInfo) {

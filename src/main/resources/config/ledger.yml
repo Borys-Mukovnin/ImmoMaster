@@ -10,3 +10,6 @@ immomaster:
     # first settlement year in ImmoMaster (T-09). Set it before the leases are entered or imported: lowering it
     # later creates the charges of the added months, raising it removes none.
     charges-from: "2025-01"
+    # F-82: anonymizes payments of anonymized leases that the event after the deletion run missed.
+    payment-anonymization-cron: "0 30 1 * * *"
+    payment-anonymization-zone: Europe/Berlin

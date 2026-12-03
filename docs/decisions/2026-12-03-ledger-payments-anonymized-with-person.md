@@ -20,13 +20,15 @@ Payments hold the payer's IBAN and the remittance text, which often contains the
 - The fields are emptied in `payment` and in all revisions in `payment_aud`, as masterdata and lease do it
   ([person history](2026-12-03-masterdata-person-history-anonymized.md)).
 - Amount, date, designation, lease and allocations stay, so balances and settlements don't change.
-- The deletion run (admin, #44) calls `PaymentAnonymizationService.anonymizePayments(leaseId)` in the same transaction
-  as the anonymization of lease and persons.
+- The deletion run (admin, #44) doesn't call ledger, which the module rules forbid. lease publishes
+  `LeaseAnonymizedEvent`, and ledger anonymizes the payments right after the commit. A daily run in ledger makes up for
+  failed events and covers payments that are assigned to an already anonymized lease.
 
 ## Consequences
-- After the run, the account statement in the application shows these payments without a remittance text. Whoever needs
-  the full statement for 10 years has to archive it as a PDF or keep the bank's statement.
-- Payments that were never assigned to a lease are not covered: the deletion run finds its candidates through leases.
-  They have to be clarified first (UC-07 2a).
-- A new personal field in `payment` must be added to `Payment.anonymize`, `Payment.hasPersonalData` and
-  `PaymentRepository.anonymizeHistory`.
+- Payments are not part of the deletion run's transaction. If their anonymization fails, it happens a day later at most.
+- The account statement in the application then shows these payments without remittance text and IBAN. A statement
+  that must be kept for 10 years has to be archived **before** the run is confirmed. ImmoMaster doesn't do that yet
+  (#200).
+- Payments that were never assigned to a lease are not covered (#201).
+- A new personal field in `payment` must be added to `Payment.anonymize`, `Payment.hasPersonalData`,
+  `PaymentRepository.leasesWithPersonalData` and `PaymentRepository.anonymizeHistory`.
