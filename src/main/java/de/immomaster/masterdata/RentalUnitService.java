@@ -1,10 +1,18 @@
 package de.immomaster.masterdata;
 
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotNull;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
-/** Read access to rental units and their blocks (F-02) for other modules. */
+/**
+ * Rental units (Mieteinheiten) and their blocks (F-02): lookups for other modules and the
+ * maintenance used by the unit pages and the CSV import (F-83).
+ *
+ * <p>ADMIN and CLERK write (3.3.1). Every successful write publishes a {@link
+ * RentalUnitChangedEvent}.
+ */
 public interface RentalUnitService {
 
   /**
@@ -13,6 +21,13 @@ public interface RentalUnitService {
    * @return the unit, or empty if no unit has this ID
    */
   Optional<RentalUnitSummary> findById(long rentalUnitId);
+
+  /**
+   * Returns a rental unit with all its fields and blocks for editing.
+   *
+   * @return the unit, or empty if no unit has this ID
+   */
+  Optional<RentalUnitDetails> findDetails(long rentalUnitId);
 
   /**
    * Finds several rental units at once, e.g. to check that all units of a lease belong to the same
@@ -28,4 +43,84 @@ public interface RentalUnitService {
    * @return the units, empty if the property has none or does not exist
    */
   List<RentalUnitSummary> findByProperty(long propertyId);
+
+  /**
+   * Creates a rental unit. It stays in its property for good, because all units of a lease must
+   * belong to the same property (BR-02).
+   *
+   * @param propertyId the property
+   * @param data the fields, validated with German field messages (BR-01, BR-11)
+   * @return the ID of the new unit
+   * @throws jakarta.validation.ConstraintViolationException if a field is invalid
+   * @throws de.immomaster.common.error.BusinessException with a German message if the property does
+   *     not exist or already has a unit with this code
+   */
+  long create(long propertyId, @NotNull @Valid RentalUnitData data);
+
+  /**
+   * Changes all fields of a rental unit. Its blocks stay as they are.
+   *
+   * @param rentalUnitId the unit
+   * @param data the new fields, validated as in {@link #create}
+   * @param expectedVersion the version the user started from (F-85)
+   * @throws jakarta.validation.ConstraintViolationException if a field is invalid
+   * @throws de.immomaster.common.error.BusinessException with a German message if the unit does not
+   *     exist or the property has another unit with this code
+   * @throws org.springframework.dao.OptimisticLockingFailureException if someone else changed the
+   *     unit in the meantime
+   */
+  void update(long rentalUnitId, @NotNull @Valid RentalUnitData data, long expectedVersion);
+
+  /**
+   * Deletes a rental unit without dependent data, together with its blocks. One with leases or
+   * consumption values must get a "vermietbar bis" date instead (BR-10).
+   *
+   * @param rentalUnitId the unit
+   * @param expectedVersion the version the user started from (F-85)
+   * @throws de.immomaster.common.error.BusinessException with a German message if the unit does not
+   *     exist or still has dependent data
+   * @throws org.springframework.dao.OptimisticLockingFailureException if someone else changed the
+   *     unit in the meantime
+   */
+  void delete(long rentalUnitId, long expectedVersion);
+
+  /**
+   * Blocks a rental unit for a period, e.g. for a renovation. Existing leases are not checked, and
+   * blocks may overlap.
+   *
+   * @param rentalUnitId the unit
+   * @param data period and reason, validated with German field messages (BR-11)
+   * @return the ID of the new block
+   * @throws jakarta.validation.ConstraintViolationException if a field is invalid
+   * @throws de.immomaster.common.error.BusinessException with a German message if the unit does not
+   *     exist
+   */
+  long addBlock(long rentalUnitId, @NotNull @Valid UnitBlockData data);
+
+  /**
+   * Changes period and reason of a block.
+   *
+   * @param blockId the block
+   * @param data the new fields, validated as in {@link #addBlock}
+   * @param expectedVersion the version of the block the user started from (F-85)
+   * @throws jakarta.validation.ConstraintViolationException if a field is invalid
+   * @throws de.immomaster.common.error.BusinessException with a German message if the block does
+   *     not exist
+   * @throws org.springframework.dao.OptimisticLockingFailureException if someone else changed the
+   *     block in the meantime
+   */
+  void updateBlock(long blockId, @NotNull @Valid UnitBlockData data, long expectedVersion);
+
+  /**
+   * Removes a block, so the unit can be rented again in that period. To end it early, change its
+   * last day with {@link #updateBlock} instead.
+   *
+   * @param blockId the block
+   * @param expectedVersion the version of the block the user started from (F-85)
+   * @throws de.immomaster.common.error.BusinessException with a German message if the block does
+   *     not exist
+   * @throws org.springframework.dao.OptimisticLockingFailureException if someone else changed the
+   *     block in the meantime
+   */
+  void removeBlock(long blockId, long expectedVersion);
 }

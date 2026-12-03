@@ -13,6 +13,11 @@ interface RentalUnitRepository extends JpaRepository<RentalUnit, Long> {
 
   List<RentalUnit> findByPropertyIdOrderByCodeAsc(Long propertyId);
 
+  /** Units of the property with this code in any case; normally at most one (BR-01). */
+  @Query(
+      "select u from RentalUnit u where u.propertyId = :propertyId and lower(u.code) = lower(:code)")
+  List<RentalUnit> findByCode(long propertyId, String code);
+
   /** Sum of the living areas, {@code null} if no unit has one. */
   @Query("select sum(u.livingArea) from RentalUnit u where u.propertyId = :propertyId")
   BigDecimal sumLivingArea(long propertyId);
