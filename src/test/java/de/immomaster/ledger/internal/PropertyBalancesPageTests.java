@@ -1,6 +1,8 @@
 package de.immomaster.ledger.internal;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.Mockito.verify;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.anonymous;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -9,6 +11,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import de.immomaster.TestcontainersConfiguration;
 import de.immomaster.common.audit.AuditEvent;
+import de.immomaster.ledger.web.ExportAudit;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
@@ -27,6 +30,7 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.security.test.context.support.WithMockUser;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.context.event.ApplicationEvents;
 import org.springframework.test.context.event.RecordApplicationEvents;
 import org.springframework.test.context.jdbc.Sql;
@@ -60,6 +64,7 @@ class PropertyBalancesPageTests {
   }
 
   @Autowired MockMvc mvc;
+  @MockitoSpyBean ExportAudit exportAudit;
   @Autowired MonthlyChargeService monthlyCharges;
   @Autowired PaymentService paymentService;
   @Autowired ApplicationEvents events;
@@ -202,6 +207,11 @@ class PropertyBalancesPageTests {
     assertThat(events.stream(AuditEvent.class))
         .anyMatch(
             e -> e.action().equals("EXPORT_CREATED") && e.objectType().equals("PropertyBalances"));
+    // Through ExportAudit, so it is published in a transaction and reaches the audit log (#215).
+    verify(exportAudit)
+        .record(
+            argThat(e ->
+                e.action().equals("EXPORT_CREATED") && e.objectType().equals("PropertyBalances")));
   }
 
   @Test

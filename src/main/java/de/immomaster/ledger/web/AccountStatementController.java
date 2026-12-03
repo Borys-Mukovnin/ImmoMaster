@@ -12,7 +12,6 @@ import java.time.ZoneId;
 import java.util.List;
 import java.util.Map;
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -37,13 +36,13 @@ class AccountStatementController {
   private static final ZoneId BERLIN = ZoneId.of("Europe/Berlin");
 
   private final AccountStatementQuery query;
-  private final ApplicationEventPublisher events;
+  private final ExportAudit exportAudit;
   private final Clock clock;
 
   AccountStatementController(
-      AccountStatementQuery query, ApplicationEventPublisher events, ObjectProvider<Clock> clock) {
+      AccountStatementQuery query, ExportAudit exportAudit, ObjectProvider<Clock> clock) {
     this.query = query;
-    this.events = events;
+    this.exportAudit = exportAudit;
     this.clock = clock.getIfAvailable(() -> Clock.system(BERLIN));
   }
 
@@ -124,17 +123,17 @@ class AccountStatementController {
     Journal journal =
         AccountStatementView.filter(
             AccountStatementView.journal(data), period.from(), period.to(), Side.parse(side), q, 0);
-    // F-81: exports of personal and financial data are logged with user and time.
-    events.publishEvent(
+    String csv =
+        AccountStatementView.csv(journal.matching(), title(data), period.from(), period.to());
+    // F-81: log the export (user, time) once the CSV is built.
+    exportAudit.record(
         AuditEvent.of("EXPORT_CREATED", "AccountStatement", leaseId, principal.getName())
             .withDetails(
                 Map.of(
                     "from", period.from().toString(),
                     "to", period.to().toString(),
                     "rows", Integer.toString(journal.totalRows()))));
-    return CsvDownload.of(
-        "kontoauszug-" + data.lease().leaseNumber() + ".csv",
-        AccountStatementView.csv(journal.matching(), title(data), period.from(), period.to()));
+    return CsvDownload.of("kontoauszug-" + data.lease().leaseNumber() + ".csv", csv);
   }
 
   private AccountStatementData load(long leaseId, LocalDate date) {
