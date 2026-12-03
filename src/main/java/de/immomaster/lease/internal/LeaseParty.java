@@ -51,6 +51,16 @@ public class LeaseParty extends LeaseEntity {
     this.lease = lease;
   }
 
+  /** Sets the last day as a party (F-12); the entry stays in the history. */
+  void endOn(LocalDate validTo) {
+    this.validTo = validTo;
+  }
+
+  /** Corrects a role that was entered wrong (F-12). For a role change there is a new entry. */
+  void correctRole(PartyRole partyRole) {
+    this.partyRole = partyRole;
+  }
+
   public Lease getLease() {
     return lease;
   }

@@ -15,7 +15,6 @@ import de.immomaster.lease.LeaseSummary;
 import de.immomaster.lease.LeaseType;
 import de.immomaster.lease.RentComponentType;
 import jakarta.persistence.EntityManager;
-import jakarta.persistence.LockModeType;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
@@ -27,7 +26,6 @@ import java.util.Objects;
 import java.util.Set;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.ApplicationEventPublisher;
-import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -49,19 +47,19 @@ class ConditionChangeServiceImpl implements ConditionChangeService {
 
   private static final DateTimeFormatter GERMAN_DATE = DateTimeFormatter.ofPattern("dd.MM.yyyy");
 
-  private final LeaseRepository leases;
+  private final ActiveLeases activeLeases;
   private final LeaseService leaseQueries;
   private final ObjectProvider<SettlementLock> settlementLock;
   private final ApplicationEventPublisher events;
   private final EntityManager em;
 
   ConditionChangeServiceImpl(
-      LeaseRepository leases,
+      ActiveLeases activeLeases,
       LeaseService leaseQueries,
       ObjectProvider<SettlementLock> settlementLock,
       ApplicationEventPublisher events,
       EntityManager em) {
-    this.leases = leases;
+    this.activeLeases = activeLeases;
     this.leaseQueries = leaseQueries;
     this.settlementLock = settlementLock;
     this.events = events;
@@ -73,28 +71,7 @@ class ConditionChangeServiceImpl implements ConditionChangeService {
   @PreAuthorize("hasAnyRole('ADMIN', 'CLERK')")
   public LeaseSaveResult changeConditions(
       long leaseId, long expectedVersion, ConditionChangeData data) {
-    Lease lease =
-        leases
-            .findById(leaseId)
-            .orElseThrow(() -> new BusinessException("Der Mietvertrag existiert nicht."));
-    if (lease.getVersion() != expectedVersion) {
-      throw new ObjectOptimisticLockingFailureException(Lease.class, leaseId);
-    }
-    // F-85: the lease version locks the whole aggregate (see Lease); raise it now, so the version
-    // returned to the form is the committed one and a concurrent change is rejected here.
-    em.lock(lease, LockModeType.PESSIMISTIC_FORCE_INCREMENT);
-    if (lease.isDraft()) {
-      throw new BusinessException(
-          "Vertrag "
-              + lease.getLeaseNumber()
-              + " ist ein Entwurf. Seine Konditionen werden im Assistenten geändert.");
-    }
-    if (lease.getAnonymizedOn() != null) {
-      throw new BusinessException(
-          "Vertrag "
-              + lease.getLeaseNumber()
-              + " ist anonymisiert und kann nicht geändert werden.");
-    }
+    Lease lease = activeLeases.loadForChange(leaseId, expectedVersion);
     List<String> warnings = check(lease, data);
 
     ConditionPeriod current = periodOn(lease, data.validFrom());
