@@ -2,6 +2,7 @@ package de.immomaster.reporting;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.never;
@@ -14,7 +15,12 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import de.immomaster.TestcontainersConfiguration;
+import de.immomaster.common.DateRange;
 import de.immomaster.common.Money;
+import de.immomaster.lease.OccupancyLease;
+import de.immomaster.lease.OccupancyOverviewService;
+import de.immomaster.lease.UnitOccupancy;
+import de.immomaster.lease.UnitStatus;
 import de.immomaster.masterdata.Address;
 import de.immomaster.masterdata.PropertyService;
 import de.immomaster.masterdata.PropertySummary;
@@ -67,6 +73,7 @@ class DashboardPageTests {
   @MockitoBean AlertService alerts;
   @MockitoBean PropertyService properties;
   @MockitoBean ArrearsService arrears;
+  @MockitoBean OccupancyOverviewService occupancy;
 
   @Test
   @DisplayName(
@@ -321,6 +328,151 @@ class DashboardPageTests {
     mvc.perform(get("/dashboard/export"))
         .andExpect(status().is3xxRedirection())
         .andExpect(redirectedUrl("/login"));
+  }
+
+  @Test
+  @DisplayName(
+      "F-60, F-03: card 'Belegung zum Stichtag' lists the apartments with area, party, lease and"
+          + " status from the occupancy overview (figure 7)")
+  void occupancyCard() throws Exception {
+    when(occupancy.overview(9001L, DATE))
+        .thenReturn(
+            List.of(
+                unit(
+                    "EG_L",
+                    UnitType.APARTMENT,
+                    "58.00",
+                    UnitStatus.RENTED,
+                    "V-2025-014",
+                    "Mieter15"),
+                unit("G1", UnitType.GARAGE, null, UnitStatus.RENTED, "V-2019-002", "Mieter4"),
+                unit(
+                    "OG2_R",
+                    UnitType.APARTMENT,
+                    "59.50",
+                    UnitStatus.TERMINATED,
+                    "V-2017-001",
+                    "Mietergemeinschaft2"),
+                unit("S1", UnitType.PARKING_SPACE, null, UnitStatus.VACANT, null, null),
+                unit(
+                    "S2",
+                    UnitType.PARKING_SPACE,
+                    null,
+                    UnitStatus.RENTED,
+                    "V-2019-002",
+                    "Mieter4")));
+
+    String card = card(page("/dashboard?propertyId=9001&referenceDate=2026-02-28", "CLERK"));
+
+    assertThat(card)
+        .containsSubsequence(
+            "Einheit",
+            "Fläche",
+            "Mietpartei",
+            "Vertrag",
+            "Status",
+            "EG_L",
+            "58 m²",
+            "Mieter15",
+            "V-2025-014",
+            "status-rented",
+            "vermietet",
+            "OG2_R",
+            "59,5 m²",
+            "Mietergemeinschaft2",
+            "V-2017-001",
+            "status-terminated",
+            "gekündigt")
+        .contains("Weitere 3 Einheiten: 2 vermietet, 1 frei")
+        .contains(
+            "href=\"/properties/9001/occupancy?referenceDate=2026-02-28\">Mieteinheiten ›</a>")
+        .doesNotContain(">G1<", ">S1<");
+  }
+
+  @Test
+  @DisplayName("F-60, F-03: every status is shown with the label of the F-03 overview")
+  void occupancyStatusLabels() throws Exception {
+    when(occupancy.overview(9001L, DATE))
+        .thenReturn(
+            List.of(
+                unit("A", UnitType.APARTMENT, "50", UnitStatus.RENTED, "V-1", "Mieter1"),
+                unit("B", UnitType.APARTMENT, "50", UnitStatus.TERMINATED, "V-2", "Mieter2"),
+                unit("C", UnitType.APARTMENT, "50", UnitStatus.VACANT, null, null),
+                unit("D", UnitType.APARTMENT, "50", UnitStatus.BLOCKED, null, null)));
+
+    assertThat(card(page("/dashboard?propertyId=9001&referenceDate=2026-02-28", "MANAGEMENT")))
+        .containsSubsequence(
+            "class=\"badge status-rented\">vermietet<",
+            "class=\"badge status-terminated\">gekündigt<",
+            "class=\"badge status-vacant\">frei<",
+            "class=\"badge status-blocked\">gesperrt<");
+  }
+
+  @Test
+  @DisplayName(
+      "F-60: with 'all properties' the occupancy card asks to choose a property and loads nothing")
+  void occupancyNeedsProperty() throws Exception {
+    String card = card(page("/dashboard?referenceDate=2026-02-28", "CLERK"));
+
+    assertThat(card)
+        .contains("Bitte oben eine Liegenschaft wählen")
+        .doesNotContain("<table", "Mieteinheiten ›");
+    verify(occupancy, never()).overview(anyLong(), any());
+  }
+
+  @Test
+  @DisplayName("F-60: a property without units shows a note instead of an empty table")
+  void occupancyWithoutUnits() throws Exception {
+    when(occupancy.overview(9001L, DATE)).thenReturn(List.of());
+
+    assertThat(card(page("/dashboard?propertyId=9001&referenceDate=2026-02-28", "CLERK")))
+        .contains("Diese Liegenschaft hat keine Mieteinheiten.")
+        .doesNotContain("<table");
+  }
+
+  @Test
+  @DisplayName("F-60: a property with only one garage shows no table, just the summary line")
+  void occupancyWithoutApartments() throws Exception {
+    when(occupancy.overview(9001L, DATE))
+        .thenReturn(List.of(unit("G1", UnitType.GARAGE, null, UnitStatus.BLOCKED, null, null)));
+
+    assertThat(card(page("/dashboard?propertyId=9001&referenceDate=2026-02-28", "CLERK")))
+        .contains("Weitere Einheit: 1 gesperrt")
+        .doesNotContain("<table", "keine Mieteinheiten");
+  }
+
+  /** The occupancy card of the page. */
+  private static String card(String html) {
+    int start = html.indexOf("id=\"occupancy\"");
+    assertThat(start).isPositive();
+    return html.substring(start, html.indexOf("</section>", start));
+  }
+
+  private static UnitOccupancy unit(
+      String code, UnitType type, String area, UnitStatus status, String lease, String tenant) {
+    List<OccupancyLease> current =
+        lease == null
+            ? List.of()
+            : List.of(
+                new OccupancyLease(
+                    1,
+                    lease,
+                    BigDecimal.ONE,
+                    DateRange.from(LocalDate.of(2020, 1, 1)),
+                    null,
+                    status == UnitStatus.TERMINATED ? LocalDate.of(2026, 1, 15) : null,
+                    List.of(tenant)));
+    return new UnitOccupancy(
+        code.hashCode(),
+        code,
+        type,
+        null,
+        area == null ? null : new BigDecimal(area),
+        status,
+        current.isEmpty() ? BigDecimal.ZERO : BigDecimal.ONE,
+        current,
+        current,
+        status == UnitStatus.BLOCKED ? "Renovierung" : null);
   }
 
   private String page(String url, String role) throws Exception {

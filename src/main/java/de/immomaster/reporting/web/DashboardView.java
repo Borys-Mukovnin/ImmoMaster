@@ -205,7 +205,8 @@ final class DashboardView {
     return value;
   }
 
-  private static String area(BigDecimal value) {
+  /** An area without trailing zeros, e.g. "58" or "1.234,5". */
+  static String area(BigDecimal value) {
     return decimal(value, "#,##0.##");
   }
 
