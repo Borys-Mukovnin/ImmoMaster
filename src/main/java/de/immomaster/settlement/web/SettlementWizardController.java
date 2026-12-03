@@ -9,22 +9,14 @@ import de.immomaster.costs.FuelService;
 import de.immomaster.costs.HeatingCostSplit;
 import de.immomaster.masterdata.PropertyService;
 import de.immomaster.masterdata.PropertySummary;
-import de.immomaster.settlement.SettlementDeadline;
-import de.immomaster.settlement.SettlementDeadlineService;
 import de.immomaster.settlement.SettlementPeriodSummary;
 import de.immomaster.settlement.SettlementService;
-import de.immomaster.settlement.SettlementStatus;
 import java.math.BigDecimal;
-import java.time.Clock;
-import java.time.LocalDate;
-import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.TreeMap;
-import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
@@ -32,7 +24,6 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
-import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
 /**
@@ -44,39 +35,28 @@ import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 @PreAuthorize("hasAnyRole('ADMIN', 'CLERK', 'MANAGEMENT')")
 class SettlementWizardController {
 
-  private static final ZoneId BERLIN = ZoneId.of("Europe/Berlin");
-  private static final DateTimeFormatter GERMAN_DATE = DateTimeFormatter.ofPattern("dd.MM.yyyy");
-
-  static final Map<SettlementStatus, String> STATUS_LABELS =
-      Map.of(
-          SettlementStatus.OPEN, "Offen",
-          SettlementStatus.CALCULATED, "Berechnet",
-          SettlementStatus.RELEASED, "Freigegeben",
-          SettlementStatus.CLOSED, "Abgeschlossen");
+  private static final DateTimeFormatter GERMAN_DATE = WizardFrame.GERMAN_DATE;
 
   private final SettlementService settlements;
-  private final SettlementDeadlineService deadlines;
+  private final WizardFrame frame;
   private final PropertyService properties;
   private final CostService costs;
   private final FuelService fuel;
   private final Co2CostService co2;
-  private final Clock clock;
 
   SettlementWizardController(
       SettlementService settlements,
-      SettlementDeadlineService deadlines,
+      WizardFrame frame,
       PropertyService properties,
       CostService costs,
       FuelService fuel,
-      Co2CostService co2,
-      ObjectProvider<Clock> clock) {
+      Co2CostService co2) {
     this.settlements = settlements;
-    this.deadlines = deadlines;
+    this.frame = frame;
     this.properties = properties;
     this.costs = costs;
     this.fuel = fuel;
     this.co2 = co2;
-    this.clock = clock.getIfAvailable(() -> Clock.system(BERLIN));
   }
 
   /** Step 1: the periods of a property; without a parameter the first active property. */
@@ -97,7 +77,7 @@ class SettlementWizardController {
         selected
             .map(p -> settlements.periodsOf(p.id()).stream().map(PeriodRow::of).toList())
             .orElse(List.of()));
-    model.addAttribute("newYear", LocalDate.now(clock).getYear() - 1);
+    model.addAttribute("newYear", frame.today().getYear() - 1);
     return "settlement/index";
   }
 
@@ -130,7 +110,7 @@ class SettlementWizardController {
   /** Step 2: the cost items of the period with key and sum (UC-10 step 2). */
   @GetMapping("/settlements/{periodId}/costs")
   String costs(@PathVariable long periodId, Model model) {
-    SettlementPeriodSummary period = addWizard(model, periodId, 2);
+    SettlementPeriodSummary period = frame.add(model, periodId, 2);
     List<CostItemSummary> items = costs.costItems(period.propertyId(), period.year());
     model.addAttribute("items", items.stream().map(CostRow::of).toList());
     model.addAttribute(
@@ -155,7 +135,7 @@ class SettlementWizardController {
   /** Step 3: WVZ values, fuel, CO2 costs and the heating split (UC-10 step 3). */
   @GetMapping("/settlements/{periodId}/consumption")
   String consumption(@PathVariable long periodId, Model model) {
-    SettlementPeriodSummary period = addWizard(model, periodId, 3);
+    SettlementPeriodSummary period = frame.add(model, periodId, 3);
     long propertyId = period.propertyId();
     int year = period.year();
     Map<String, ReadingRow> readings = new TreeMap<>();
@@ -185,31 +165,6 @@ class SettlementWizardController {
     return value.stripTrailingZeros().toPlainString().replace('.', ',');
   }
 
-  /**
-   * Adds the wizard frame: period, property, step, status and the § 556 deadline hint (figure 6).
-   */
-  private SettlementPeriodSummary addWizard(Model model, long periodId, int step) {
-    SettlementPeriodSummary period =
-        settlements
-            .findPeriod(periodId)
-            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
-    model.addAttribute("period", period);
-    model.addAttribute("step", step);
-    model.addAttribute("statusLabel", STATUS_LABELS.get(period.status()));
-    model.addAttribute(
-        "propertyName",
-        properties.findById(period.propertyId()).map(PropertySummary::name).orElse("–"));
-    model.addAttribute(
-        "deadline",
-        deadlines.deadlines(period.propertyId(), LocalDate.now(clock)).stream()
-            .filter(d -> d.year() == period.year())
-            .findFirst()
-            .map(SettlementDeadline::deadline)
-            .map(GERMAN_DATE::format)
-            .orElse(null));
-    return period;
-  }
-
   /** A period in the list of step 1. */
   record PeriodRow(long id, int year, String period, String status, int releaseNumber) {
 
@@ -218,7 +173,7 @@ class SettlementWizardController {
           p.id(),
           p.year(),
           p.period().start().format(GERMAN_DATE) + " – " + p.period().end().format(GERMAN_DATE),
-          STATUS_LABELS.get(p.status()),
+          WizardFrame.STATUS_LABELS.get(p.status()),
           p.releaseNumber());
     }
   }

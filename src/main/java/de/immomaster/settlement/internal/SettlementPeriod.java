@@ -3,6 +3,7 @@ package de.immomaster.settlement.internal;
 import de.immomaster.common.DateRange;
 import de.immomaster.settlement.SettlementStatus;
 import jakarta.persistence.Column;
+import jakarta.persistence.Embedded;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
@@ -55,6 +56,9 @@ public class SettlementPeriod extends SettlementEntity {
 
   @Column(name = "control_totals_passed", nullable = false)
   private boolean controlTotalsPassed;
+
+  /** Totals and control totals of the current calculation (F-44, R-13); null while OPEN. */
+  @Embedded private CalculationTotals calculationTotals;
 
   /** Confirmed pre-check warning keys (F-41), one per line, sorted; null if none. */
   @Column(name = "precheck_confirmed_warnings")
@@ -123,6 +127,7 @@ public class SettlementPeriod extends SettlementEntity {
     }
     if (status == SettlementStatus.OPEN) {
       controlTotalsPassed = false;
+      calculationTotals = null;
     }
     this.status = status;
   }
@@ -148,6 +153,24 @@ public class SettlementPeriod extends SettlementEntity {
       throw new IllegalStateException("control totals belong to a calculation, status " + status);
     }
     this.controlTotalsPassed = passed;
+  }
+
+  /**
+   * Records the totals and control totals of a calculation for the result overview (F-44).
+   *
+   * @param totals the totals of the run
+   * @throws IllegalStateException unless the period is CALCULATED
+   */
+  public void recordCalculationTotals(CalculationTotals totals) {
+    if (status != SettlementStatus.CALCULATED) {
+      throw new IllegalStateException("totals belong to a calculation, status " + status);
+    }
+    this.calculationTotals = totals;
+  }
+
+  /** The totals of the current calculation, or null while the period is OPEN. */
+  public CalculationTotals getCalculationTotals() {
+    return calculationTotals;
   }
 
   public Instant getReleasedAt() {
