@@ -1,5 +1,6 @@
 -- LeaseService read API (#10). Fixed IDs in the 98xx range so the data can't clash with other test data.
--- Lease V-L-RENT (property 9801) has a rent change on 16.03.2025 and a garage given back on 30.06.2025.
+-- Lease V-L-RENT (property 9801) has a rent change on 16.03.2025 (household 2 -> 3) and half a garage given back on 30.06.2025.
+-- V-L-OLD's lease unit was stored open-ended although the lease ended on 31.12.2024.
 
 INSERT INTO property (id, name, street, house_number, postal_code, city) OVERRIDING SYSTEM VALUE VALUES
   (9801, 'Leasehaus', 'Teststraße', '20', '42651', 'Solingen'),
@@ -19,9 +20,9 @@ INSERT INTO lease (id, lease_number, lease_type, start_date, end_date, draft) OV
 
 INSERT INTO lease_unit (id, lease_id, rental_unit_id, share, valid_from, valid_to) OVERRIDING SYSTEM VALUE VALUES
   (9851, 9831, 9811, 1, '2025-01-01', NULL),
-  (9852, 9831, 9812, 1, '2025-01-01', '2025-06-30'),
+  (9852, 9831, 9812, 0.5, '2025-01-01', '2025-06-30'),
   (9853, 9832, 9813, 1, '2025-02-01', NULL),
-  (9854, 9833, 9813, 1, '2024-01-01', '2024-12-31');
+  (9854, 9833, 9813, 1, '2024-01-01', NULL);
 
 INSERT INTO lease_party (lease_id, person_id, party_role, valid_from, valid_to) VALUES
   (9831, 9821, 'MAIN_TENANT', '2025-01-01', NULL),
@@ -32,7 +33,7 @@ INSERT INTO lease_party (lease_id, person_id, party_role, valid_from, valid_to) 
 INSERT INTO condition_period (id, lease_id, valid_from, valid_to, household_size, change_reason)
 OVERRIDING SYSTEM VALUE VALUES
   (9841, 9831, '2025-01-01', '2025-03-15', 2, 'NEW_LEASE'),
-  (9842, 9831, '2025-03-16', NULL, 2, 'RENT_CHANGE'),
+  (9842, 9831, '2025-03-16', NULL, 3, 'RENT_CHANGE'),
   (9843, 9832, '2025-02-01', NULL, 1, 'NEW_LEASE'),
   (9844, 9833, '2024-01-01', NULL, 1, 'NEW_LEASE');
 
