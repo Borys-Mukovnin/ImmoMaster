@@ -22,18 +22,22 @@ import org.springframework.stereotype.Component;
  * {@link PdfStore} on the file system: the PDF volume, {@code /app/pdf-storage} in the container.
  *
  * <p>A file is first written to a temporary file in its target folder and forced to disk, then
- * renamed to its final name. The rename never replaces an existing file, and a failed write leaves
- * no file behind. So a path stored by a caller always points to a complete PDF that never changes.
+ * renamed to its final name, and the folder is forced to disk too. Every file gets a new random
+ * name, so a stored letter is never overwritten; the rename also refuses to replace a file where
+ * the file system checks that. A failed write deletes its temporary file. So a path stored by a
+ * caller points to a complete PDF that never changes.
  */
 @Component
 class FileSystemPdfStore implements PdfStore {
 
   private static final Pattern AREA = Pattern.compile("[a-z][a-z0-9-]{0,39}");
+  private static final Pattern FILE_NAME =
+      Pattern.compile("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\\.pdf");
   private static final byte[] PDF_HEADER = "%PDF-".getBytes(StandardCharsets.US_ASCII);
 
   private final Path root;
 
-  FileSystemPdfStore(@Value("${immomaster.document.storage-root}") String root) {
+  FileSystemPdfStore(@Value("${immomaster.document.storage-root:pdf-storage}") String root) {
     this.root = Path.of(root).toAbsolutePath().normalize();
   }
 
@@ -65,9 +69,10 @@ class FileSystemPdfStore implements PdfStore {
         write(channel, content);
         channel.force(true);
       }
-      // Without REPLACE_EXISTING: fails instead of overwriting a stored letter (F-46).
+      // Without REPLACE_EXISTING (F-46). The new name is random, so this is a second safeguard.
       Files.move(temp, target);
       temp = null;
+      forceFolder(folder);
     } catch (IOException e) {
       throw new PdfStorageException("PDF could not be stored in " + root.relativize(folder), e);
     } finally {
@@ -96,6 +101,15 @@ class FileSystemPdfStore implements PdfStore {
     }
   }
 
+  /** Makes the new directory entry survive a crash, where the file system allows it. */
+  private static void forceFolder(Path folder) {
+    try (FileChannel channel = FileChannel.open(folder, StandardOpenOption.READ)) {
+      channel.force(true);
+    } catch (IOException e) {
+      // Windows can't open a folder like this; NTFS keeps the rename in its journal anyway.
+    }
+  }
+
   /** Writes all bytes; a seam for the test of a failed write. */
   void write(FileChannel channel, byte[] content) throws IOException {
     ByteBuffer buffer = ByteBuffer.wrap(content);
@@ -121,6 +135,10 @@ class FileSystemPdfStore implements PdfStore {
     if (!file.startsWith(root) || file.equals(root)) {
       throw new IllegalArgumentException("path points outside the PDF storage");
     }
+    // Only files written by save, not temporary files or anything else under the root.
+    if (!FILE_NAME.matcher(file.getFileName().toString()).matches()) {
+      throw new IllegalArgumentException("path is not a path returned by PdfStore.save");
+    }
     return file;
   }
 
@@ -131,7 +149,7 @@ class FileSystemPdfStore implements PdfStore {
     try {
       Files.deleteIfExists(temp);
     } catch (IOException ignored) {
-      // Only a hidden ".saving-*.tmp" file is left; it is never returned as a path.
+      // A ".saving-*.tmp" file is left; load never returns it.
     }
   }
 }

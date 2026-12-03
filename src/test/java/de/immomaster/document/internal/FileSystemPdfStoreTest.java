@@ -22,6 +22,7 @@ import org.junit.jupiter.api.io.TempDir;
 class FileSystemPdfStoreTest {
 
   private static final byte[] LETTER = pdf("Schreiben Version 1");
+  private static final String STORED_NAME = "0f8e5d3a-1b2c-4d5e-8f90-a1b2c3d4e5f6.pdf";
   private static final String UUID_PDF =
       "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\\.pdf";
 
@@ -115,10 +116,24 @@ class FileSystemPdfStoreTest {
   }
 
   @Test
+  @DisplayName("F-45: load only returns files written by save, not temporary or other files")
+  void loadsStoredFilesOnly() throws IOException {
+    Path folder = Files.createDirectories(root.resolve("settlement/1"));
+    Files.write(folder.resolve(".saving-123.tmp"), LETTER);
+    Files.write(folder.resolve("notes.pdf"), LETTER);
+
+    for (String path : List.of("settlement/1/.saving-123.tmp", "settlement/1/notes.pdf")) {
+      assertThatThrownBy(() -> store.load(path))
+          .as(path)
+          .isInstanceOf(IllegalArgumentException.class);
+    }
+  }
+
+  @Test
   @DisplayName("F-45: a symbolic link inside the volume must not lead out of it")
   void rejectsLinkOutOfRoot() throws IOException {
     Path outside = Files.createDirectories(temp.resolve("outside"));
-    Files.write(outside.resolve("x.pdf"), LETTER);
+    Files.write(outside.resolve(STORED_NAME), LETTER);
     Files.createDirectories(root);
     try {
       Files.createSymbolicLink(root.resolve("link"), outside);
@@ -126,18 +141,20 @@ class FileSystemPdfStoreTest {
       Assumptions.abort("symbolic links are not allowed here: " + e.getMessage());
     }
 
-    assertThatThrownBy(() -> store.load("link/x.pdf")).isInstanceOf(IllegalArgumentException.class);
+    assertThatThrownBy(() -> store.load("link/" + STORED_NAME))
+        .isInstanceOf(IllegalArgumentException.class);
   }
 
   @Test
   @DisplayName("F-45: a missing file or a folder gives PdfNotFoundException with the path")
-  void missingFile() {
+  void missingFile() throws IOException {
     String path = store.save("settlement", LETTER, 12, 34);
 
-    assertThatThrownBy(() -> store.load("settlement/12/34/missing.pdf"))
+    assertThatThrownBy(() -> store.load("settlement/12/34/" + STORED_NAME))
         .isInstanceOf(PdfNotFoundException.class)
-        .hasMessageContaining("settlement/12/34/missing.pdf");
-    assertThatThrownBy(() -> store.load("settlement/12/34"))
+        .hasMessageContaining("settlement/12/34/" + STORED_NAME);
+    Files.createDirectories(root.resolve("settlement/12/35/" + STORED_NAME));
+    assertThatThrownBy(() -> store.load("settlement/12/35/" + STORED_NAME))
         .isInstanceOf(PdfNotFoundException.class);
     assertThatThrownBy(() -> new FileSystemPdfStore(temp.resolve("empty").toString()).load(path))
         .isInstanceOf(PdfNotFoundException.class);

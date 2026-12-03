@@ -9,6 +9,9 @@ package de.immomaster.document;
  * is never overwritten: every call of {@link #save} creates a new file, so each version of a letter
  * (F-46) has its own path.
  *
+ * <p>{@code save} is not part of a database transaction: call it before the path is persisted. If
+ * the transaction then rolls back, an unreferenced file stays in the volume, which is harmless.
+ *
  * <p>Who may open a file is decided by the calling module.
  */
 public interface PdfStore {
@@ -23,7 +26,7 @@ public interface PdfStore {
    * @return the path relative to the storage root, with {@code /} as separator, e.g. {@code
    *     settlement/12/34/0f8e…c1.pdf}
    * @throws IllegalArgumentException if the area, an ID or the content is invalid
-   * @throws PdfStorageException if the file cannot be written; then no file is left behind
+   * @throws PdfStorageException if the file cannot be written; then no PDF is stored
    */
   String save(String area, byte[] content, long... ids);
 
