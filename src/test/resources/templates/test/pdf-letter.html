@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="de" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{document/letter :: letter(${subject}, ${sender}, ${recipient}, ~{::info}, ~{::style}, ~{::content})}">
+<head>
+  <style>.own { text-align: right }</style>
+</head>
+<body>
+<th:block th:fragment="info">
+  <tr><td>Datum</td><td th:text="${#temporals.format(date, 'dd.MM.yyyy')}">03.12.2026</td></tr>
+  <tr><td>Vertrag</td><td>V-2019-002</td></tr>
+</th:block>
+<th:block th:fragment="content">
+  <p th:text="${salutation}">Sehr geehrter Herr Mieter4,</p>
+  <p>Ihr Guthaben beträgt <strong th:text="${#numbers.formatDecimal(amount, 1, 'POINT', 2, 'COMMA') + ' €'}">0,00 €</strong>.
+    Es wird in den nächsten Tagen überwiesen.</p>
+  <img th:if="${image != null}" th:src="${image}" alt="Bild">
+  <p class="own" style="font-family: Arial">Rechts <code>Code</code> <span style="font-family: serif">Serif</span></p>
+  <p th:if="${content != null}" th:text="|Inhalt: ${content}, ${info}|">Inhalt</p>
+  <table class="data new-page">
+    <thead><tr><th>Kostenposition</th><th class="number">Betrag</th></tr></thead>
+    <tbody>
+    <tr class="group"><td colspan="2">Verbrauchskosten</td></tr>
+    <tr th:each="i : ${#numbers.sequence(1, rows)}">
+      <td th:text="|Position ${i} – Straßenreinigung|">Position</td><td class="number">12,34 €</td>
+    </tr>
+    <tr class="total"><td>Summe</td><td class="number">2.411,12 €</td></tr>
+    </tbody>
+  </table>
+</th:block>
+</body>
+</html>
