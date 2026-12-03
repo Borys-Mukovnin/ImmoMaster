@@ -4,7 +4,7 @@
 
     <!DOCTYPE html>
     <html lang="de" xmlns:th="http://www.thymeleaf.org"
-          th:replace="~{document/letter :: letter(${subject}, ${sender}, ${recipient}, ~{::info}, ~{::content})}">
+          th:replace="~{document/letter :: letter(${subject}, ${sender}, ${recipient}, ~{::info}, ~{}, ~{::content})}">
     <body>
     <th:block th:fragment="info">
       <tr><td>Datum</td><td>03.12.2026</td></tr>
@@ -17,32 +17,38 @@
     </html>
 
   Parameters:
-    subject     subject line, also the title of the PDF
-    sender      return address in one line, e.g. "Hausverwaltung Muster, Musterweg 1, 42651 Solingen"
-    recipient   list of address lines. The window has room for 6; long lines wrap and count twice
-    info        table rows (label, value) at the top right, e.g. date and lease number, or ~{}
-    content     salutation, text and closing
+    letterSubject     subject line, also the title of the PDF
+    letterSender      return address, e.g. "Hausverwaltung Muster, Musterweg 1, 42651 Solingen"
+    letterRecipient   list of address lines. The window has room for 6, or 9 in the small font that is
+                      used automatically from line 7 on; long lines wrap and count twice
+    letterInfo        table rows (label, value) at the top right, e.g. date and lease number, or ~{}
+    letterStyles      a <style> of your own, or ~{}
+    letterContent     salutation, text and closing
+
+  Inside your content these names hide model variables of the same name.
 
   Classes for the content: see document/styles.html.
 */-->
 <html lang="de" xmlns:th="http://www.thymeleaf.org"
-      th:fragment="letter(subject, sender, recipient, info, content)">
+      th:fragment="letter(letterSubject, letterSender, letterRecipient, letterInfo, letterStyles, letterContent)">
 <head>
   <meta charset="UTF-8">
-  <title th:text="${subject}">Betreff</title>
+  <title th:text="${letterSubject}">Betreff</title>
   <style th:replace="~{document/styles :: base}"></style>
   <style>
     /* Positions are measured from the page content box, which starts 25 mm from the left and 20 mm from
        the top. Form B: address zone 45 to 90 mm from the top, subject from 98.5 mm. */
     .letter-head { position: relative; height: 78.5mm; }
 
-    /* Return address (bottom of the 17.7 mm zone above the recipient), then 27.3 mm for the recipient */
+    /* Return address: ends 62.5 mm from the top and grows upwards in its 17.7 mm zone if it is long.
+       Below it there are 27.3 mm for the recipient. */
     .return-address {
-      position: absolute; left: 0; top: 38mm; width: 80mm;
-      font-size: 6.5pt; white-space: nowrap; overflow: hidden;
+      position: absolute; left: 0; bottom: 36mm; width: 80mm;
+      font-size: 6.5pt; line-height: 1.2;
       border-bottom: 0.1mm solid #666;
     }
     .recipient { position: absolute; left: 0; top: 42.7mm; width: 80mm; height: 27.3mm; line-height: 1.25; }
+    .recipient-small { font-size: 7.5pt; line-height: 1.1; }
 
     /* Information block: 125 mm from the left, 50 mm from the top, 75 mm wide (to the right margin: 65) */
     .info { position: absolute; left: 100mm; top: 30mm; width: 65mm; font-size: 9pt; border-collapse: collapse; }
@@ -50,16 +56,17 @@
 
     .subject { font-size: 10pt; font-weight: bold; margin: 0 0 8mm; }
   </style>
+  <th:block th:replace="${letterStyles}"></th:block>
 </head>
 <body>
 <div class="letter-head">
-  <div class="return-address" th:text="${sender}">Absender, Straße 1, 12345 Ort</div>
-  <div class="recipient">
-    <div th:each="line : ${recipient}" th:text="${line}">Herr Max Muster</div>
+  <div class="return-address" th:text="${letterSender}">Absender, Straße 1, 12345 Ort</div>
+  <div class="recipient" th:classappend="${letterRecipient.size() > 6} ? 'recipient-small'">
+    <div th:each="line : ${letterRecipient}" th:text="${line}">Herr Max Muster</div>
   </div>
-  <table class="info"><tbody><th:block th:replace="${info}"></th:block></tbody></table>
+  <table class="info"><tbody><th:block th:replace="${letterInfo}"></th:block></tbody></table>
 </div>
-<h1 class="subject" th:text="${subject}">Betreff</h1>
-<th:block th:replace="${content}"></th:block>
+<h1 class="subject" th:text="${letterSubject}">Betreff</h1>
+<th:block th:replace="${letterContent}"></th:block>
 </body>
 </html>

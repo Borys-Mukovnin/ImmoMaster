@@ -22,6 +22,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.stream.IntStream;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 import org.apache.pdfbox.Loader;
@@ -143,6 +144,72 @@ class HtmlToPdfRendererTest {
   }
 
   @Test
+  @DisplayName("F-45, T-29: the amounts of a six-column allocation table stay on the page")
+  void wideTableFitsThePage() throws IOException {
+    byte[] pdf =
+        renderer.render("test/pdf-wide-table", Map.of("recipient", List.of("Herr Mieter4")));
+
+    try (PDDocument document = Loader.loadPDF(pdf)) {
+      for (String amount : List.of("11.294,96 €", "141.255,000", "28.835,000", "2.411,12 €")) {
+        assertThat(positionOf(document, amount).right).as(amount).isLessThanOrEqualTo(190);
+      }
+    }
+  }
+
+  @Test
+  @DisplayName("F-45: a long return address wraps upwards and stays in its zone")
+  void wrapsLongSender() throws IOException {
+    Map<String, Object> model = letter();
+    model.put(
+        "sender",
+        "Hausverwaltung Musterfrau & Mustermann GmbH, Fachinformatikerstraße 31, 42999 Solingen");
+
+    try (PDDocument document = Loader.loadPDF(renderer.render("test/pdf-letter", model))) {
+      Position start = positionOf(document, "Hausverwaltung");
+      Position end = positionOf(document, "42999 Solingen");
+      assertThat(start.baseline).isGreaterThan(45).isLessThan(end.baseline);
+      assertThat(end.baseline).isLessThan(62.7);
+      assertThat(end.right).isLessThan(105);
+    }
+  }
+
+  @Test
+  @DisplayName("F-45: nine address lines still fit into the window")
+  void fitsManyRecipientLines() throws IOException {
+    Map<String, Object> model = letter();
+    model.put("recipient", IntStream.rangeClosed(1, 9).mapToObj(i -> "Adresszeile " + i).toList());
+
+    try (PDDocument document = Loader.loadPDF(renderer.render("test/pdf-letter", model))) {
+      assertThat(positionOf(document, "Adresszeile 9").baseline).isLessThan(90);
+    }
+  }
+
+  @Test
+  @DisplayName("F-45: templates can use own styles, any font family and any variable name")
+  void templatesAreIndependentOfTheFrame() throws IOException {
+    Map<String, Object> model = letter();
+    model.put("content", "eigener Wert");
+    model.put("info", "eigene Info");
+
+    try (PDDocument document = Loader.loadPDF(renderer.render("test/pdf-letter", model))) {
+      assertThat(textOf(document, 1))
+          .containsPattern("Rechts\s+Code\s+Serif")
+          .contains("Inhalt: eigener Wert, eigene Info")
+          .doesNotContain(".own");
+      assertThat(positionOf(document, "Serif").right).isCloseTo(190, within(0.5));
+    }
+  }
+
+  @Test
+  @DisplayName("NF-23: a letter takes at most 3 seconds")
+  void isFastEnough() {
+    renderer.render("test/pdf-letter", letter()); // the first one loads classes and fonts
+    Instant start = Instant.now();
+    renderer.render("test/pdf-letter", letter());
+    assertThat(Duration.between(start, Instant.now())).isLessThan(Duration.ofSeconds(3));
+  }
+
+  @Test
   @DisplayName("3.7: text from the database is never interpreted as HTML")
   void escapesText() throws IOException {
     Map<String, Object> model = letter();
@@ -218,7 +285,7 @@ class HtmlToPdfRendererTest {
     var second = new PdfFile("MIETER4.pdf", new byte[] {2});
     assertThatIllegalArgumentException()
         .isThrownBy(() -> renderer.zip(List.of(first, second)))
-        .withMessageContaining("MIETER4.pdf");
+        .withMessage("Duplicate file name");
   }
 
   /** 1 × 1 pixel PNG. */
@@ -236,6 +303,7 @@ class HtmlToPdfRendererTest {
     model.put("amount", new BigDecimal("348.88"));
     model.put("image", null);
     model.put("rows", 60);
+    model.put("content", null);
     return model;
   }
 
@@ -269,7 +337,7 @@ class HtmlToPdfRendererTest {
     return stripper.getText(document);
   }
 
-  private record Position(double left, double baseline) {}
+  private record Position(double left, double right, double baseline) {}
 
   /** Position in mm from the top left corner of page 1 of the line that starts with the text. */
   private static Position positionOf(PDDocument document, String text) throws IOException {
@@ -281,9 +349,12 @@ class HtmlToPdfRendererTest {
             int index = line.indexOf(text);
             if (index >= 0) {
               TextPosition first = positions.get(index);
+              TextPosition last = positions.get(index + text.length() - 1);
               found.add(
                   new Position(
-                      first.getXDirAdj() / POINTS_PER_MM, first.getYDirAdj() / POINTS_PER_MM));
+                      first.getXDirAdj() / POINTS_PER_MM,
+                      (last.getXDirAdj() + last.getWidthDirAdj()) / POINTS_PER_MM,
+                      first.getYDirAdj() / POINTS_PER_MM));
             }
           }
         };

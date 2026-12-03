@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html lang="de" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{document/letter :: letter('Umlagetabelle', 'Absender', ${recipient}, ~{}, ~{}, ~{::content})}">
+<body>
+<th:block th:fragment="content">
+  <table class="data">
+    <thead><tr>
+      <th>Kostenposition</th><th>Umlageschlüssel</th><th class="number">Gesamtkosten</th>
+      <th class="number">Gesamteinheiten</th><th class="number">Ihre Einheiten</th>
+      <th class="number">Ihr Anteil in 366 von 366 Tagen</th>
+    </tr></thead>
+    <tbody><tr>
+      <td>Gebäudeversicherung und Haftpflichtversicherung</td><td>MSE – Mischschlüssel Fläche/Personen</td>
+      <td class="number">11.294,96 €</td><td class="number">141.255,000</td>
+      <td class="number">28.835,000</td><td class="number">2.411,12 €</td>
+    </tr></tbody>
+  </table>
+</th:block>
+</body>
+</html>

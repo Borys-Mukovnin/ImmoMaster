@@ -11,6 +11,12 @@
     .keep            block that is not split across pages
     .new-page        starts on a new page
     .small           small print, e.g. explanations of the allocation keys
+
+  Every element uses the embedded font, because text in any other font would be missing in the PDF. The
+  font has no check marks (✓, ✗) and no non-breaking hyphen; such characters are printed as "#".
+
+  Styles of your own go into the "styles" parameter of the frame, e.g. ~{::style} for a <style> in the
+  <head> of your template. A <style> inside the content would be printed as text.
 */-->
 <html lang="de" xmlns:th="http://www.thymeleaf.org">
 <head>
@@ -27,9 +33,10 @@
       }
     }
 
+    * { font-family: "Liberation Sans" !important; }
+
     body {
       margin: 0;
-      font-family: "Liberation Sans";
       font-size: 10pt;
       line-height: 1.35;
       color: #000;
@@ -57,7 +64,9 @@
     table.data tr { page-break-inside: avoid; }
     table.data tr.group td { font-weight: bold; padding-top: 2.5mm; }
     table.data tr.total td { font-weight: bold; border-top: 0.4mm solid #000; }
-    table.data th.number, table.data td.number, .number { text-align: right; white-space: nowrap; }
+    /* Amounts stay on one line, but their headings wrap: otherwise wide tables run off the page. */
+    table.data th.number, table.data td.number, .number { text-align: right; }
+    table.data td.number { white-space: nowrap; }
 
     .keep { page-break-inside: avoid; }
     .new-page { page-break-before: always; }

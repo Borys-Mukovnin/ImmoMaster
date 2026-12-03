@@ -1,6 +1,9 @@
 <!DOCTYPE html>
 <html lang="de" xmlns:th="http://www.thymeleaf.org"
-      th:replace="~{document/letter :: letter(${subject}, ${sender}, ${recipient}, ~{::info}, ~{::content})}">
+      th:replace="~{document/letter :: letter(${subject}, ${sender}, ${recipient}, ~{::info}, ~{::style}, ~{::content})}">
+<head>
+  <style>.own { text-align: right }</style>
+</head>
 <body>
 <th:block th:fragment="info">
   <tr><td>Datum</td><td th:text="${#temporals.format(date, 'dd.MM.yyyy')}">03.12.2026</td></tr>
@@ -11,6 +14,8 @@
   <p>Ihr Guthaben beträgt <strong th:text="${#numbers.formatDecimal(amount, 1, 'POINT', 2, 'COMMA') + ' €'}">0,00 €</strong>.
     Es wird in den nächsten Tagen überwiesen.</p>
   <img th:if="${image != null}" th:src="${image}" alt="Bild">
+  <p class="own" style="font-family: Arial">Rechts <code>Code</code> <span style="font-family: serif">Serif</span></p>
+  <p th:if="${content != null}" th:text="|Inhalt: ${content}, ${info}|">Inhalt</p>
   <table class="data new-page">
     <thead><tr><th>Kostenposition</th><th class="number">Betrag</th></tr></thead>
     <tbody>

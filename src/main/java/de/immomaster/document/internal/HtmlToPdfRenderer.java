@@ -69,7 +69,7 @@ class HtmlToPdfRenderer implements PdfRenderer {
     for (PdfFile file : files) {
       // Windows does not distinguish upper and lower case when it unpacks the archive.
       if (!names.add(file.fileName().toLowerCase(Locale.ROOT))) {
-        throw new IllegalArgumentException("Duplicate file name: " + file.fileName());
+        throw new IllegalArgumentException("Duplicate file name");
       }
     }
     var bytes = new ByteArrayOutputStream();
