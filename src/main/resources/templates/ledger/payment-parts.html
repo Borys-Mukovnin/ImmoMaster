@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="de" xmlns:th="http://www.thymeleaf.org">
+<!-- Shared parts of the payment pages (F-21, F-22, UC-07). -->
+<head>
+  <!-- Standalone until the shared layout (templates/layout/main.html, B-6 layout part) exists. -->
+  <style th:fragment="style">
+    body{font-family:system-ui,sans-serif;margin:1.5rem;color:#222;max-width:1100px}
+    a{color:#1f5f9e}
+    .crumbs{font-size:.8rem;color:#555;margin:0}
+    h1{color:#1f5f9e;font-size:1.5rem;margin:.2rem 0 1rem}
+    h2{font-size:1rem;margin:0 0 .6rem}
+    .panel{border:1px solid #d5dbe3;border-radius:4px;padding:1rem;margin-bottom:1rem}
+    .fields{display:flex;flex-wrap:wrap;gap:1rem}
+    label.field{display:flex;flex-direction:column;font-size:.85rem;gap:.2rem}
+    input,select{padding:.35rem .5rem;font-size:.95rem}
+    input[aria-invalid="true"],select[aria-invalid="true"]{border:2px solid #a11a1a}
+    .wide{min-width:24rem}
+    .fielderr{color:#a11a1a;font-size:.8rem}
+    button,.button{background:#fff;color:#1f5f9e;border:1px solid #1f5f9e;border-radius:4px;padding:.45rem .9rem;font-size:.9rem;cursor:pointer;text-decoration:none;display:inline-block}
+    button.primary,.button.primary{background:#1f5f9e;color:#fff}
+    .actions{display:flex;flex-wrap:wrap;gap:.6rem;align-items:center;margin-top:1rem}
+    .option{display:flex;gap:.6rem;align-items:baseline;padding:.4rem 0;border-bottom:1px solid #eceff3}
+    .badge{background:#e3f4e8;color:#1d6b35;border-radius:3px;padding:.1rem .45rem;font-size:.75rem;font-weight:600}
+    table{border-collapse:collapse;width:100%;font-size:.88rem}
+    th{background:#1f5f9e;color:#fff;text-align:left;padding:.45rem .6rem}
+    td{border-bottom:1px solid #d5dbe3;padding:.45rem .6rem;vertical-align:top}
+    .num{text-align:right;white-space:nowrap}
+    tr.sum td{font-weight:600;border-top:2px solid #222}
+    .muted{color:#555;font-size:.85rem}
+    .msg{padding:.6rem;border-radius:4px;margin:0 0 1rem}
+    .ok{background:#e3f4e8;color:#1d6b35}
+    .err{background:#fde8e8;color:#8a1c1c}
+    dl{display:grid;grid-template-columns:max-content 1fr;gap:.35rem 1rem;margin:0;font-size:.9rem}
+    dd{margin:0;font-weight:600}
+  </style>
+</head>
+<body>
+
+<th:block th:fragment="messages">
+  <div th:if="${success}" class="msg ok" role="status" th:text="${success}"></div>
+  <div th:if="${error}" class="msg err" role="alert" th:text="${error}"></div>
+</th:block>
+
+<!-- Step 2: choose the lease. Needs ${form} and ${proposal}; mayStayOpen offers "leave open" (2a). -->
+<section class="panel" th:fragment="lease(mayStayOpen)">
+  <h2>Vertrag</h2>
+  <input type="hidden" name="suggested" th:value="${proposal.suggested}">
+  <input type="hidden" name="fingerprint" th:value="${proposal.fingerprint}">
+  <p class="muted" th:if="${#strings.isEmpty(proposal.suggested)}">
+    Kein Vertrag über Vertragsnummer oder IBAN erkannt. Sie können einen Vertrag suchen.</p>
+  <p class="muted" th:if="${#strings.contains(proposal.suggested, ',')}">
+    Mehrere Verträge passen. Bitte den richtigen auswählen.</p>
+  <fieldset style="border:0;padding:0;margin:0">
+    <legend class="muted">Zahlung zuordnen zu</legend>
+    <label class="option" th:each="o : ${proposal.options}">
+      <input type="radio" name="choice" th:value="${o.leaseId}"
+             th:checked="${proposal.choice == #strings.toString(o.leaseId)}">
+      <span><strong th:text="${o.leaseNumber}">V-2019-002</strong>
+        <span th:text="${o.tenants}">Mieter4</span>
+        <span class="muted"><span th:text="${o.property}">Fachinformatikerstraße 31</span>,
+          ab <span th:text="${#temporals.format(o.startDate, 'dd.MM.yyyy')}">01.01.2019</span>
+          <th:block th:if="${o.endDate != null}"
+                    th:text="'bis ' + ${#temporals.format(o.endDate, 'dd.MM.yyyy')}"></th:block></span></span>
+      <span class="badge" th:if="${o.reason != null}"
+            th:text="${o.reason.name() == 'LEASE_NUMBER'} ? 'Vertragsnummer erkannt' : 'IBAN erkannt'">IBAN erkannt</span>
+    </label>
+    <label class="option" th:if="${mayStayOpen}">
+      <input type="radio" name="choice" value="open" th:checked="${proposal.choice == 'open'}">
+      <span>Offen lassen und später in der Klärungsliste zuordnen</span>
+    </label>
+  </fieldset>
+  <div class="actions">
+    <label class="field">Anderen Vertrag suchen
+      <input type="search" name="leaseQuery" class="wide" maxlength="100" th:value="${form.leaseQuery}"
+             placeholder="Vertragsnummer oder Mietername">
+    </label>
+    <button type="submit">Suchen</button>
+    <span class="fielderr" role="alert" th:if="${proposal.nothingFound}">Kein Vertrag gefunden.</span>
+  </div>
+</section>
+
+<!-- Step 3: how the payment would be allocated. Needs ${proposal} and ${types}. -->
+<section class="panel" th:fragment="preview">
+  <h2>Vorschau der Verrechnung</h2>
+  <p class="muted" th:if="${proposal.choice == null}">Bitte zuerst einen Vertrag auswählen und die Vorschau aktualisieren.</p>
+  <p class="muted" th:if="${proposal.choice == 'open'}">Die Zahlung bleibt offen und wird noch nicht verrechnet.</p>
+  <table th:if="${proposal.preview != null}">
+    <thead><tr>
+      <th scope="col">Monat</th><th scope="col">Bestandteil</th><th scope="col">Fällig am</th>
+      <th scope="col" class="num">Verrechnet</th>
+    </tr></thead>
+    <tbody>
+    <tr th:each="l : ${proposal.preview.lines}">
+      <td th:text="${#temporals.format(l.month, 'MM/yyyy')}">10/2025</td>
+      <td th:text="${types.get(l.type)}">Kaltmiete</td>
+      <td th:text="${#temporals.format(l.dueDate, 'dd.MM.yyyy')}">03.10.2025</td>
+      <td class="num" th:text="${l.amount.format()}">450,00 €</td>
+    </tr>
+    <tr th:if="${proposal.preview.lines.isEmpty()}">
+      <td colspan="4" class="muted">Keine offenen Sollstellungen, auf die verrechnet wird.</td></tr>
+    <tr class="sum" th:if="${proposal.preview.credit.isPositive()}">
+      <td colspan="3">Guthaben (wird auf die nächste Sollstellung vorgetragen)</td>
+      <td class="num" th:text="${proposal.preview.credit.format()}">0,00 €</td>
+    </tr>
+    </tbody>
+  </table>
+</section>
+
+<!-- A double click must not save a payment twice; going back re-enables the form. -->
+<script th:fragment="once">
+  (function () {
+    var form = document.querySelector('form.payment');
+    form.addEventListener('submit', function (event) {
+      if (form.dataset.sent) { event.preventDefault(); }
+      form.dataset.sent = 'true';
+      setTimeout(function () { delete form.dataset.sent; }, 5000); // e.g. loading was stopped
+    });
+    window.addEventListener('pageshow', function () { delete form.dataset.sent; });
+  })();
+</script>
+</body>
+</html>

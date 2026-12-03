@@ -161,14 +161,31 @@ public class AllocationService {
   @PreAuthorize("hasAnyRole('ADMIN', 'CLERK')")
   public AllocationPreview preview(
       long leaseId, LocalDate paymentDate, Money amount, ChargeType designation) {
+    // Highest ID: on the same day it comes after existing payments, exactly as once it is saved.
+    return preview(Long.MAX_VALUE, leaseId, paymentDate, amount, designation);
+  }
+
+  /**
+   * Shows how an open payment would be allocated once it is assigned to a lease, without saving
+   * anything (UC-07 2a). It keeps its place among the lease's payments of the same day.
+   *
+   * @param paymentId the open payment
+   * @return the lines the payment would settle, and the credit it would leave
+   */
+  @PreAuthorize("hasAnyRole('ADMIN', 'CLERK')")
+  public AllocationPreview previewAssignment(
+      long paymentId, long leaseId, LocalDate paymentDate, Money amount, ChargeType designation) {
+    return preview(paymentId, leaseId, paymentDate, amount, designation);
+  }
+
+  private AllocationPreview preview(
+      long previewId, long leaseId, LocalDate paymentDate, Money amount, ChargeType designation) {
     Objects.requireNonNull(paymentDate, "paymentDate");
     if (amount == null || !amount.isPositive()) {
       throw new IllegalArgumentException("amount must be > 0");
     }
     List<Charge> leaseCharges = charges.findByLease(leaseId);
     List<PaymentRow> rows = new ArrayList<>(paymentRows(leaseId));
-    // Highest ID: on the same day it comes after existing payments, exactly as once it is saved.
-    long previewId = Long.MAX_VALUE;
     rows.add(new PaymentRow(previewId, paymentDate, amount, designation));
     Result result = Allocator.allocate(rows(leaseCharges), rows, order());
 

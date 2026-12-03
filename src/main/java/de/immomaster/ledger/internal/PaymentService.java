@@ -289,6 +289,7 @@ public class PaymentService {
         p.getRemittanceInfo(),
         p.getLeaseId(),
         p.getSource(),
+        p.getDesignation(),
         p.getVersion());
   }
 
