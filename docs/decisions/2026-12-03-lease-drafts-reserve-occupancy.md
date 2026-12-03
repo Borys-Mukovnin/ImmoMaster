@@ -1,6 +1,6 @@
 # Lease drafts reserve their units in the occupancy check, but are not usage
 
-- **Status:** proposed
+- **Status:** accepted
 - **Type:** spec
 - **Date:** 2026-12-03
 - **Deciders:** Rawand (lease lead)
