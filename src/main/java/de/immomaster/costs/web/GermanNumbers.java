@@ -40,6 +40,26 @@ final class GermanNumbers {
   }
 
   /**
+   * Formats a quantity with up to 3 decimal places, e.g. a fuel stock.
+   *
+   * @param value the value
+   * @return e.g. "11.065" or "1.500,5"
+   */
+  static String quantity(BigDecimal value) {
+    return format("#,##0.###", value);
+  }
+
+  /**
+   * Formats a percentage without trailing zeros.
+   *
+   * @param value the value in percent
+   * @return e.g. "70" or "62,5"
+   */
+  static String percent(BigDecimal value) {
+    return format("#,##0.##", value);
+  }
+
+  /**
    * Parses a German number. Spaces, no-break spaces and a euro sign are ignored.
    *
    * @param text the input, e.g. "1.234,56 €"

@@ -51,7 +51,7 @@
         </thead>
         <tbody>
         <tr th:if="${deliveries.isEmpty()}">
-          <td colspan="5" th:text="|Für ${year} sind keine Lieferungen erfasst.|">Keine Lieferungen</td>
+          <td th:colspan="${#authorization.expression('hasAnyRole(''ADMIN'',''CLERK'')')} ? 5 : 4" th:text="|Für ${year} sind keine Lieferungen erfasst.|">Keine Lieferungen</td>
         </tr>
         <tr th:each="d : ${deliveries}">
           <td th:text="${d.date}">10.03.2025</td>

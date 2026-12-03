@@ -111,6 +111,7 @@ class FuelServiceImpl implements FuelService {
   @Transactional
   @PreAuthorize(WRITE_ROLES)
   public void updateDelivery(
+      long propertyId,
       long id,
       LocalDate deliveryDate,
       String supplier,
@@ -118,7 +119,7 @@ class FuelServiceImpl implements FuelService {
       String unit,
       Money amount,
       long expectedVersion) {
-    FuelDelivery delivery = loadDelivery(id, expectedVersion);
+    FuelDelivery delivery = loadDelivery(propertyId, id, expectedVersion);
     LocalDate oldDate = delivery.getDeliveryDate();
     assertFromDateNotLocked(delivery.getPropertyId(), oldDate);
     validateDelivery(delivery.getPropertyId(), deliveryDate, quantity, unit, amount);
@@ -129,17 +130,18 @@ class FuelServiceImpl implements FuelService {
   @Override
   @Transactional
   @PreAuthorize(WRITE_ROLES)
-  public void deleteDelivery(long id, long expectedVersion) {
-    FuelDelivery delivery = loadDelivery(id, expectedVersion);
+  public void deleteDelivery(long propertyId, long id, long expectedVersion) {
+    FuelDelivery delivery = loadDelivery(propertyId, id, expectedVersion);
     assertFromDateNotLocked(delivery.getPropertyId(), delivery.getDeliveryDate());
     deliveries.delete(delivery);
     publishFrom(delivery.getPropertyId(), delivery.getDeliveryDate().getYear());
   }
 
-  private FuelDelivery loadDelivery(long id, long expectedVersion) {
+  private FuelDelivery loadDelivery(long propertyId, long id, long expectedVersion) {
     FuelDelivery delivery =
         deliveries
             .findById(id)
+            .filter(d -> d.getPropertyId() == propertyId)
             .orElseThrow(() -> new BusinessException("Die Lieferung wurde nicht gefunden."));
     if (delivery.getVersion() != expectedVersion) {
       throw new OptimisticLockingFailureException("fuel delivery " + id + " was changed meanwhile");

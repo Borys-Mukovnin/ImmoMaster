@@ -94,6 +94,7 @@ public interface FuelService {
    * Changes a delivery. The same checks as {@link #recordDelivery} apply, for the old and the new
    * delivery date.
    *
+   * @param propertyId the property the delivery must belong to
    * @param id the delivery
    * @param deliveryDate the delivery date
    * @param supplier the supplier, may be null
@@ -103,11 +104,12 @@ public interface FuelService {
    * @param expectedVersion the version read before (F-85)
    * @throws de.immomaster.common.period.SettlementPeriodLockedException if the old or new date or a
    *     later day lies in a released settlement period (BR-08)
-   * @throws de.immomaster.common.error.BusinessException if the delivery does not exist or a value
-   *     is invalid
+   * @throws de.immomaster.common.error.BusinessException if the delivery does not exist (for this
+   *     property) or a value is invalid
    * @throws org.springframework.dao.OptimisticLockingFailureException if it was changed meanwhile
    */
   void updateDelivery(
+      long propertyId,
       long id,
       LocalDate deliveryDate,
       String supplier,
@@ -119,14 +121,16 @@ public interface FuelService {
   /**
    * Deletes a delivery.
    *
+   * @param propertyId the property the delivery must belong to
    * @param id the delivery
    * @param expectedVersion the version read before (F-85)
    * @throws de.immomaster.common.period.SettlementPeriodLockedException if its date or a later day
    *     lies in a released settlement period (BR-08)
-   * @throws de.immomaster.common.error.BusinessException if the delivery does not exist
+   * @throws de.immomaster.common.error.BusinessException if the delivery does not exist for this
+   *     property
    * @throws org.springframework.dao.OptimisticLockingFailureException if it was changed meanwhile
    */
-  void deleteDelivery(long id, long expectedVersion);
+  void deleteDelivery(long propertyId, long id, long expectedVersion);
 
   /**
    * Calculates the fuel costs of a year. Nothing is stored; the opening value is derived from the

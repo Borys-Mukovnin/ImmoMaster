@@ -657,12 +657,19 @@ class PrecheckTest {
 
     @Override
     public void updateDelivery(
-        long id, LocalDate date, String supplier, BigDecimal q, String unit, Money a, long v) {
+        long propertyId,
+        long id,
+        LocalDate date,
+        String supplier,
+        BigDecimal q,
+        String unit,
+        Money a,
+        long v) {
       throw new UnsupportedOperationException();
     }
 
     @Override
-    public void deleteDelivery(long id, long expectedVersion) {
+    public void deleteDelivery(long propertyId, long id, long expectedVersion) {
       throw new UnsupportedOperationException();
     }
 

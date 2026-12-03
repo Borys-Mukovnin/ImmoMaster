@@ -354,6 +354,48 @@ class HeatingPageTests {
   }
 
   @Test
+  @DisplayName("F-33: a delivery of another property is not changed through this page")
+  void otherPropertysDelivery() throws Exception {
+    recordReferenceYear();
+    FuelDeliveryDetails delivery = fuel.deliveries(propertyId, 2025).getFirst();
+    long other =
+        jdbc.queryForObject(
+            "INSERT INTO property (name, street, house_number, postal_code, city)"
+                + " VALUES ('Anderes', 'Teststraße', '2', '12345', 'Teststadt') RETURNING id",
+            Long.class);
+
+    mvc.perform(
+            post("/costs/heating/deliveries/" + delivery.id() + "/delete")
+                .with(csrf())
+                .with(CLERK)
+                .param("property", String.valueOf(other))
+                .param("year", "2025")
+                .param("version", String.valueOf(delivery.version())))
+        .andExpect(flash().attribute("error", "Die Lieferung wurde nicht gefunden."));
+    assertThat(fuel.deliveries(propertyId, 2025)).hasSize(1);
+  }
+
+  @Test
+  @DisplayName("F-33: an unreadable date or year is reported in German, not as an error page")
+  void unreadableInput() throws Exception {
+    mvc.perform(
+            post("/costs/heating/deliveries")
+                .with(csrf())
+                .with(CLERK)
+                .param("property", String.valueOf(propertyId))
+                .param("year", "2025")
+                .param("date", "10.03.2025")
+                .param("quantity", "10")
+                .param("unit", "kg")
+                .param("amount", "10"))
+        .andExpect(status().isOk())
+        .andExpect(content().string(containsString("Bitte ein gültiges Lieferdatum angeben.")));
+    mvc.perform(get("/costs/heating?property=" + propertyId + "&year=0").with(CLERK))
+        .andExpect(status().isOk())
+        .andExpect(content().string(containsString("zwischen 2000 und 2100")));
+  }
+
+  @Test
   @DisplayName("F-33: an unknown property is reported")
   void unknownProperty() throws Exception {
     mvc.perform(get("/costs/heating?property=-1&year=2025").with(CLERK))

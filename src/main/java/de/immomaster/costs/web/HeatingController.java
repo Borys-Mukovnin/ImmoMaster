@@ -13,21 +13,18 @@ import de.immomaster.costs.HeatingCostSplit;
 import de.immomaster.costs.internal.CostItemPageOptions;
 import de.immomaster.masterdata.PropertySummary;
 import java.math.BigDecimal;
-import java.text.DecimalFormat;
-import java.text.DecimalFormatSymbols;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
-import java.util.Locale;
 import java.util.Optional;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.dao.OptimisticLockingFailureException;
-import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
+import org.springframework.validation.BindingResult;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -49,6 +46,9 @@ class HeatingController {
   private static final ZoneId BERLIN = ZoneId.of("Europe/Berlin");
   private static final DateTimeFormatter GERMAN_DATE = DateTimeFormatter.ofPattern("dd.MM.yyyy");
   private static final String PROPERTY_NOT_FOUND = "Die Liegenschaft wurde nicht gefunden.";
+  private static final String UNREADABLE = "Die Eingaben konnten nicht gelesen werden.";
+  private static final int MIN_YEAR = 2000;
+  private static final int MAX_YEAR = 2100;
 
   private final FuelService fuel;
   private final CostService costs;
@@ -89,7 +89,12 @@ class HeatingController {
       @RequestParam(required = false) Long delivery,
       Model model) {
     List<PropertySummary> properties = options.properties();
-    int selectedYear = year != null ? year : LocalDate.now(clock).getYear() - 1;
+    int selectedYear = LocalDate.now(clock).getYear() - 1;
+    if (year != null && (year < MIN_YEAR || year > MAX_YEAR)) {
+      model.addAttribute("error", "Das Abrechnungsjahr muss zwischen 2000 und 2100 liegen.");
+    } else if (year != null) {
+      selectedYear = year;
+    }
     Optional<PropertySummary> selected =
         property != null
             ? properties.stream().filter(p -> p.id() == property).findFirst()
@@ -122,6 +127,7 @@ class HeatingController {
       @RequestParam long property,
       @RequestParam int year,
       @ModelAttribute("deliveryForm") DeliveryForm form,
+      BindingResult binding,
       Model model,
       RedirectAttributes redirect) {
     Optional<PropertySummary> selected = find(property);
@@ -132,7 +138,11 @@ class HeatingController {
     BigDecimal quantity = parse(form.getQuantity());
     BigDecimal amount = parse(form.getAmount());
     String error = null;
-    if (form.getDate() == null) {
+    if (binding.hasFieldErrors("date")) {
+      error = "Bitte ein gültiges Lieferdatum angeben.";
+    } else if (binding.hasErrors()) {
+      error = UNREADABLE;
+    } else if (form.getDate() == null) {
       error = "Bitte das Lieferdatum angeben.";
     } else if (quantity == null) {
       error = "Bitte die Liefermenge als Zahl angeben, z. B. 1.500,5.";
@@ -151,6 +161,7 @@ class HeatingController {
               Money.of(amount));
         } else {
           fuel.updateDelivery(
+              property,
               form.getId(),
               form.getDate(),
               blankToNull(form.getSupplier()),
@@ -159,8 +170,13 @@ class HeatingController {
               Money.of(amount),
               form.getVersion() == null ? -1 : form.getVersion());
         }
-        redirect.addFlashAttribute("success", "Lieferung gespeichert.");
-        return redirect(property, form.getDate().getYear());
+        int deliveryYear = form.getDate().getYear();
+        redirect.addFlashAttribute(
+            "success",
+            deliveryYear == year
+                ? "Lieferung gespeichert."
+                : "Lieferung gespeichert. Sie zählt zum Jahr " + deliveryYear + ".");
+        return redirect(property, deliveryYear);
       } catch (BusinessException e) {
         error = e.getMessage();
       } catch (OptimisticLockingFailureException e) {
@@ -183,7 +199,7 @@ class HeatingController {
       @RequestParam long version,
       RedirectAttributes redirect) {
     try {
-      fuel.deleteDelivery(id, version);
+      fuel.deleteDelivery(property, id, version);
       redirect.addFlashAttribute("success", "Lieferung gelöscht.");
     } catch (BusinessException e) {
       redirect.addFlashAttribute("error", e.getMessage());
@@ -200,6 +216,7 @@ class HeatingController {
       @RequestParam long property,
       @RequestParam int year,
       @ModelAttribute("readingForm") StockReadingForm form,
+      BindingResult binding,
       Model model,
       RedirectAttributes redirect) {
     Optional<PropertySummary> selected = find(property);
@@ -213,7 +230,11 @@ class HeatingController {
     BigDecimal capacity = hasCapacity ? parse(form.getCapacity()) : null;
     BigDecimal value = hasValue ? parse(form.getValue()) : null;
     String error = null;
-    if (form.getDate() == null) {
+    if (binding.hasFieldErrors("date")) {
+      error = "Bitte einen gültigen Stichtag angeben.";
+    } else if (binding.hasErrors()) {
+      error = UNREADABLE;
+    } else if (form.getDate() == null) {
       error = "Bitte den Stichtag der Ablesung angeben.";
     } else if (quantity == null) {
       error = "Bitte den Bestand als Zahl angeben, z. B. 11.065.";
@@ -266,7 +287,7 @@ class HeatingController {
                     d.version(),
                     d.deliveryDate().format(GERMAN_DATE),
                     d.supplier(),
-                    quantity(d.quantity()) + " " + d.unit(),
+                    GermanNumbers.quantity(d.quantity()) + " " + d.unit(),
                     d.amount().format()))
             .toList());
     model.addAttribute(
@@ -291,27 +312,28 @@ class HeatingController {
   private static ReadingRow row(FuelStockReadingDetails r) {
     return new ReadingRow(
         r.readingDate().format(GERMAN_DATE),
-        quantity(r.quantity()),
-        r.capacity() == null ? "" : quantity(r.capacity()),
+        GermanNumbers.quantity(r.quantity()),
+        r.capacity() == null ? "" : GermanNumbers.quantity(r.capacity()),
         r.determinationMethod() == null ? "" : r.determinationMethod(),
         r.stockValue() == null ? "" : r.stockValue().format());
   }
 
   private static List<Line> fuelLines(FuelCosts f) {
     return List.of(
-        new Line("Anfangsbestand", quantity(f.openingQuantity())),
+        new Line("Anfangsbestand", GermanNumbers.quantity(f.openingQuantity())),
         new Line("Wert des Anfangsbestands", f.openingValue().format()),
-        new Line("Geliefert", quantity(f.deliveredQuantity())),
+        new Line("Geliefert", GermanNumbers.quantity(f.deliveredQuantity())),
         new Line("Lieferbeträge", f.deliveredAmount().format()),
-        new Line("Endbestand (31.12.)", quantity(f.closingQuantity())),
+        new Line("Endbestand (31.12.)", GermanNumbers.quantity(f.closingQuantity())),
         new Line("Wert des Endbestands (FIFO)", f.closingValue().format()),
-        new Line("Verbrauch", quantity(f.consumption())),
+        new Line("Verbrauch", GermanNumbers.quantity(f.consumption())),
         new Line("Brennstoffkosten", f.fuelCosts().format()));
   }
 
   private static List<Line> heatingLines(HeatingCostSplit s) {
-    String share = decimal(s.heatingConsumptionShare()) + " %";
-    String base = decimal(BigDecimal.valueOf(100).subtract(s.heatingConsumptionShare())) + " %";
+    String share = GermanNumbers.percent(s.heatingConsumptionShare()) + " %";
+    String base =
+        GermanNumbers.percent(BigDecimal.valueOf(100).subtract(s.heatingConsumptionShare())) + " %";
     return List.of(
         new Line("Brennstoffkosten", s.fuelCosts().rounded().format()),
         new Line("Heiznebenkosten", s.heatingAncillaryCosts().rounded().format()),
@@ -346,149 +368,5 @@ class HeatingController {
 
   private static String blankToNull(String text) {
     return isBlank(text) ? null : text.trim();
-  }
-
-  /** A quantity, German, with up to 3 decimal places, e.g. "11.065" or "1.500,5". */
-  private static String quantity(BigDecimal value) {
-    return new DecimalFormat("#,##0.###", DecimalFormatSymbols.getInstance(Locale.GERMANY))
-        .format(value);
-  }
-
-  private static String decimal(BigDecimal value) {
-    return new DecimalFormat("#,##0.##", DecimalFormatSymbols.getInstance(Locale.GERMANY))
-        .format(value);
-  }
-
-  /** Form of a fuel delivery; numbers as German text. */
-  public static class DeliveryForm {
-    private Long id;
-    private Long version;
-
-    @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
-    private LocalDate date;
-
-    private String supplier;
-    private String quantity;
-    private String unit = "kg";
-    private String amount;
-
-    static DeliveryForm of(FuelDeliveryDetails d) {
-      DeliveryForm form = new DeliveryForm();
-      form.id = d.id();
-      form.version = d.version();
-      form.date = d.deliveryDate();
-      form.supplier = d.supplier();
-      form.quantity = quantity(d.quantity());
-      form.unit = d.unit();
-      form.amount = GermanNumbers.moneyInput(d.amount());
-      return form;
-    }
-
-    public Long getId() {
-      return id;
-    }
-
-    public void setId(Long id) {
-      this.id = id;
-    }
-
-    public Long getVersion() {
-      return version;
-    }
-
-    public void setVersion(Long version) {
-      this.version = version;
-    }
-
-    public LocalDate getDate() {
-      return date;
-    }
-
-    public void setDate(LocalDate date) {
-      this.date = date;
-    }
-
-    public String getSupplier() {
-      return supplier;
-    }
-
-    public void setSupplier(String supplier) {
-      this.supplier = supplier;
-    }
-
-    public String getQuantity() {
-      return quantity;
-    }
-
-    public void setQuantity(String quantity) {
-      this.quantity = quantity;
-    }
-
-    public String getUnit() {
-      return unit;
-    }
-
-    public void setUnit(String unit) {
-      this.unit = unit;
-    }
-
-    public String getAmount() {
-      return amount;
-    }
-
-    public void setAmount(String amount) {
-      this.amount = amount;
-    }
-  }
-
-  /** Form of a stock reading; numbers as German text. */
-  public static class StockReadingForm {
-    @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
-    private LocalDate date;
-
-    private String quantity;
-    private String capacity;
-    private String method;
-    private String value;
-
-    public LocalDate getDate() {
-      return date;
-    }
-
-    public void setDate(LocalDate date) {
-      this.date = date;
-    }
-
-    public String getQuantity() {
-      return quantity;
-    }
-
-    public void setQuantity(String quantity) {
-      this.quantity = quantity;
-    }
-
-    public String getCapacity() {
-      return capacity;
-    }
-
-    public void setCapacity(String capacity) {
-      this.capacity = capacity;
-    }
-
-    public String getMethod() {
-      return method;
-    }
-
-    public void setMethod(String method) {
-      this.method = method;
-    }
-
-    public String getValue() {
-      return value;
-    }
-
-    public void setValue(String value) {
-      this.value = value;
-    }
   }
 }

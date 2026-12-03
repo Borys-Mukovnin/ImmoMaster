@@ -305,6 +305,7 @@ class FuelServiceTests {
     FuelDeliveryDetails delivery = fuel.deliveries(propertyId, 2025).getFirst();
 
     fuel.updateDelivery(
+        propertyId,
         delivery.id(),
         d("2025-03-11"),
         null,
@@ -320,6 +321,7 @@ class FuelServiceTests {
         .isEqualTo(Money.of("2687.20"));
     assertThatThrownBy(() ->
             fuel.updateDelivery(
+                propertyId,
                 delivery.id(),
                 d("2025-03-11"),
                 null,
@@ -330,6 +332,7 @@ class FuelServiceTests {
         .isInstanceOf(OptimisticLockingFailureException.class);
     assertThatThrownBy(() ->
             fuel.updateDelivery(
+                propertyId,
                 delivery.id(),
                 d("2025-03-11"),
                 null,
@@ -346,12 +349,12 @@ class FuelServiceTests {
     recordReferenceYear();
     FuelDeliveryDetails delivery = fuel.deliveries(propertyId, 2025).getFirst();
 
-    fuel.deleteDelivery(delivery.id(), delivery.version());
+    fuel.deleteDelivery(propertyId, delivery.id(), delivery.version());
 
     assertThat(fuel.deliveries(propertyId, 2025)).isEmpty();
     assertThat(events.stream(CostDataChangedEvent.class))
         .contains(new CostDataChangedEvent(propertyId, 2025));
-    assertThatThrownBy(() -> fuel.deleteDelivery(delivery.id(), delivery.version()))
+    assertThatThrownBy(() -> fuel.deleteDelivery(propertyId, delivery.id(), delivery.version()))
         .isInstanceOf(BusinessException.class)
         .hasMessage("Die Lieferung wurde nicht gefunden.");
   }
@@ -367,6 +370,7 @@ class FuelServiceTests {
 
     assertThatThrownBy(() ->
             fuel.updateDelivery(
+                propertyId,
                 delivery.id(),
                 d("2026-03-11"),
                 null,
@@ -375,7 +379,57 @@ class FuelServiceTests {
                 Money.ZERO,
                 delivery.version()))
         .isInstanceOf(SettlementPeriodLockedException.class);
-    assertThatThrownBy(() -> fuel.deleteDelivery(delivery.id(), delivery.version()))
+    assertThatThrownBy(() -> fuel.deleteDelivery(propertyId, delivery.id(), delivery.version()))
+        .isInstanceOf(SettlementPeriodLockedException.class);
+  }
+
+  @Test
+  @DisplayName("F-33: a delivery of another property cannot be changed or deleted")
+  void otherPropertysDelivery() {
+    recordReferenceYear();
+    FuelDeliveryDetails delivery = fuel.deliveries(propertyId, 2025).getFirst();
+    long other =
+        jdbc.queryForObject(
+            "INSERT INTO property (name, street, house_number, postal_code, city)"
+                + " VALUES ('Andere', 'Teststraße', '2', '12345', 'Teststadt') RETURNING id",
+            Long.class);
+
+    assertThatThrownBy(() ->
+            fuel.updateDelivery(
+                other,
+                delivery.id(),
+                d("2025-03-10"),
+                null,
+                bd("1"),
+                "kg",
+                Money.ZERO,
+                delivery.version()))
+        .isInstanceOf(BusinessException.class)
+        .hasMessage("Die Lieferung wurde nicht gefunden.");
+    assertThatThrownBy(() -> fuel.deleteDelivery(other, delivery.id(), delivery.version()))
+        .isInstanceOf(BusinessException.class);
+    assertThat(fuel.deliveries(propertyId, 2025)).hasSize(1);
+  }
+
+  @Test
+  @DisplayName("BR-08: a delivery cannot be moved into a released year")
+  void moveIntoLockedYear() {
+    recordReferenceYear();
+    FuelDeliveryDetails delivery = fuel.deliveries(propertyId, 2025).getFirst();
+    Mockito.doReturn(true)
+        .when(lock)
+        .isLocked(eq(propertyId), argThat((DateRange r) -> r.contains(d("2024-06-01"))));
+
+    assertThatThrownBy(() ->
+            fuel.updateDelivery(
+                propertyId,
+                delivery.id(),
+                d("2024-06-01"),
+                null,
+                bd("1"),
+                "kg",
+                Money.ZERO,
+                delivery.version()))
         .isInstanceOf(SettlementPeriodLockedException.class);
   }
 }
