@@ -24,7 +24,8 @@ public record UsageSegment(long rentalUnitId, DateRange period, List<Occupant> o
   /**
    * Returns the sum of the occupants' shares.
    *
-   * @return between 0 and 1
+   * @return between 0 and 1 for data saved through {@link OccupancyService#checkOccupancy}; data
+   *     that bypassed the check can exceed 1 and then gives a negative {@link #vacantShare()}
    */
   public BigDecimal occupiedShare() {
     return occupants.stream().map(Occupant::share).reduce(BigDecimal.ZERO, BigDecimal::add);
