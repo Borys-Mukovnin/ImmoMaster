@@ -30,6 +30,7 @@ WVZ, FEST, BetrKV …) **stay as they are**.
 | German | Code | Notes |
 |---|---|---|
 | Liegenschaft | `Property` / `property` | |
+| Liegenschaftskürzel | `code` | business key, unique ignoring case |
 | Bezeichnung | `name` | |
 | Anschrift | `address` (`Address` embeddable) | street, houseNumber, postalCode, city |
 | Vermieter / Eigentümer | `landlord` / `owner` | |
@@ -48,6 +49,7 @@ WVZ, FEST, BetrKV …) **stay as they are**.
 | vermietbar ab / bis | `rentableFrom` / `rentableUntil` | |
 | Sperrvermerk (mit Zeitraum) | `UnitBlock` (`period`, `reason`) | e.g. renovation |
 | Person | `Person` / `person` | |
+| Personennummer | `personNumber` | business key, unique ignoring case |
 | Anrede / Titel | `salutation` / `title` | |
 | Briefanrede / Anschriftenblock | `letterSalutation` / `addressBlock` | generated |
 | Lastschriftmandat | `directDebitMandate` | boolean |
