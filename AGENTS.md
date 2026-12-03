@@ -131,7 +131,9 @@ Modules: `common`, `masterdata`, `lease`, `ledger`, `costs`, `settlement`, `repo
 
 ## When you are done or must stop
 
-- Done: follow the Definition of Done in [workflow.md](docs/process/workflow.md#definition-of-done).
+- Done: follow the Definition of Done in [workflow.md](docs/process/workflow.md#definition-of-done). Unless the
+  user says otherwise, **merge your PR yourself** once CI is green, then check that it merged correctly and CI on
+  `main` is green ([workflow.md §6](docs/process/workflow.md#6-review--merge), including the exceptions).
 - Stopping mid-task: push the branch, open/keep a **draft PR**, and post a **handoff comment** on the issue
   ([template](docs/process/coordination.md#7-handoff-between-sessions)). The next agent must be able to
   continue from GitHub alone.

@@ -5,7 +5,7 @@ works on what. Rules for coordination and conflicts: [coordination.md](coordinat
 
 ```
 issue (status:ready) → claim → branch + worktree → implement + test → ./mvnw verify
-   → draft PR → self-check (spec-checker / pr-reviewer) → ready → (optional review) → squash merge
+   → draft PR → self-check (spec-checker / pr-reviewer) → ready → squash merge (automatic) → check main
 ```
 
 ## 1. Issues
@@ -77,23 +77,39 @@ gh pr create --draft --fill --title "feat(lease): create lease with occupancy ch
   requirement IDs, how tested, screenshots for UI.
 - Self-check: run the `spec-checker` and `pr-reviewer` subagents (Claude Code) or do the same checklist
   manually (`.claude/agents/*.md` describe them; any agent can follow them).
-- When CI is green: `gh pr ready`, then merge, or ask for a review first (§6) and set `status:review` on the issue.
+- When CI is green: `gh pr ready`, then merge and check the merge (§6), without asking first. Only if the user wants
+  a review or wants to merge themselves: set `status:review` on the issue and stop there.
 - Size: aim for under ~400 changed lines excluding tests. If it's bigger, split it.
 
 ## 6. Review & merge
 
-- **Review is optional.** The author may merge without an approval once CI is green and the self-check (§5)
-  is done. The human who ran the agent is responsible for the code in their PR.
-- **Exception:** architecture change proposals (tier 3) and changes to the rule files still need the
+- **Merge automatically.** Once CI is green and the self-check (§5) is done, the agent merges its own PR without
+  asking, unless the user said otherwise ("don't merge", "get a review first"). No approval is needed.
+  The human who ran the agent is responsible for the code in their PR.
+- **Exception:** architecture change proposals (tier 3) and changes to the rule files are not merged without the
   architecture owner's approval ([tiers](../architecture/decisions/README.md#1-which-changes-need-a-proposal)).
 - Want a second opinion? Ask the lead of the touched module. CODEOWNERS also requests leads automatically;
   those requests are for information and don't block the merge.
 - Review focus: correctness vs. spec, boundaries, money handling, tests that actually assert the
   requirement. Agents may draft review comments.
 - Address feedback with new commits (no force-push during review, unless rebasing on `main` is needed).
-- Merge: **squash merge** by the author once CI is green. Delete the branch.
-  `gh pr merge --squash --delete-branch`
-- After merge: `git worktree remove ../immomaster-42`. The issue closes via `Closes #42`.
+- Merge: **squash merge**, delete the branch. Merge conflict? Rebase (`/sync-branch`), wait for green CI, then merge.
+  Never bypass a failing check.
+- **Check the merge.** The work isn't done until all of this holds:
+
+```bash
+gh pr merge <pr> --squash --delete-branch
+gh pr view <pr> --json state,mergeCommit          # state MERGED; trust this, not the exit code of the merge
+gh issue view 42 --json state                     # CLOSED via "Closes #42" (unless the PR only covers a part)
+gh run list --branch main --workflow CI --commit <merge-sha> --json databaseId,status,conclusion
+gh run watch <run-id> --exit-status               # CI on main is green
+```
+
+- CI run on `main` cancelled? A newer merge replaced it, so check the newest run instead.
+- CI on `main` red? Your merge broke it: fix it immediately or revert
+  ([coordination.md §8](coordination.md#8-conflicts)). Someone else's: tell the user.
+- Then clean up: `git worktree remove ../immomaster-42` (if it still exists). Report the merge and the CI result
+  to the user.
 
 ## Definition of Done
 
@@ -104,4 +120,4 @@ gh pr create --draft --fill --title "feat(lease): create lease with occupancy ch
 - [ ] Public service methods have Javadoc; names follow the glossary; UI text German.
 - [ ] Permissions enforced server-side per role table (modules.md).
 - [ ] New/changed decisions recorded in `docs/decisions/`; foundational (tier-3) changes only with an accepted proposal.
-- [ ] PR squash-merged (review optional, §6), branch + worktree removed.
+- [ ] PR squash-merged and the merge checked (§6: PR merged, issue closed, CI on `main` green), branch + worktree removed.
