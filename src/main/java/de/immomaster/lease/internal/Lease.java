@@ -151,6 +151,37 @@ public class Lease extends LeaseEntity {
     return draft;
   }
 
+  /**
+   * Replaces the head data of a draft (F-10, „Entwurf speichern“). An active lease changes only
+   * through condition periods, termination etc. (F-11 to F-13).
+   *
+   * @throws IllegalStateException if the lease is no longer a draft
+   */
+  void replaceDraftHead(
+      LeaseType leaseType, LocalDate startDate, LocalDate endDate, int noticePeriodMonths) {
+    if (!draft) {
+      throw new IllegalStateException("Only a draft can be replaced");
+    }
+    this.leaseType = leaseType;
+    this.startDate = startDate;
+    this.endDate = endDate;
+    this.noticePeriodMonths = noticePeriodMonths;
+  }
+
+  /**
+   * Removes all parties, lease units and condition periods of a draft, so they can be entered anew.
+   *
+   * @throws IllegalStateException if the lease is no longer a draft
+   */
+  void clearDraftParts() {
+    if (!draft) {
+      throw new IllegalStateException("Only a draft can be replaced");
+    }
+    conditionPeriods.clear();
+    leaseUnits.clear();
+    parties.clear();
+  }
+
   /** Completes the draft (F-10): the lease is then fully recorded and no longer a draft. */
   public void finishDraft() {
     this.draft = false;
