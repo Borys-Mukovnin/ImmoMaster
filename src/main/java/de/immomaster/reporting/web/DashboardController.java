@@ -1,5 +1,6 @@
 package de.immomaster.reporting.web;
 
+import de.immomaster.common.audit.AuditEvent;
 import de.immomaster.lease.OccupancyOverviewService;
 import de.immomaster.masterdata.PropertyService;
 import de.immomaster.masterdata.PropertySummary;
@@ -11,6 +12,7 @@ import de.immomaster.reporting.DashboardFigures;
 import de.immomaster.reporting.DashboardService;
 import de.immomaster.settlement.SettlementDeadlineService;
 import java.nio.charset.StandardCharsets;
+import java.security.Principal;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.Year;
@@ -23,6 +25,7 @@ import java.util.Optional;
 import java.util.function.LongFunction;
 import java.util.stream.Collectors;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
@@ -54,6 +57,7 @@ class DashboardController {
   private final PropertyService properties;
   private final OccupancyOverviewService occupancy;
   private final SettlementDeadlineService deadlines;
+  private final ApplicationEventPublisher events;
   private final Clock clock;
 
   DashboardController(
@@ -64,6 +68,7 @@ class DashboardController {
       PropertyService properties,
       OccupancyOverviewService occupancy,
       SettlementDeadlineService deadlines,
+      ApplicationEventPublisher events,
       ObjectProvider<Clock> clock) {
     this.dashboard = dashboard;
     this.alerts = alerts;
@@ -72,6 +77,7 @@ class DashboardController {
     this.properties = properties;
     this.occupancy = occupancy;
     this.deadlines = deadlines;
+    this.events = events;
     this.clock = clock.getIfAvailable(() -> Clock.system(BERLIN));
   }
 
@@ -123,9 +129,14 @@ class DashboardController {
   ResponseEntity<byte[]> export(
       @RequestParam(required = false) Long propertyId,
       @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
-          LocalDate referenceDate) {
+          LocalDate referenceDate,
+      Principal principal) {
     LocalDate date = referenceDate != null ? referenceDate : LocalDate.now(clock);
     Scope scope = scope(propertyId);
+    // F-81: exports are logged with user and time.
+    events.publishEvent(
+        AuditEvent.of("EXPORT_CREATED", "DashboardFigures", scope.propertyId(), principal.getName())
+            .withDetails(Map.of("referenceDate", date.toString())));
     String csv =
         DashboardView.csv(dashboard.keyFigures(scope.propertyId(), date), scope.name(), date);
     byte[] body = csv.getBytes(StandardCharsets.UTF_8);

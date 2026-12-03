@@ -14,6 +14,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import de.immomaster.TestcontainersConfiguration;
 import de.immomaster.common.Money;
+import de.immomaster.common.audit.AuditEvent;
 import de.immomaster.masterdata.Address;
 import de.immomaster.masterdata.PropertyService;
 import de.immomaster.masterdata.PropertySummary;
@@ -36,12 +37,15 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.context.event.ApplicationEvents;
+import org.springframework.test.context.event.RecordApplicationEvents;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
 /** F-62: cashflow report page and its CSV export, with the services mocked. */
 @SpringBootTest
 @AutoConfigureMockMvc
+@RecordApplicationEvents
 @Import({TestcontainersConfiguration.class, CashflowPageTests.FixedClock.class})
 class CashflowPageTests {
 
@@ -61,6 +65,7 @@ class CashflowPageTests {
       new PropertySummary(9001L, "Fachinformatikerstraße 31", ADDRESS, true);
 
   @Autowired MockMvc mvc;
+  @Autowired ApplicationEvents events;
   @MockitoBean CashflowService cashflow;
   @MockitoBean PropertyService properties;
 
@@ -173,6 +178,26 @@ class CashflowPageTests {
             "Dezember;0,00;0,00;0,00;4200,00;0,00;4200,00",
             "Summe;46200,00;12600,00;33600,00;50400,00;46200,00;4200,00",
             "Zahlungen ohne Zuordnung (alle Liegenschaften, in keiner Summe enthalten);625,00");
+  }
+
+  @Test
+  @DisplayName("F-81: the cashflow export is logged with user, property and year")
+  void exportIsAudited() throws Exception {
+    mvc.perform(
+            get("/reporting/cashflow/export?propertyId=9001&year=2026")
+                .with(user("c").roles("CLERK")))
+        .andExpect(status().isOk());
+    page("/reporting/cashflow?propertyId=9001&year=2026", "CLERK");
+
+    assertThat(events.stream(AuditEvent.class))
+        .singleElement()
+        .satisfies(event -> {
+          assertThat(event.action()).isEqualTo("EXPORT_CREATED");
+          assertThat(event.objectType()).isEqualTo("CashflowReport");
+          assertThat(event.objectId()).isEqualTo("9001");
+          assertThat(event.actor()).isEqualTo("c");
+          assertThat(event.details()).containsEntry("year", "2026");
+        });
   }
 
   @Test

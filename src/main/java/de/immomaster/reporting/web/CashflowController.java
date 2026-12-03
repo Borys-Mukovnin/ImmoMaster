@@ -1,17 +1,21 @@
 package de.immomaster.reporting.web;
 
+import de.immomaster.common.audit.AuditEvent;
 import de.immomaster.masterdata.PropertyService;
 import de.immomaster.masterdata.PropertySummary;
 import de.immomaster.reporting.CashflowReport;
 import de.immomaster.reporting.CashflowService;
 import java.nio.charset.StandardCharsets;
+import java.security.Principal;
 import java.time.Clock;
 import java.time.Year;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
@@ -39,12 +43,17 @@ class CashflowController {
 
   private final CashflowService cashflow;
   private final PropertyService properties;
+  private final ApplicationEventPublisher events;
   private final Clock clock;
 
   CashflowController(
-      CashflowService cashflow, PropertyService properties, ObjectProvider<Clock> clock) {
+      CashflowService cashflow,
+      PropertyService properties,
+      ApplicationEventPublisher events,
+      ObjectProvider<Clock> clock) {
     this.cashflow = cashflow;
     this.properties = properties;
+    this.events = events;
     this.clock = clock.getIfAvailable(() -> Clock.system(BERLIN));
   }
 
@@ -98,9 +107,14 @@ class CashflowController {
   @GetMapping("/reporting/cashflow/export")
   ResponseEntity<byte[]> export(
       @RequestParam(required = false) Long propertyId,
-      @RequestParam(required = false) Integer year) {
+      @RequestParam(required = false) Integer year,
+      Principal principal) {
     Year chosenYear = year(year);
     Scope scope = scope(propertyId);
+    // F-81: exports are logged with user and time.
+    events.publishEvent(
+        AuditEvent.of("EXPORT_CREATED", "CashflowReport", scope.propertyId(), principal.getName())
+            .withDetails(Map.of("year", chosenYear.toString())));
     CashflowReport report = cashflow.report(scope.propertyId(), chosenYear);
     byte[] body = CashflowView.csv(report, scope.name()).getBytes(StandardCharsets.UTF_8);
     byte[] withBom = new byte[UTF8_BOM.length + body.length];
