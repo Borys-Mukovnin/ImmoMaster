@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="de" xmlns:th="http://www.thymeleaf.org"
+      xmlns:sec="http://www.thymeleaf.org/extras/spring-security"
+      th:replace="~{layout/main :: page(${item != null} ? ${item.name} : 'Neue Kostenposition', 'costs', ~{::crumbs}, ~{::head-extra}, ~{::content})}">
+<head>
+  <!--/* E-09: the settlement year follows the end of the service period until the user changes it. */-->
+  <script th:fragment="head-extra">
+    document.addEventListener("DOMContentLoaded", () => {
+      const serviceTo = document.getElementById("serviceTo");
+      const year = document.getElementById("settlementYear");
+      if (!serviceTo || !year) {
+        return;
+      }
+      let auto = year.value === "";
+      year.addEventListener("input", () => { auto = year.value === ""; });
+      serviceTo.addEventListener("change", () => {
+        if (auto && /^\d{4}-/.test(serviceTo.value)) {
+          year.value = serviceTo.value.substring(0, 4);
+        }
+      });
+    });
+  </script>
+</head>
+<body>
+<th:block th:fragment="crumbs">
+  <li class="breadcrumb-item">
+    <a th:href="@{/costs(property=${propertyId},year=${year})}">Kosten &amp; Belege</a></li>
+  <li class="breadcrumb-item active" aria-current="page"
+      th:text="${item != null} ? ${item.name} : 'Neue Kostenposition'">Wasser</li>
+</th:block>
+<th:block th:fragment="content"
+          th:with="canEdit=${#authorization.expression('hasAnyRole(''ADMIN'',''CLERK'')')}">
+  <div th:replace="~{layout/fragments :: pageHeader(${item != null} ? ${item.name} : 'Neue Kostenposition',
+       |${propertyName} · Abrechnungsjahr ${year}|, ~{})}"></div>
+
+  <div th:if="${success}" class="alert alert-success" role="status">
+    <span th:text="${success}">Gespeichert.</span>
+    <a th:if="${movedToItemId != null}" th:href="@{/costs/items/{id}(id=${movedToItemId})}">Zur Kostenposition</a>
+  </div>
+  <div th:if="${error}" class="alert alert-danger" role="alert">
+    <span th:text="${error}">Fehler</span>
+    <a th:if="${reload != null and item != null}" th:href="@{/costs/items/{id}(id=${item.id})}">Aktuellen Stand neu laden</a>
+  </div>
+  <p class="alert alert-secondary" th:if="${item != null and item.ended}">
+    Diese Position ist für <span th:text="${year}">2025</span> beendet: Sie wird in diesem Jahr noch abgerechnet,
+    aber nicht ins Folgejahr übernommen.</p>
+
+  <section class="card mb-4" aria-labelledby="item-heading">
+    <div class="card-body">
+      <h2 id="item-heading" class="h5">Kostenposition</h2>
+      <form method="post" th:object="${form}" novalidate
+            th:action="${item != null} ? @{/costs/items/{id}(id=${item.id})} : @{/costs/items(property=${propertyId},year=${year})}">
+        <input type="hidden" name="version" th:if="${item != null}" th:value="*{version}">
+        <fieldset class="row g-3" th:disabled="${!canEdit}">
+          <div class="col-md-6">
+            <label for="costTypeId" class="form-label">Kostenart *</label>
+            <select id="costTypeId" name="costTypeId" class="form-select" required>
+              <option value="">Bitte wählen</option>
+              <option th:each="t : ${costTypes}" th:value="${t.id}" th:selected="${t.id == form.costTypeId}"
+                      th:text="${t.betrkv} ? |${t.betrkvNumber}. ${t.name}| : ${t.name}">Grundsteuer</option>
+            </select>
+          </div>
+          <div class="col-md-6">
+            <label for="name" class="form-label">Bezeichnung *</label>
+            <input type="text" id="name" name="name" maxlength="200" required class="form-control"
+                   th:value="*{name}">
+          </div>
+          <div class="col-md-6">
+            <label for="allocationKeyId" class="form-label">Umlageschlüssel *</label>
+            <select id="allocationKeyId" name="allocationKeyId" class="form-select" required>
+              <option value="">Bitte wählen</option>
+              <option th:each="k : ${allocationKeys}" th:value="${k.id}" th:selected="${k.id == form.allocationKeyId}"
+                      th:text="${k.label()}">NHN – Wohnfläche</option>
+            </select>
+          </div>
+          <div class="col-md-3">
+            <label for="allocationFactor" class="form-label">Umlagefaktor</label>
+            <input type="text" id="allocationFactor" name="allocationFactor" inputmode="decimal"
+                   class="form-control" th:value="*{allocationFactor}" th:errorclass="is-invalid"
+                   aria-describedby="allocationFactor-error">
+            <div th:replace="~{layout/fragments :: fieldError('allocationFactor')}"></div>
+          </div>
+          <div class="col-md-3">
+            <label for="costGroup" class="form-label">Kostengruppe</label>
+            <input type="text" id="costGroup" name="costGroup" maxlength="100" class="form-control"
+                   th:value="*{costGroup}">
+          </div>
+          <div class="col-md-6">
+            <label for="contractor" class="form-label">Vertragspartner</label>
+            <input type="text" id="contractor" name="contractor" maxlength="200" class="form-control"
+                   th:value="*{contractor}">
+          </div>
+          <div class="col-md-6">
+            <label for="reference" class="form-label">Referenz</label>
+            <input type="text" id="reference" name="reference" maxlength="100" class="form-control"
+                   th:value="*{reference}">
+          </div>
+        </fieldset>
+        <div class="mt-3" th:if="${canEdit}">
+          <button type="submit" class="btn btn-primary" th:text="${item != null} ? 'Speichern' : 'Anlegen'">Anlegen</button>
+          <a class="btn btn-outline-primary" th:href="@{/costs(property=${propertyId},year=${year})}">Zurück zur Liste</a>
+          <span class="form-text ms-2">* Pflichtfeld</span>
+        </div>
+      </form>
+
+      <div class="d-flex gap-2 mt-3" th:if="${canEdit and item != null}">
+        <form method="post" th:action="@{/costs/items/{id}/ended(id=${item.id})}"
+              th:attr="data-confirm=${item.ended} ? null : 'Position für dieses Jahr beenden? Sie wird dann nicht ins Folgejahr übernommen.'">
+          <input type="hidden" name="version" th:value="${item.version}">
+          <input type="hidden" name="ended" th:value="${!item.ended}">
+          <button type="submit" class="btn btn-outline-primary"
+                  th:text="${item.ended} ? 'Beenden zurücknehmen' : 'Position beenden'">Position beenden</button>
+        </form>
+        <form method="post" th:action="@{/costs/items/{id}/delete(id=${item.id})}" th:unless="${item.hasInvoices}"
+              data-confirm="Kostenposition wirklich löschen?">
+          <input type="hidden" name="version" th:value="${item.version}">
+          <button type="submit" class="btn btn-outline-danger">Löschen</button>
+        </form>
+        <span class="form-text align-self-center" th:if="${item.hasInvoices}">
+          Positionen mit Belegen können nicht gelöscht, nur beendet werden.</span>
+      </div>
+    </div>
+  </section>
+
+  <section th:if="${item != null}" aria-labelledby="invoices-heading">
+    <h2 id="invoices-heading" class="h5">Belege</h2>
+    <table class="table table-striped app-table">
+      <thead>
+      <tr>
+        <th>Datum</th><th>Nummer/Referenz</th><th>Leistungszeitraum</th><th class="text-end">Betrag</th>
+        <th th:if="${canEdit}"><span class="visually-hidden">Aktionen</span></th>
+      </tr>
+      </thead>
+      <tbody>
+      <tr th:if="${invoices.isEmpty()}">
+        <td th:colspan="${canEdit} ? 5 : 4">Noch keine Belege. Ohne Belege beträgt die Position 0,00 €.</td>
+      </tr>
+      <tr th:each="i : ${invoices}" th:classappend="${i.id == editingInvoiceId} ? 'table-warning'">
+        <td th:text="${i.date}">12.01.2026</td>
+        <td th:text="${i.number}">R-4711</td>
+        <td th:text="${i.servicePeriod}">01.01.2025 – 31.12.2025</td>
+        <td class="text-end" th:text="${i.amount}">120,00 €</td>
+        <td th:if="${canEdit}" class="text-end text-nowrap">
+          <a th:href="@{/costs/items/{id}(id=${item.id},invoice=${i.id})} + '#invoice-form'">Bearbeiten</a>
+          <form method="post" class="d-inline ms-2" data-confirm="Beleg wirklich löschen?"
+                th:action="@{/costs/items/{id}/invoices/{inv}/delete(id=${item.id},inv=${i.id})}">
+            <input type="hidden" name="version" th:value="${i.version}">
+            <button type="submit" class="btn btn-link p-0 align-baseline">Löschen</button>
+          </form>
+        </td>
+      </tr>
+      </tbody>
+      <tfoot>
+      <tr class="fw-semibold">
+        <td colspan="3">Betrag der Position (Summe der Belege)</td>
+        <td class="text-end" th:text="${invoiceTotal}">120,00 €</td>
+        <td th:if="${canEdit}"></td>
+      </tr>
+      </tfoot>
+    </table>
+
+    <section id="invoice-form" class="card" th:if="${canEdit}" aria-labelledby="invoice-form-heading">
+      <div class="card-body">
+        <h3 id="invoice-form-heading" class="h6"
+            th:text="${editingInvoiceId != null} ? 'Beleg bearbeiten' : 'Neuer Beleg'">Neuer Beleg</h3>
+        <form method="post" th:object="${invoiceForm}" novalidate class="row g-3"
+              th:action="${editingInvoiceId != null}
+                ? @{/costs/items/{id}/invoices/{inv}(id=${item.id},inv=${editingInvoiceId})}
+                : @{/costs/items/{id}/invoices(id=${item.id})}">
+          <input type="hidden" name="version" th:if="${editingInvoiceId != null}" th:value="*{version}">
+          <div class="col-md-3">
+            <label for="invoiceDate" class="form-label">Belegdatum *</label>
+            <input type="date" id="invoiceDate" name="invoiceDate" required class="form-control"
+                   th:value="*{invoiceDate}" th:errorclass="is-invalid" aria-describedby="invoiceDate-error">
+            <div th:replace="~{layout/fragments :: fieldError('invoiceDate')}"></div>
+          </div>
+          <div class="col-md-3">
+            <label for="invoiceNumber" class="form-label">Nummer/Referenz</label>
+            <input type="text" id="invoiceNumber" name="invoiceNumber" maxlength="100" class="form-control"
+                   th:value="*{invoiceNumber}">
+          </div>
+          <div class="col-md-3">
+            <label for="serviceFrom" class="form-label">Leistung von *</label>
+            <input type="date" id="serviceFrom" name="serviceFrom" required class="form-control"
+                   th:value="*{serviceFrom}" th:errorclass="is-invalid" aria-describedby="serviceFrom-error">
+            <div th:replace="~{layout/fragments :: fieldError('serviceFrom')}"></div>
+          </div>
+          <div class="col-md-3">
+            <label for="serviceTo" class="form-label">Leistung bis *</label>
+            <input type="date" id="serviceTo" name="serviceTo" required class="form-control"
+                   th:value="*{serviceTo}" th:errorclass="is-invalid" aria-describedby="serviceTo-error">
+            <div th:replace="~{layout/fragments :: fieldError('serviceTo')}"></div>
+          </div>
+          <div class="col-md-3">
+            <label for="amount" class="form-label">Betrag in € *</label>
+            <input type="text" id="amount" name="amount" inputmode="decimal" required placeholder="1.234,56"
+                   class="form-control text-end" th:value="*{amount}" th:errorclass="is-invalid"
+                   aria-describedby="amount-error">
+            <div th:replace="~{layout/fragments :: fieldError('amount')}"></div>
+          </div>
+          <div class="col-md-3">
+            <label for="settlementYear" class="form-label">Abrechnungsjahr</label>
+            <input type="number" id="settlementYear" name="settlementYear" min="2000" max="2100" step="1"
+                   class="form-control" th:value="*{settlementYear}" th:errorclass="is-invalid"
+                   aria-describedby="settlementYear-hint settlementYear-error">
+            <div id="settlementYear-hint" class="form-text">Vorschlag: Jahr des Leistungsendes (E-09), änderbar.</div>
+            <div th:replace="~{layout/fragments :: fieldError('settlementYear')}"></div>
+          </div>
+          <div class="col-12">
+            <button type="submit" class="btn btn-primary">Beleg speichern</button>
+            <a th:if="${editingInvoiceId != null}" class="btn btn-outline-primary"
+               th:href="@{/costs/items/{id}(id=${item.id})}">Abbrechen</a>
+            <span class="form-text ms-2">* Pflichtfeld</span>
+          </div>
+        </form>
+      </div>
+    </section>
+  </section>
+</th:block>
+</body>
+</html>
