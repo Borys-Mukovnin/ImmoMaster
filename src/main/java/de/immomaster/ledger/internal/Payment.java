@@ -101,6 +101,19 @@ public class Payment extends LedgerEntity {
     this.leaseId = leaseId;
   }
 
+  /** Whether the payment still has an IBAN or a remittance text. */
+  boolean hasPersonalData() {
+    return payerIban != null || remittanceInfo != null;
+  }
+
+  /**
+   * Removes the personal data of the payer (F-82); a new one must be added here and in the history.
+   */
+  void anonymize() {
+    payerIban = null;
+    remittanceInfo = null;
+  }
+
   public Long getLeaseId() {
     return leaseId;
   }
