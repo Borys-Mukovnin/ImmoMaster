@@ -117,6 +117,17 @@ class Co2CostServiceTests {
     assertThatThrownBy(
             () -> co2.record(propertyId, 2025, Money.ZERO, new BigDecimal("1.0001"), null))
         .isInstanceOf(BusinessException.class);
+    assertThatThrownBy(() -> co2.record(propertyId, 1999, Money.ZERO, BigDecimal.ZERO, null))
+        .isInstanceOf(BusinessException.class)
+        .hasMessage("Das Abrechnungsjahr muss zwischen 2000 und 2100 liegen.");
+    assertThatThrownBy(
+            () -> co2.record(propertyId, 2025, Money.ZERO, new BigDecimal("100000000000"), null))
+        .isInstanceOf(BusinessException.class)
+        .hasMessage("Der CO2-Ausstoß ist zu hoch.");
+    assertThatThrownBy(
+            () -> co2.record(propertyId, 2025, Money.of("1000000000000"), BigDecimal.ZERO, null))
+        .isInstanceOf(BusinessException.class)
+        .hasMessage("Die CO2-Kosten sind zu hoch.");
     assertThatThrownBy(() -> co2.record(-1, 2025, Money.ZERO, BigDecimal.ZERO, null))
         .isInstanceOf(BusinessException.class)
         .hasMessage("Die Liegenschaft wurde nicht gefunden.");

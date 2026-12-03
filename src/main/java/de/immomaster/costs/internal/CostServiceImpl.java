@@ -143,10 +143,12 @@ class CostServiceImpl implements CostService {
    *
    * <p>s = emissions / total living area of the property (R-09); the landlord percentage comes from
    * the tier table in the system parameter {@code costs.co2-tiers}. For wood fuels such as wood
-   * pellets the CO2 costs are 0 € (E-07), even without a record, so the letter can show them.
+   * pellets the CO2 costs are 0 € (E-07), even without a record, so the letter can show them; a
+   * recorded amount above 0 € is refused instead of being dropped. s is cut off (not rounded up) at
+   * 10 decimal places, so a value never moves into a higher tier.
    *
-   * @throws BusinessException if the tier table is invalid, or emissions are recorded for a
-   *     property without living area
+   * @throws BusinessException if the tier table is invalid, emissions are recorded for a property
+   *     without living area, or an amount above 0 € is recorded for a wood fuel
    */
   @Override
   public Optional<Co2CostSplit> co2CostSplit(long propertyId, int year) {
@@ -161,20 +163,37 @@ class CostServiceImpl implements CostService {
       return Optional.empty();
     }
     BigDecimal emissions = recorded.map(Co2Cost::getEmissionsKg).orElse(BigDecimal.ZERO);
-    BigDecimal specificEmissions = BigDecimal.ZERO;
     BigDecimal area =
         emissions.signum() > 0 ? properties.totalLivingArea(propertyId) : BigDecimal.ZERO;
-    if (area.signum() > 0) {
-      specificEmissions = emissions.divide(area, SPECIFIC_EMISSIONS_SCALE, RoundingMode.HALF_UP);
-    } else if (emissions.signum() > 0 && !woodFuel) {
+    BigDecimal specificEmissions =
+        area.signum() > 0
+            ? emissions.divide(area, SPECIFIC_EMISSIONS_SCALE, RoundingMode.DOWN)
+            : BigDecimal.ZERO;
+    if (woodFuel) {
+      if (recorded.isPresent() && recorded.get().getAmount().isPositive()) {
+        // e.g. "Erdgas + Holz": never drop recorded money silently, let the pre-check show it
+        throw new BusinessException(
+            "Für Holzbrennstoffe fallen keine CO2-Kosten an. Bitte den erfassten CO2-Betrag oder"
+                + " die Brennstoffart der Liegenschaft prüfen.");
+      }
+      return Optional.of(
+          Co2CostSplit.of(
+              propertyId, year, Money.ZERO, emissions, specificEmissions, BigDecimal.ZERO));
+    }
+    if (emissions.signum() > 0 && area.signum() <= 0) {
       throw new BusinessException(
           "Die Liegenschaft hat keine Wohnfläche; der CO2-Ausstoß je m² kann nicht berechnet"
               + " werden.");
     }
     BigDecimal landlordPercent = Co2Tiers.from(parameters).landlordSharePercent(specificEmissions);
-    Money amount = woodFuel ? Money.ZERO : recorded.get().getAmount();
     return Optional.of(
-        Co2CostSplit.of(propertyId, year, amount, emissions, specificEmissions, landlordPercent));
+        Co2CostSplit.of(
+            propertyId,
+            year,
+            recorded.get().getAmount(),
+            emissions,
+            specificEmissions,
+            landlordPercent));
   }
 
   /**

@@ -329,11 +329,24 @@ class CostServiceTests {
     assertThat(withoutRecord.tenantShare()).isEqualTo(Money.ZERO);
 
     livingArea("50.00");
-    co2Cost("1000.00", "950");
+    co2Cost("0.00", "950");
     Co2CostSplit recorded = costs.co2CostSplit(propertyId, 2025).orElseThrow();
     assertThat(recorded.amount()).isEqualTo(Money.ZERO);
     assertThat(recorded.landlordShare()).isEqualTo(Money.ZERO);
     assertThat(recorded.emissionsKg()).isEqualByComparingTo("950");
+    assertThat(recorded.specificEmissions()).isEqualByComparingTo("19");
+  }
+
+  @Test
+  @DisplayName("E-07: a CO2 amount recorded for a wood fuel is refused, not dropped silently")
+  void co2AmountForWoodFuel() {
+    jdbc.update("UPDATE property SET fuel_type = 'Erdgas + Holz' WHERE id = ?", propertyId);
+    livingArea("50.00");
+    co2Cost("1000.00", "950");
+
+    assertThatThrownBy(() -> costs.co2CostSplit(propertyId, 2025))
+        .isInstanceOf(BusinessException.class)
+        .hasMessageStartingWith("Für Holzbrennstoffe fallen keine CO2-Kosten an.");
   }
 
   @Test

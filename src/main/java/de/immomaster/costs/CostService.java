@@ -46,7 +46,8 @@ public interface CostService {
    *     can show it, also without a record); empty if no CO2 data was recorded and the fuel is not
    *     wood
    * @throws de.immomaster.common.error.BusinessException if the tier table (system parameter {@code
-   *     costs.co2-tiers}) is invalid, or emissions are recorded for a property without living area
+   *     costs.co2-tiers}) is invalid, emissions are recorded for a property without living area, or
+   *     an amount above 0 € is recorded for a wood fuel
    */
   Optional<Co2CostSplit> co2CostSplit(long propertyId, int year);
 
