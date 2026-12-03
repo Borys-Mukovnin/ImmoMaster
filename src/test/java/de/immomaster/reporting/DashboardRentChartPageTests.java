@@ -124,7 +124,7 @@ class DashboardRentChartPageTests {
 
     assertThat(html)
         .contains("<span>6</span> Monaten gibt es keine Sollstellungen und keine Zahlungen.")
-        .doesNotContain("<svg");
+        .doesNotContain("rent-chart-title");
   }
 
   private String page(String url) throws Exception {

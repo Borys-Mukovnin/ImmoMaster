@@ -82,6 +82,9 @@ class CashflowPageTests {
     String html = page("/reporting/cashflow?propertyId=9001&year=2026", "MANAGEMENT");
 
     assertThat(html)
+        .contains("<li class=\"breadcrumb-item\"><a href=\"/reports\">Berichte</a></li>");
+
+    assertThat(html)
         .contains(
             "Cashflow-Bericht",
             "Fachinformatikerstraße 31",

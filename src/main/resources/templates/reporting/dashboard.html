@@ -1,112 +1,46 @@
 <!DOCTYPE html>
-<html lang="de" xmlns:th="http://www.thymeleaf.org">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Dashboard – ImmoMaster</title>
-  <!-- Standalone until the shared layout (templates/layout/main.html, B-6 layout part) exists. -->
-  <style>
-    body{font-family:system-ui,sans-serif;margin:1.5rem;color:#222;max-width:1200px}
-    a{color:#1f5f9e}
-    .crumbs{font-size:.8rem;color:#555;margin:0}
-    header.page{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-end;gap:1rem;margin-bottom:1rem}
-    h1{color:#1f5f9e;font-size:1.5rem;margin:.2rem 0}
-    .sub{font-size:.85rem;color:#555;margin:0}
-    form.controls{display:flex;flex-wrap:wrap;gap:.75rem;align-items:flex-end}
-    label{display:flex;flex-direction:column;font-size:.8rem;gap:.2rem}
-    input,select,button,.button{padding:.35rem .5rem;font-size:.9rem}
-    button,.button{background:#fff;color:#1f5f9e;border:1px solid #1f5f9e;border-radius:4px;cursor:pointer;text-decoration:none}
-    button.primary{background:#1f5f9e;color:#fff}
-    .alert{display:flex;justify-content:space-between;gap:1rem;border:1px solid;border-radius:4px;padding:.6rem .8rem;margin-bottom:.5rem}
-    .alert strong{display:block}
-    .alert-body{display:flex;gap:.6rem}
-    .alert .symbol{font-size:1.1rem;line-height:1.2}
-    .alert .level{font-weight:600}
-    .alert p{margin:.15rem 0 0;font-size:.85rem}
-    .alert-critical{background:#fde8e8;border-color:#e3a3a3;color:#8a1c1c}
-    .alert-warning{background:#fff5d6;border-color:#e6cf7f;color:#6b4e00}
-    .alert-info{background:#eaf2fb;border-color:#a9c6e8;color:#174a7c}
-    .alert a{color:inherit;white-space:nowrap;font-size:.85rem}
-    .tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:.75rem;margin:1rem 0}
-    .tile{border:1px solid #d5dbe3;border-top:3px solid #1f5f9e;border-radius:4px;padding:.6rem .75rem}
-    .tile .label{font-size:.8rem;color:#555}
-    .tile .value{font-size:1.4rem;font-weight:600;margin:.25rem 0}
-    .tile .detail{font-size:.75rem;color:#555}
-    .cards{display:grid;grid-template-columns:2fr 1fr;gap:.75rem}
-    .card{border:1px solid #d5dbe3;border-radius:4px;padding:.75rem;min-height:6rem}
-    .card h2{font-size:1rem;margin:0 0 .5rem}
-    .placeholder{color:#555;font-size:.85rem}
-    .card-head{display:flex;justify-content:space-between;align-items:baseline;gap:1rem}
-    .card-head a{font-size:.8rem;white-space:nowrap}
-    svg.chart{width:100%;height:auto;display:block}
-    svg.chart .grid line{stroke:#e3e7ec;stroke-width:1}
-    svg.chart .tick{font-size:9px;fill:#555}
-    svg.chart rect.paid{fill:#1f5f9e}
-    svg.chart line.due{stroke:#222;stroke-width:2}
-    svg.chart .diff{font-size:9px;fill:#8a1c1c}
-    .legend{font-size:.75rem;color:#555;margin:.25rem 0 0;display:flex;flex-wrap:wrap;gap:.4rem 1rem;align-items:center}
-    .key-paid{display:inline-block;width:10px;height:10px;background:#1f5f9e;margin-right:-.6rem}
-    .key-due{display:inline-block;width:14px;height:0;border-top:2px solid #222;margin-right:-.6rem}
-    table.mini{border-collapse:collapse;width:100%;font-size:.85rem}
-    table.mini th{background:#1f5f9e;color:#fff;text-align:left;padding:.35rem .5rem}
-    table.mini td{border-bottom:1px solid #d5dbe3;padding:.35rem .5rem;vertical-align:top}
-    table.mini .num{text-align:right}
-    table.mini .detail{font-size:.75rem;color:#555}
-    table.upcoming th{background:none;color:inherit;font-weight:600;white-space:nowrap;vertical-align:top;
-      border-bottom:1px solid #d5dbe3}
-    .visually-hidden{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;
-      clip:rect(0 0 0 0);white-space:nowrap;border:0}
-    .badge{display:inline-block;border-radius:3px;padding:.1rem .45rem;font-size:.75rem;font-weight:600;white-space:nowrap}
-    .level-critical{background:#fde8e8;color:#8a1c1c}
-    .level-warning{background:#fff5d6;color:#6b4e00}
-    .level-info{background:#eaf2fb;color:#174a7c}
-    .status-rented{background:#e3f4e8;color:#1d6b35}
-    .status-terminated{background:#fff5d6;color:#6b4e00}
-    .status-vacant{background:#eceff3;color:#3d4652}
-    .status-blocked{background:#fde8e8;color:#8a1c1c}
-    .msg{padding:.6rem;border-radius:4px;margin:1rem 0}
-    .err{background:#fde8e8;color:#8a1c1c}
-    .info{background:#eaf2fb}
-    @media (max-width:800px){.cards{grid-template-columns:1fr}}
-  </style>
-</head>
+<!--/* Dashboard of figure 7 (F-60): alerts, key figures and the cards, inside the shared layout (3.5). */-->
+<html lang="de" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layout/main :: page('Dashboard', 'dashboard', ~{::crumbs}, ~{reporting/parts :: style}, ~{::content})}">
 <body>
-<p class="crumbs">Dashboard</p>
-<header class="page">
+<th:block th:fragment="crumbs">
+  <li class="breadcrumb-item active" aria-current="page">Dashboard</li>
+</th:block>
+<th:block th:fragment="content">
+<div class="page-header">
   <div>
     <h1>Dashboard</h1>
-    <p class="sub"><span th:text="${scopeName}">Fachinformatikerstraße 31</span>
+    <p class="page-subtitle"><span th:text="${scopeName}">Fachinformatikerstraße 31</span>
       · Stichtag <span th:text="${referenceDateText}">28.02.2026</span></p>
   </div>
-  <form class="controls" method="get" th:action="@{/dashboard}">
-    <label>Liegenschaft
-      <select name="propertyId">
+  <form class="page-actions flex-wrap align-items-end" method="get" th:action="@{/dashboard}">
+    <div class="col-auto"><label class="form-label small mb-0" for="propertyId">Liegenschaft</label>
+      <select class="form-select form-select-sm" id="propertyId" name="propertyId">
         <option value="">Alle Liegenschaften</option>
         <option th:each="p : ${properties}" th:value="${p.id}"
                 th:text="${p.active} ? ${p.name} : ${p.name} + ' (deaktiviert)'"
                 th:selected="${propertyId != null and propertyId == p.id}"></option>
-      </select>
-    </label>
-    <label>Stichtag
-      <input type="date" name="referenceDate" th:value="${referenceDate}" required>
-    </label>
-    <button type="submit" class="primary">Anzeigen</button>
-    <a class="button" th:unless="${noProperties}"
-       th:href="@{/dashboard/export(propertyId=${propertyId},referenceDate=${referenceDate})}">CSV-Export</a>
+      </select></div>
+    <div class="col-auto"><label class="form-label small mb-0" for="referenceDate">Stichtag</label>
+      <input class="form-control form-control-sm" type="date" id="referenceDate" name="referenceDate"
+             th:value="${referenceDate}" required></div>
+    <div class="col-auto"><button type="submit" class="btn btn-primary btn-sm">Anzeigen</button></div>
+    <div class="col-auto" th:unless="${noProperties}"><a class="btn btn-outline-primary btn-sm"
+       th:href="@{/dashboard/export(propertyId=${propertyId},referenceDate=${referenceDate})}">CSV-Export</a></div>
   </form>
-</header>
+</div>
 
-<div th:if="${error}" class="msg err" role="alert" th:text="${error}"></div>
-<div th:if="${info}" class="msg info" role="status" th:text="${info}"></div>
+<div th:if="${error}" class="alert alert-danger" role="alert" th:text="${error}"></div>
+<div th:if="${info}" class="alert alert-info" role="status" th:text="${info}"></div>
 
-<div th:if="${noProperties}" class="msg info" role="status">
+<div th:if="${noProperties}" class="alert alert-info" role="status">
   Es ist noch keine Liegenschaft angelegt. Legen Sie zuerst unter
   <a th:href="@{/properties}">Liegenschaften</a> eine Liegenschaft an.
 </div>
 
 <th:block th:unless="${noProperties}">
   <section aria-label="Hinweise und Warnungen">
-    <div th:each="b : ${banners}" th:class="'alert ' + ${b.cssClass}" role="alert">
+    <div th:each="b : ${banners}" th:class="'alert report-alert ' + ${b.cssClass}" role="alert">
       <div class="alert-body">
         <span class="symbol" aria-hidden="true" th:text="${b.symbol}"></span>
         <div>
@@ -119,22 +53,22 @@
     </div>
   </section>
 
-  <section class="tiles" aria-label="Kennzahlen">
-    <div class="tile" th:each="t : ${tiles}">
+  <section class="report-tiles" aria-label="Kennzahlen">
+    <div class="report-tile" th:each="t : ${tiles}">
       <div class="label" th:text="${t.label}"></div>
       <div class="value" th:text="${t.value}"></div>
       <div class="detail" th:text="${t.detail}"></div>
     </div>
   </section>
 
-  <div class="cards">
+  <div class="report-cards">
     <div>
-      <section class="card" id="monthly-chart">
-        <div class="card-head">
+      <section class="card card-body report-card" id="monthly-chart">
+        <div class="report-card-head">
           <h2>Warmmiete je Monat – Soll und Ist</h2>
           <a th:href="@{/reporting/cashflow(propertyId=${propertyId},year=${referenceDate.year})}">Cashflow-Bericht ›</a>
         </div>
-        <p th:if="${rentChart != null and rentChart.empty}" class="placeholder">
+        <p th:if="${rentChart != null and rentChart.empty}" class="report-empty">
           In den letzten <span th:text="${rentChartMonths}">6</span> Monaten gibt es keine Sollstellungen und keine Zahlungen.</p>
         <th:block th:if="${rentChart != null and !rentChart.empty}">
           <svg class="chart" viewBox="0 0 460 200" role="img" aria-labelledby="rent-chart-title" aria-describedby="rent-chart-desc">
@@ -162,17 +96,17 @@
           </p>
         </th:block>
       </section>
-      <section class="card" id="occupancy" style="margin-top:.75rem">
-        <div class="card-head">
+      <section class="card card-body report-card" id="occupancy">
+        <div class="report-card-head">
           <h2>Belegung zum Stichtag</h2>
           <a th:if="${propertyId != null}"
              th:href="@{/properties/{id}/occupancy(id=${propertyId},referenceDate=${referenceDate})}">Mieteinheiten ›</a>
         </div>
-        <p th:if="${propertyId == null}" class="placeholder">
+        <p th:if="${propertyId == null}" class="report-empty">
           Bitte oben eine Liegenschaft wählen, um die Belegung ihrer Mieteinheiten zu sehen.</p>
         <th:block th:if="${occupancy != null}">
-          <p th:if="${occupancy.empty}" class="placeholder">Diese Liegenschaft hat keine Mieteinheiten.</p>
-          <table th:unless="${occupancy.rows.isEmpty()}" class="mini">
+          <p th:if="${occupancy.empty}" class="report-empty">Diese Liegenschaft hat keine Mieteinheiten.</p>
+          <table th:unless="${occupancy.rows.isEmpty()}" class="table table-striped mini app-table">
             <thead><tr><th scope="col">Einheit</th><th scope="col" class="num">Fläche</th><th scope="col">Mietpartei</th>
               <th scope="col">Vertrag</th><th scope="col">Status</th></tr></thead>
             <tbody>
@@ -190,13 +124,13 @@
       </section>
     </div>
     <div>
-      <section class="card" id="arrears">
-        <div class="card-head">
+      <section class="card card-body report-card" id="arrears">
+        <div class="report-card-head">
           <h2>Rückstände</h2>
           <a th:href="@{/reporting/arrears(propertyId=${propertyId},referenceDate=${referenceDate})}">Alle anzeigen ›</a>
         </div>
-        <p th:if="${arrearsRows != null and arrearsRows.isEmpty()}" class="placeholder">Keine Rückstände zum Stichtag.</p>
-        <table th:if="${arrearsRows != null and !arrearsRows.isEmpty()}" class="mini">
+        <p th:if="${arrearsRows != null and arrearsRows.isEmpty()}" class="report-empty">Keine Rückstände zum Stichtag.</p>
+        <table th:if="${arrearsRows != null and !arrearsRows.isEmpty()}" class="table mini app-table">
           <thead><tr><th scope="col">Mietpartei</th><th scope="col" class="num">Betrag</th><th scope="col">Stufe</th></tr></thead>
           <tbody>
           <tr th:each="r : ${arrearsRows}">
@@ -208,10 +142,10 @@
           </tbody>
         </table>
       </section>
-      <section class="card" id="upcoming" style="margin-top:.75rem">
+      <section class="card card-body report-card" id="upcoming">
         <h2>Anstehende Termine</h2>
         <!--/* Never empty: the monthly deletion run is always listed. */-->
-        <table class="mini upcoming">
+        <table class="table mini upcoming">
           <caption class="visually-hidden">Anstehende Termine nach Datum</caption>
           <tbody>
           <tr th:each="u : ${upcomingDates}">
@@ -224,6 +158,7 @@
       </section>
     </div>
   </div>
+</th:block>
 </th:block>
 </body>
 </html>

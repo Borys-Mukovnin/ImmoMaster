@@ -1,91 +1,62 @@
 <!DOCTYPE html>
-<html lang="de" xmlns:th="http://www.thymeleaf.org">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Cashflow-Bericht – ImmoMaster</title>
-  <!-- Standalone until the shared layout (templates/layout/main.html, B-6 layout part) exists. -->
-  <style>
-    body{font-family:system-ui,sans-serif;margin:1.5rem;color:#222;max-width:1200px}
-    a{color:#1f5f9e}
-    .crumbs{font-size:.8rem;color:#555;margin:0}
-    header.page{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-end;gap:1rem;margin-bottom:1rem}
-    h1{color:#1f5f9e;font-size:1.5rem;margin:.2rem 0}
-    .sub{font-size:.85rem;color:#555;margin:0}
-    form.controls{display:flex;flex-wrap:wrap;gap:.75rem;align-items:flex-end}
-    label{display:flex;flex-direction:column;font-size:.8rem;gap:.2rem}
-    input,select,button,.button{padding:.35rem .5rem;font-size:.9rem}
-    input[type=number]{width:6rem}
-    button,.button{background:#fff;color:#1f5f9e;border:1px solid #1f5f9e;border-radius:4px;cursor:pointer;text-decoration:none}
-    button.primary{background:#1f5f9e;color:#fff}
-    .tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:.75rem;margin:1rem 0}
-    .tile{border:1px solid #d5dbe3;border-top:3px solid #1f5f9e;border-radius:4px;padding:.6rem .75rem}
-    .tile .label{font-size:.8rem;color:#555}
-    .tile .value{font-size:1.4rem;font-weight:600;margin:.25rem 0}
-    table{border-collapse:collapse;width:100%;font-size:.9rem}
-    th,td{padding:.4rem .6rem;border-bottom:1px solid #e3e7ec}
-    th{text-align:left;background:#f3f6f9;font-weight:600}
-    td.num,th.num{text-align:right;white-space:nowrap}
-    tfoot td{font-weight:600;border-top:2px solid #1f5f9e}
-    .neg{color:#8a1c1c}
-    .note{font-size:.85rem;color:#555;margin:.75rem 0}
-    .msg{padding:.6rem;border-radius:4px;margin:1rem 0}
-    .err{background:#fde8e8;color:#8a1c1c}
-    .info{background:#eaf2fb}
-  </style>
-</head>
+<!--/* Cashflow report (F-62) inside the shared layout (3.5). */-->
+<html lang="de" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layout/main :: page('Cashflow-Bericht', 'reports', ~{::crumbs}, ~{reporting/parts :: style}, ~{::content})}">
 <body>
-<p class="crumbs"><a th:href="@{/dashboard}">Dashboard</a> › Berichte › Cashflow</p>
-<header class="page">
+<th:block th:fragment="crumbs">
+  <li class="breadcrumb-item"><a th:href="@{/dashboard}">Dashboard</a></li>
+  <li class="breadcrumb-item"><a th:href="@{/reports}">Berichte</a></li>
+  <li class="breadcrumb-item active" aria-current="page">Cashflow</li>
+</th:block>
+<th:block th:fragment="content">
+<div class="page-header">
   <div>
     <h1>Cashflow-Bericht</h1>
-    <p class="sub"><span th:text="${scopeName}">Fachinformatikerstraße 31</span>
+    <p class="page-subtitle"><span th:text="${scopeName}">Fachinformatikerstraße 31</span>
       · Jahr <span th:text="${year}">2026</span></p>
   </div>
-  <form class="controls" method="get" th:action="@{/reporting/cashflow}">
-    <label>Liegenschaft
-      <select name="propertyId">
+  <form class="page-actions flex-wrap align-items-end" method="get" th:action="@{/reporting/cashflow}">
+    <div class="col-auto"><label class="form-label small mb-0" for="propertyId">Liegenschaft</label>
+      <select class="form-select form-select-sm" id="propertyId" name="propertyId">
         <option value="">Alle Liegenschaften</option>
         <option th:each="p : ${properties}" th:value="${p.id}"
                 th:text="${p.active} ? ${p.name} : ${p.name} + ' (deaktiviert)'"
                 th:selected="${propertyId != null and propertyId == p.id}"></option>
-      </select>
-    </label>
-    <label>Jahr *
-      <input type="number" name="year" th:value="${year}" th:min="${minYear}" th:max="${maxYear}"
-             step="1" required>
-    </label>
-    <button type="submit" class="primary">Anzeigen</button>
-    <a class="button" th:if="${rows}"
-       th:href="@{/reporting/cashflow/export(propertyId=${propertyId},year=${year})}">CSV-Export</a>
+      </select></div>
+    <div class="col-auto"><label class="form-label small mb-0" for="year">Jahr *</label>
+      <input class="form-control form-control-sm report-year" type="number" id="year" name="year"
+             th:value="${year}" th:min="${minYear}" th:max="${maxYear}" step="1" required></div>
+    <div class="col-auto"><button type="submit" class="btn btn-primary btn-sm">Anzeigen</button></div>
+    <div class="col-auto" th:if="${rows}"><a class="btn btn-outline-primary btn-sm"
+       th:href="@{/reporting/cashflow/export(propertyId=${propertyId},year=${year})}">CSV-Export</a></div>
   </form>
-</header>
+</div>
 
-<div th:each="e : ${errors}" class="msg err" role="alert" th:text="${e}"></div>
+<div th:each="e : ${errors}" class="alert alert-danger" role="alert" th:text="${e}"></div>
 
-<div th:if="${noProperties}" class="msg info" role="status">
+<div th:if="${noProperties}" class="alert alert-info" role="status">
   Es ist noch keine Liegenschaft angelegt. Legen Sie zuerst unter
   <a th:href="@{/properties}">Liegenschaften</a> eine Liegenschaft an.
 </div>
 
 <th:block th:if="${rows}">
-  <section class="tiles" aria-label="Mieten im Jahr">
-    <div class="tile">
+  <section class="report-tiles" aria-label="Mieten im Jahr">
+    <div class="report-tile">
       <div class="label">Jahres-Soll Mieten</div>
       <div class="value" th:text="${rentDue}">50.400,00 €</div>
     </div>
-    <div class="tile">
+    <div class="report-tile">
       <div class="label">Jahres-Ist Mieten</div>
       <div class="value" th:text="${rentPaid}">48.800,00 €</div>
     </div>
-    <div class="tile">
+    <div class="report-tile">
       <div class="label">Offen</div>
       <div class="value" th:text="${rentOpen}">1.600,00 €</div>
     </div>
   </section>
 
-  <table>
-    <caption class="note" style="caption-side:bottom;text-align:left">
+  <table class="table app-table">
+    <caption class="small text-body-secondary">
       Einnahmen: Zahlungen der Mietverträge nach Zahlungsdatum. Ausgaben: Belege nach Belegdatum.
       Soll und Ist: Mieten (Kalt-, Zusatzmiete, Vorauszahlungen) des Monats.
     </caption>
@@ -111,7 +82,7 @@
       <td class="num" th:text="${r.rentOpen}">0,00 €</td>
     </tr>
     </tbody>
-    <tfoot>
+    <tfoot class="fw-semibold report-totals">
     <tr>
       <td th:text="${totals.label}">Summe 2026</td>
       <td class="num" th:text="${totals.income}">50.400,00 €</td>
@@ -124,8 +95,9 @@
     </tfoot>
   </table>
 
-  <p class="note" id="unassigned"><span th:text="${unassignedLabel}">Zahlungen ohne Zuordnung</span>:
+  <p class="small text-body-secondary" id="unassigned"><span th:text="${unassignedLabel}">Zahlungen ohne Zuordnung</span>:
     <strong th:text="${unassigned}">625,00 €</strong></p>
+</th:block>
 </th:block>
 </body>
 </html>
