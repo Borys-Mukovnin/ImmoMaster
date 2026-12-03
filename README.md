@@ -75,8 +75,8 @@ a newly generated `IMMOMASTER_COMMON_IBAN_ENCRYPTION_KEY` (keep a copy off the s
 | [docs/architecture/decisions/](docs/architecture/decisions/README.md) | Architecture decisions & **change proposals** (owner approval) |
 | [docs/decisions/](docs/decisions/) | Spec interpretations & module-level decisions |
 
-In short: pick a `status:ready` issue, claim it, work in your own worktree inside your module, open a small
-PR, squash-merge once CI is green (review is optional). In Claude Code: `/implement-issue <nr>`.
+In short: take the `status:ready` issue with the highest priority (any module), claim it,
+work in your own worktree inside that module, open a small PR, squash-merge once CI is green (review is optional). In Claude Code: `/implement-issue <nr>`.
 
 ## Repository layout
 

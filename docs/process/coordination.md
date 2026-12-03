@@ -40,10 +40,11 @@ gh issue list --label "module:lease" --state open                               
 
 ## 3. Claiming work & avoiding duplicates
 
-- Claim before writing code ([workflow.md §2](workflow.md#2-claim)). Never start an issue that has an
-  assignee, unless the assignee hands it over in a comment.
-- **Race condition:** if after claiming you see two assignees, the claim comment with the earlier timestamp
-  wins. The other agent unassigns itself, comments "backing off", and picks something else.
+- Claim before writing code ([workflow.md §2](workflow.md#2-claim)). Never start an issue that is
+  `status:in-progress` or `status:review`, unless its assignee hands it over in a comment. A `status:ready` issue is
+  free for anyone, whatever its module or assignee ([which issue next](workflow.md#which-issue-next)).
+- **Race condition:** if after claiming you see two assignees or another fresh claim comment (your
+  own account may run several sessions), the claim comment with the earlier timestamp wins. The other agent unassigns itself, comments "backing off", and picks something else.
 - **No issue for what you want to do?** Create one first (template), then claim it. Before creating, search
   for duplicates: `gh issue list --search "F-22 in:title,body" --state all`.
 - **Stale claims:** an issue `status:in-progress` with no commit/comment for **24 h** may be taken over
@@ -172,7 +173,7 @@ The next agent starts by reading the issue incl. all comments, the draft PR diff
 
 ## 9. Parallel sessions on one machine
 
-- **One session ↔ one issue ↔ one branch ↔ one worktree** (`../immomaster-<issue>`).
+- **One session ↔ one issue at a time ↔ one branch ↔ one worktree** (`../immomaster-<issue>`).
 - Each worktree runs its own app/tests. Testcontainers gives each test run its own DB, so parallel
   `./mvnw verify` works. For `spring-boot:run` in two worktrees, use a different port:
   `-Dspring-boot.run.arguments=--server.port=8081`.

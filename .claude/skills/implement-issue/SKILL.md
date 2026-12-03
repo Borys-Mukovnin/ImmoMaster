@@ -10,10 +10,11 @@ Follow `docs/process/workflow.md` exactly. Rules: `AGENTS.md`. Collisions: `docs
 
 ## 1. Understand & claim
 1. `gh issue view $ARGUMENTS --json number,title,body,labels,assignees,state,comments`
-2. Stop if: it is assigned to someone else, not `status:ready`, closed, or has open blockers
-   ("Blocked by #N": check each with `gh issue view N --json state`). Tell the user and suggest another issue
-   (`gh issue list --label status:ready --label "module:<m>"`).
-3. Claim it (workflow.md §2) and re-check assignees for a race.
+2. Stop if: it is closed, not `status:ready` (exception: your own claim or a handoff to you), or has open blockers
+   ("Blocked by #N": check each with `gh issue view N --json state`). Tell the user and suggest the next
+   available issue (workflow.md, "Which issue next?"). Another module lead or an assignee on a `status:ready`
+   issue is no reason to stop.
+3. Claim it (workflow.md §2) and re-check assignees and claim comments for a race.
 4. Read comments fully. If there is a **handoff comment**, continue from it (existing branch + draft PR)
    instead of starting fresh.
 
@@ -60,5 +61,6 @@ Run the `spec-checker` subagent (issue number + diff) and the `pr-reviewer` suba
   issue closed, CI on `main` green). Don't ask first. Exceptions: the user said not to merge or wants a review
   (then set issue label `status:review`, remove `status:in-progress`), or the PR needs the architecture owner's approval.
 - Report to the user: PR link, merge and CI result on `main`, what was done, open points, anything that needs a human decision.
+- Working through the open issues, not just this one? Continue with the next (workflow.md, "Which issue next?").
 
 If you must stop before finishing, use the `handoff` skill.

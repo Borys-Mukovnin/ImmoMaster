@@ -58,10 +58,9 @@ Also look for **handoff comments** on the user's in-progress issues (`gh issue v
 6. **Next ready issue**:
    - *Bootstrap phase:* the user's suggested B-task if unclaimed and unblocked; otherwise any unclaimed B-task.
      B-1 blocks all others.
-   - *Feature phase:* `status:ready` issues with the user's `module:*` labels and no open blockers, in the
-     data-flow order from [bootstrap.md](bootstrap.md#after-bootstrap). No issues exist for their modules
-     yet → suggest `/create-issues <module>`.
-   - Nothing left in own modules → offer help: ready issues elsewhere, reference tests, reviews.
+   - *Feature phase:* the available issue with the highest priority **across all modules**, whoever leads the module
+     or is nominally assigned ([workflow.md](workflow.md#which-issue-next)).
+   - Nothing available → suggest `/create-issues` for R1 requirements without an issue, reference tests or reviews.
 
 ### 2.5 Brief the user, then propose one action
 Present compactly, in the user's language (German or English):
@@ -75,7 +74,9 @@ Commands:     /implement-issue <n> · /sync-branch · /handoff · /create-issues
 ```
 
 Then recommend **one** concrete next step and ask for confirmation ("Shall I start `/implement-issue 12`?").
-**Never claim an issue or change anything without the user's confirmation.**
+**Never claim an issue or change anything without the user's confirmation.** One confirmation is enough: after that,
+keep taking the next available issue ([workflow.md](workflow.md#which-issue-next)) until the user stops you. If the
+user already said to work on the open issues, don't ask at all.
 
 ## 3. Command cheat sheet
 
