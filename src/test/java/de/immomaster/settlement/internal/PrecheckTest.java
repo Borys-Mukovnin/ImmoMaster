@@ -137,7 +137,7 @@ class PrecheckTest {
         .satisfies(i -> {
           assertThat(i.status()).isEqualTo(PrecheckStatus.ERROR);
           assertThat(i.message()).contains("„Hauswart“", "FEST");
-          assertThat(i.correctionLink()).isEqualTo("/costs?propertyId=1&year=2025");
+          assertThat(i.correctionLink()).isEqualTo("/costs/items/52");
           assertThat(i.key()).isEqualTo("ALLOCATION_KEYS:52");
         });
     assertThat(result(Set.of()).canCalculate()).isFalse();
@@ -457,7 +457,7 @@ class PrecheckTest {
           assertThat(i.status()).isEqualTo(PrecheckStatus.ERROR);
           assertThat(i.message()).startsWith("Die Belegung ist unvollständig");
           assertThat(i.message()).doesNotContain("Details", "lease ");
-          assertThat(i.correctionLink()).isEqualTo("/leases?propertyId=1");
+          assertThat(i.correctionLink()).isEqualTo("/properties/1/occupancy");
         });
     assertThat(itemsOf(items, PrecheckCheck.CONSUMPTION_READINGS)).isEmpty();
     assertThat(itemsOf(items, PrecheckCheck.TOTAL_UNITS)).isEmpty();

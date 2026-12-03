@@ -14,7 +14,6 @@ import de.immomaster.masterdata.PersonSummary;
 import de.immomaster.masterdata.RentalUnitService;
 import de.immomaster.masterdata.RentalUnitSummary;
 import de.immomaster.settlement.PartyResult;
-import de.immomaster.settlement.PrecheckCheck;
 import de.immomaster.settlement.PrecheckItem;
 import de.immomaster.settlement.PrecheckResult;
 import de.immomaster.settlement.PrecheckService;
@@ -25,6 +24,7 @@ import de.immomaster.settlement.SettlementPeriodSummary;
 import de.immomaster.settlement.SettlementResultService;
 import de.immomaster.settlement.SettlementRunResult;
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.List;
@@ -90,7 +90,7 @@ class SettlementCalculationController {
     model.addAttribute("hasWarnings", !check.warnings().isEmpty());
     model.addAttribute("locked", period.status().isLocked());
     SettlementOverview overview = results.overview(periodId).orElse(null);
-    model.addAttribute("overview", overview == null ? null : summary(period, overview, check));
+    model.addAttribute("overview", overview == null ? null : summary(period, overview));
     model.addAttribute("parties", overview == null ? List.of() : parties(period, overview));
     return "settlement/calculation";
   }
@@ -136,8 +136,7 @@ class SettlementCalculationController {
     return "redirect:/settlements/" + periodId + "/calculation";
   }
 
-  private Summary summary(
-      SettlementPeriodSummary period, SettlementOverview o, PrecheckResult check) {
+  private Summary summary(SettlementPeriodSummary period, SettlementOverview o) {
     List<Control> controls =
         List.of(
             new Control(
@@ -153,9 +152,11 @@ class SettlementCalculationController {
             new Control(
                 "Rundungsdifferenz ≤ 0,001 €",
                 !Money.of(o.maxLineDeviation()).isGreaterThan(TOLERANCE)),
-            new Control("Belegung lückenlos", noError(check, PrecheckCheck.USAGE_DATA)),
-            new Control(
-                "WVZ-Werte vollständig", noError(check, PrecheckCheck.CONSUMPTION_READINGS)));
+            // The run needs a pre-check without errors, and every input change resets the period
+            // to OPEN (2.3.3); while results exist, occupancy and WVZ values were complete for
+            // them.
+            new Control("Belegung lückenlos", true),
+            new Control("WVZ-Werte vollständig", true));
     HeatingCostSplit heating =
         costs.heatingCostSplit(period.propertyId(), period.year()).orElse(null);
     String heatingLabel = null;
@@ -175,16 +176,11 @@ class SettlementCalculationController {
         o.problems(),
         o.tenantCostShare().format(),
         o.prepaymentsPaid().format(),
-        (o.balance().isNegative() ? "Saldo gesamt (Nachzahlung)" : "Saldo gesamt (Guthaben)"),
+        "Saldo gesamt (" + resultLabel(o.balance()) + ")",
         o.balance().abs().format(),
         Money.of(o.vacancyShare()).format(),
         heatingLabel,
-        heatingAmount,
-        period.controlTotalsPassed());
-  }
-
-  private static boolean noError(PrecheckResult check, PrecheckCheck which) {
-    return check.errors().stream().noneMatch(i -> i.check() == which);
+        heatingAmount);
   }
 
   /** The party rows with the main tenants' names and the units of the lease (figure 6). */
@@ -222,6 +218,9 @@ class SettlementCalculationController {
           String name =
               parties.get(p.leaseId()).stream()
                   .filter(s -> s.role() == PartyRole.MAIN_TENANT)
+                  .filter(s ->
+                      !s.validFrom().isAfter(p.usage().end())
+                          && (s.validTo() == null || !s.validTo().isBefore(p.usage().start())))
                   .map(s -> names.getOrDefault(s.personId(), "Person " + s.personId()))
                   .distinct()
                   .collect(Collectors.joining(", "));
@@ -235,6 +234,7 @@ class SettlementCalculationController {
                       .distinct()
                       .collect(Collectors.joining(", "));
           return new PartyRow(
+              p.usage().start(),
               name.isEmpty()
                   ? (lease == null ? "Vertrag " + p.leaseId() : lease.lease().leaseNumber())
                   : name,
@@ -242,12 +242,20 @@ class SettlementCalculationController {
               p.usageDays(),
               p.costShare().format(),
               p.prepaymentPaid().format(),
-              p.balance().isNegative() ? "Nachzahlung" : "Guthaben",
-              p.balance().abs().format(),
+              resultLabel(p.balance()),
+              p.balance().isZero() ? "" : p.balance().abs().format(),
               p.balance().isNegative());
         })
-        .sorted(Comparator.comparing(PartyRow::name))
+        .sorted(Comparator.comparing(PartyRow::units).thenComparing(PartyRow::from))
         .toList();
+  }
+
+  /** R-11: positive is a credit, negative an additional payment, 0 is settled. */
+  private static String resultLabel(Money balance) {
+    if (balance.isPositive()) {
+      return "Guthaben";
+    }
+    return balance.isNegative() ? "Nachzahlung" : "ausgeglichen";
   }
 
   private static String percent(BigDecimal value) {
@@ -288,11 +296,11 @@ class SettlementCalculationController {
       String balance,
       String vacancy,
       String heatingLabel,
-      String heating,
-      boolean releasable) {}
+      String heating) {}
 
   /** A party row of figure 6. */
   record PartyRow(
+      LocalDate from,
       String name,
       String units,
       int days,

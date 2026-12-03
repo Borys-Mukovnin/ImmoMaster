@@ -51,7 +51,7 @@
 
   <th:block th:if="${overview != null}">
     <div class="alert alert-danger" role="alert" th:unless="${overview.problems.isEmpty()}">
-      <strong>Freigabe gesperrt:</strong> Kontrollsumme verletzt.
+      <strong>Freigabe gesperrt:</strong> Probleme bei der Kostenverteilung.
       <ul class="mb-0"><li th:each="p : ${overview.problems}" th:text="${p}">Problem</li></ul>
     </div>
 
@@ -96,11 +96,11 @@
       <tr th:each="p : ${parties}">
         <td th:text="${p.name}">Mieter4</td>
         <td th:text="${p.units}">EG_R</td>
-        <td th:text="${p.days}">365</td>
+        <td class="text-end" th:text="${p.days}">365</td>
         <td class="text-end" th:text="${p.costShare}">2.411,12 €</td>
         <td class="text-end" th:text="${p.prepayment}">2.760,00 €</td>
         <td class="text-end" th:classappend="${p.additionalPayment} ? 'text-danger' : 'text-success'"
-            th:text="|${p.resultLabel} ${p.result}|">Guthaben 348,88 €</td>
+            th:text="${p.result.isEmpty()} ? ${p.resultLabel} : |${p.resultLabel} ${p.result}|">Guthaben 348,88 €</td>
       </tr>
       <tr th:if="${parties.isEmpty()}"><td colspan="6">Keine Mietparteien abgerechnet.</td></tr>
       </tbody>
@@ -115,8 +115,11 @@
       <button type="submit" class="btn btn-outline-primary" th:disabled="${!canCalculate}"
               th:text="${overview == null} ? 'Berechnen' : 'Neu berechnen'">Neu berechnen</button>
     </form>
-    <span class="btn btn-outline-secondary disabled" aria-disabled="true">Prüfbericht (PDF)</span>
-    <span class="btn btn-primary disabled ms-auto" aria-disabled="true">Weiter zur Freigabe ›</span>
+    <th:block sec:authorize="hasAnyRole('ADMIN','CLERK')">
+      <!--/* Check report (#99) and release (step 5) follow in their own changes. */-->
+      <span class="btn btn-outline-secondary disabled" aria-disabled="true">Prüfbericht (PDF)</span>
+      <span class="btn btn-primary disabled ms-auto" aria-disabled="true">Weiter zur Freigabe ›</span>
+    </th:block>
   </div>
 </th:block>
 </body>

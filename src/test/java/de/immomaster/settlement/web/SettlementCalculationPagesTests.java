@@ -36,6 +36,7 @@ import de.immomaster.settlement.SettlementOverview;
 import de.immomaster.settlement.SettlementResultService;
 import de.immomaster.settlement.SettlementRunResult;
 import de.immomaster.settlement.SettlementService;
+import jakarta.persistence.EntityManager;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.Optional;
@@ -46,6 +47,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.jdbc.Sql;
@@ -73,6 +75,8 @@ class SettlementCalculationPagesTests {
 
   @Autowired MockMvc mvc;
   @Autowired SettlementService settlements;
+  @Autowired JdbcTemplate jdbc;
+  @Autowired EntityManager entityManager;
 
   @MockitoBean PrecheckService precheck;
   @MockitoBean SettlementCalculationService calculation;
@@ -93,11 +97,16 @@ class SettlementCalculationPagesTests {
   }
 
   private static SettlementOverview overview(long id, List<String> problems, int sharesPassed) {
+    return overview(id, problems, sharesPassed, "348.88");
+  }
+
+  private static SettlementOverview overview(
+      long id, List<String> problems, int sharesPassed, String partyBalance) {
     return new SettlementOverview(
         id,
         Money.of("11294.96"),
         Money.of("14560.00"),
-        Money.of("3265.04"),
+        Money.of(partyBalance).isNegative() ? Money.of("-120.00") : Money.of("3265.04"),
         BigDecimal.ZERO,
         BigDecimal.ZERO,
         new BigDecimal("0.0004"),
@@ -113,7 +122,7 @@ class SettlementCalculationPagesTests {
                 365,
                 Money.of("2411.12"),
                 Money.of("2760.00"),
-                Money.of("348.88"))));
+                Money.of(partyBalance))));
   }
 
   @Test
@@ -193,7 +202,15 @@ class SettlementCalculationPagesTests {
                     allOf(
                         containsString("Mia Mieter4"),
                         containsString("EG_R"),
-                        containsString("365"),
+                        containsString(">365</td>"),
+                        containsString(">Mietpartei</th>"),
+                        containsString(">Einheit</th>"),
+                        containsString(">Tage</th>"),
+                        containsString(">Kostenanteil</th>"),
+                        containsString(">Vorauszahlung</th>"),
+                        containsString(">Ergebnis</th>"),
+                        containsString("‹ Zurück"),
+                        not(containsString("Prüfbericht (PDF)")),
                         containsString("2.411,12 €"),
                         containsString("2.760,00 €"),
                         containsString("Guthaben 348,88 €"),
@@ -218,7 +235,50 @@ class SettlementCalculationPagesTests {
                         containsString("Freigabe gesperrt"),
                         containsString("„Hauswart“: Die Kontrollsumme ist nicht erfüllt."),
                         containsString("Σ Anteile = Kosten (18/19)"),
-                        containsString("Neu berechnen"))));
+                        containsString("verletzt:"),
+                        containsString("Neu berechnen"),
+                        containsString("Prüfbericht (PDF)"),
+                        containsString("Weiter zur Freigabe ›"))));
+  }
+
+  @Test
+  @DisplayName("R-11, F-44: an additional payment and a settled balance are labelled as such")
+  void resultLabels() throws Exception {
+    long id = period();
+    when(results.overview(id)).thenReturn(Optional.of(overview(id, List.of(), 19, "-120.00")));
+    mvc.perform(get("/settlements/{id}/calculation", id).with(CLERK))
+        .andExpect(
+            content()
+                .string(
+                    allOf(
+                        containsString("Nachzahlung 120,00 €"),
+                        containsString("Saldo gesamt (Nachzahlung)"),
+                        containsString("text-danger"))));
+
+    when(results.overview(id)).thenReturn(Optional.of(overview(id, List.of(), 19, "0.00")));
+    mvc.perform(get("/settlements/{id}/calculation", id).with(CLERK))
+        .andExpect(content().string(containsString(">ausgeglichen</td>")));
+  }
+
+  @Test
+  @DisplayName("F-46: a released period shows its results without pre-check and recalculation")
+  void lockedPeriod() throws Exception {
+    long id = period();
+    jdbc.update(
+        "UPDATE settlement_period SET status = 'RELEASED', release_number = 1, released_at = now() WHERE id = ?",
+        id);
+    entityManager.clear();
+    when(results.overview(id)).thenReturn(Optional.of(overview(id, List.of(), 19)));
+    mvc.perform(get("/settlements/{id}/calculation", id).with(CLERK))
+        .andExpect(status().isOk())
+        .andExpect(
+            content()
+                .string(
+                    allOf(
+                        containsString("Status: Freigegeben"),
+                        containsString("Guthaben 348,88 €"),
+                        not(containsString("Vorprüfung")),
+                        not(containsString("Neu berechnen")))));
   }
 
   @Test

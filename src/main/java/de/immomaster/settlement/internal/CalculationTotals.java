@@ -65,8 +65,8 @@ public class CalculationTotals {
     SettlementTotals totals = calculation.totals();
     List<CostShareLine> lines = calculation.allocation().lines();
     Map<String, Boolean> keys = new LinkedHashMap<>();
+    Map<String, Boolean> costItems = new LinkedHashMap<>();
     BigDecimal maxDeviation = BigDecimal.ZERO;
-    int sharesPassed = 0;
     for (CostShareLine line : lines) {
       boolean unitsMatch = line.unitsTotal().compareTo(line.totalUnits()) == 0;
       keys.merge(
@@ -75,9 +75,11 @@ public class CalculationTotals {
           Boolean::logicalAnd);
       Money deviation = line.sharesTotal().minus(line.amount()).abs();
       maxDeviation = maxDeviation.max(deviation.amount());
-      if (!deviation.isGreaterThan(CostShareLine.TOLERANCE)) {
-        sharesPassed++;
-      }
+      // T-12 / R-13 check per cost item; heating and CO2 parts without an item count as one each
+      costItems.merge(
+          costItemGroup(line),
+          !deviation.isGreaterThan(CostShareLine.TOLERANCE),
+          Boolean::logicalAnd);
     }
     CalculationTotals result = new CalculationTotals();
     result.tenantCostShare = totals.tenantCostShare();
@@ -88,11 +90,36 @@ public class CalculationTotals {
     result.maxLineDeviation = maxDeviation;
     result.unitChecksPassed = (int) keys.values().stream().filter(Boolean::booleanValue).count();
     result.unitChecksTotal = keys.size();
-    result.shareChecksPassed = sharesPassed;
-    result.shareChecksTotal = lines.size();
-    String joined = String.join(PROBLEM_SEPARATOR, problems);
-    result.controlProblems = joined.length() > 4000 ? joined.substring(0, 3999) + "…" : joined;
+    result.shareChecksPassed =
+        (int) costItems.values().stream().filter(Boolean::booleanValue).count();
+    result.shareChecksTotal = costItems.size();
+    result.controlProblems = joinWhole(problems);
     return result;
+  }
+
+  private static String costItemGroup(CostShareLine line) {
+    if (line.costItemId() != null) {
+      return "item:" + line.costItemId();
+    }
+    return switch (line.kind()) {
+      case HEATING_BASE, HEATING_CONSUMPTION -> "heating";
+      case CO2_BASE, CO2_CONSUMPTION -> "co2";
+      case COST_ITEM -> "item:" + line.name();
+    };
+  }
+
+  /** Joins whole messages up to the column length; the rest is summarised, never cut mid-way. */
+  private static String joinWhole(List<String> problems) {
+    StringBuilder joined = new StringBuilder();
+    for (int i = 0; i < problems.size(); i++) {
+      String next = (joined.isEmpty() ? "" : PROBLEM_SEPARATOR) + problems.get(i);
+      String rest = PROBLEM_SEPARATOR + "… und " + (problems.size() - i) + " weitere Probleme.";
+      if (joined.length() + next.length() + rest.length() > 4000) {
+        return joined + rest;
+      }
+      joined.append(next);
+    }
+    return joined.toString();
   }
 
   public Money getTenantCostShare() {

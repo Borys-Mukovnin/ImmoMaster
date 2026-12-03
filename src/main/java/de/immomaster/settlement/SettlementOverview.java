@@ -17,8 +17,9 @@ import java.util.Objects;
  * @param maxLineDeviation the largest |Σ shares − amount| of a line (R-13 tolerance 0.001 €)
  * @param unitChecksPassed keys whose units of parties and vacancy add up to the total units
  * @param unitChecksTotal keys checked
- * @param shareChecksPassed lines whose shares add up to the amount within the tolerance
- * @param shareChecksTotal lines checked
+ * @param shareChecksPassed cost items whose shares add up to the amount within the tolerance
+ *     (T-12); the heating parts and the CO2 parts without a cost item count as one item each
+ * @param shareChecksTotal cost items checked
  * @param problems German messages of everything that blocks the release (UC-10 4b)
  * @param parties the parties, by lease
  */
