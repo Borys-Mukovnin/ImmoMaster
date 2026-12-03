@@ -84,6 +84,14 @@ class PersonDataTest {
   }
 
   @Test
+  @DisplayName("F-82: numbers of anonymized persons are reserved, whatever the case")
+  void reservedPersonNumber() {
+    assertThat(messages(person("Mieter4", null, null, null, "anonym-12")))
+        .containsExactly("Nummern mit „ANONYM-“ sind für anonymisierte Personen reserviert.");
+    assertThat(messages(person("Mieter4", null, null, null, "M-ANONYM-12"))).isEmpty();
+  }
+
+  @Test
   @DisplayName("BR-11: birth date and identity check are not in the future")
   void datesNotInFuture() {
     LocalDate future = LocalDate.now().plusDays(2);
