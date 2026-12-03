@@ -76,9 +76,9 @@ gh issue list --label "module:lease" --state open                               
 ### `shared:` PR protocol
 1. Separate branch `shared/<issue>-<slug>`, **only** the hotspot change, as small as possible.
 2. Label `type:shared`; title `shared(<area>): …`; explain who is affected.
-3. Announce it in team chat ("shared PR #57 adds `DateRange.overlaps`, please review").
-4. Needs 1 approval (for `common`/architecture: a lead of a module that uses it). Review it **fast**:
-   shared PRs block others.
+3. Announce it in team chat ("shared PR #57 adds `DateRange.overlaps`").
+4. Review is optional ([workflow.md §6](workflow.md#6-review--merge)); changes to the rule files need the
+   architecture owner's approval. Merge it **fast**: shared PRs block others.
 5. After merge, everyone rebases (`/sync-branch`).
 6. While you wait, you may stack your feature branch on the shared branch. Rebase it onto `main` once the
    shared PR is merged.
@@ -104,9 +104,9 @@ You need something from another module that its public API doesn't offer yet:
 
 | Situation | Do this |
 |---|---|
-| Missing read method / DTO field in a **lower** module | Open `type:api-request` issue in that module describing the signature. Small additions may be implemented by you in a **separate small PR** that the module's lead reviews (interface-first, see below). |
+| Missing read method / DTO field in a **lower** module | Open `type:api-request` issue in that module describing the signature. Small additions may be implemented by you in a **separate small PR**; tell the module's lead (interface-first, see below). |
 | Need a reaction in a **higher** module when something happens in yours | Publish an event in your own module (your API, no permission needed). The higher module's lead decides about the listener. |
-| Lower module needs an answer from a higher one | Add a new port in `common` via a `shared:` PR (additive, tier 2), reviewed by the leads of both modules. Changing an existing port is tier 3 (proposal). |
+| Lower module needs an answer from a higher one | Add a new port in `common` via a `shared:` PR (additive, tier 2) and tell the leads of both modules. Changing an existing port is tier 3 (proposal). |
 | You'd need a dependency the table forbids | Stop. Write an **Architecture Change Proposal**; continue within the current rules meanwhile. |
 
 **Interface-first pattern** (lets two modules work in parallel):
@@ -161,7 +161,7 @@ The next agent starts by reading the issue incl. all comments, the draft PR diff
   or reverts (`gh pr revert` / `git revert`). A red `main` blocks all four people.
 
 ### Duplicate work (two PRs do the same thing)
-- The PR that is more complete/earlier-reviewed wins. The other is closed with a comment linking the
+- The more complete PR wins. The other is closed with a comment linking the
   winner. Useful parts get picked into a follow-up. Root cause is almost always a missing claim, so
   check §3.
 
@@ -193,7 +193,7 @@ Stop, comment on the issue, and set `needs:human` when:
 ## 11. Human rhythm (suggested)
 
 - **Daily 10-min sync** (or async in chat): what merged, what's in progress, blockers, open `needs:decision`.
-- **Review twice a day** (e.g. after lunch and evening): PRs shouldn't wait more than half a day.
+- **Reviews are optional.** If a teammate asks you for one, answer within half a day.
 - **Keep `main` green** and releasable. It's the demo for 11.12.
 
 ## 12. Foundational change proposals

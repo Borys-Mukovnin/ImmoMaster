@@ -4,8 +4,8 @@ One card per module: responsibility, **lead**, requirements (F-ID summary; the f
 the spec chapter `docs/spec/02.1.4-funktionen-<module>.md`), owned tables, public API & events, allowed
 dependencies.
 
-**Lead** = owns the module: reviews PRs touching it (CODEOWNERS), decides its API, answers questions about
-it. Anyone may *implement* issues in any module, but the lead reviews. Leads follow the spec's
+**Lead** = owns the module: decides its API, answers questions about it, and reviews PRs touching it when
+asked (review is optional). Anyone may *implement* issues in any module. Leads follow the spec's
 "Schwerpunkte" (Verteiler und Rollen, PDF page 2).
 
 **Team roster.** Agents identify their user by the GitHub login (`gh api user -q .login`), so keep the

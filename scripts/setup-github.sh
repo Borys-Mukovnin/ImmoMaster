@@ -41,8 +41,8 @@ if ! gh api -X PUT "repos/$REPO/branches/main/protection" --input - >/dev/null <
   "required_status_checks": { "strict": true, "contexts": ["Build & verify", "Repo hygiene (migrations)", "Architecture guard"] },
   "enforce_admins": false,
   "required_pull_request_reviews": {
-    "required_approving_review_count": 1,
-    "require_code_owner_reviews": true,
+    "required_approving_review_count": 0,
+    "require_code_owner_reviews": false,
     "dismiss_stale_reviews": false
   },
   "restrictions": null,

@@ -56,7 +56,8 @@ Run the `spec-checker` subagent (issue number + diff) and the `pr-reviewer` suba
 
 ## 8. PR
 - Push, open a **draft** PR with the template filled (`Closes #$ARGUMENTS`, IDs, how tested).
-- When CI is green: `gh pr ready <nr>`, set issue label `status:review` (remove `status:in-progress`).
+- When CI is green: `gh pr ready <nr>`. Review is optional (workflow.md §6): ask the user whether to merge now
+  or to request a review first (then set issue label `status:review`, remove `status:in-progress`).
 - Report to the user: PR link, what was done, open points, anything that needs a human decision.
 
 If you must stop before finishing, use the `handoff` skill.

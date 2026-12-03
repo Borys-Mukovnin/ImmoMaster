@@ -76,7 +76,7 @@ a newly generated `IMMOMASTER_COMMON_IBAN_ENCRYPTION_KEY` (keep a copy off the s
 | [docs/decisions/](docs/decisions/) | Spec interpretations & module-level decisions |
 
 In short: pick a `status:ready` issue, claim it, work in your own worktree inside your module, open a small
-PR, get one review from the module lead, squash-merge. In Claude Code: `/implement-issue <nr>`.
+PR, squash-merge once CI is green (review is optional). In Claude Code: `/implement-issue <nr>`.
 
 ## Repository layout
 

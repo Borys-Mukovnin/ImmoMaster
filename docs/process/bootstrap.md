@@ -48,10 +48,10 @@ artifact `immomaster`, package `de.immomaster`), then add the build plugins.
 
 - `.github/workflows/ci.yml` already exists; verify it runs `./mvnw verify` and
   `scripts/check-migrations.sh` on PRs and pushes to `main`.
-- Branch protection on `main` (via `scripts/setup-github.sh`): PR required, 1 approval, CI required,
-  CODEOWNERS review, linear history (squash).
+- Branch protection on `main` (via `scripts/setup-github.sh`): PR required, CI required, no
+  approval needed (review is optional), linear history (squash).
 - Fill `.github/CODEOWNERS` with GitHub handles.
-- **Done when:** a test PR is blocked until CI is green and approved.
+- **Done when:** a test PR is blocked until CI is green.
 
 ## B-4 Baseline schema (Flyway) from ER model · suggested: Rawand
 

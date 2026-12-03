@@ -50,8 +50,8 @@ Also look for **handoff comments** on the user's in-progress issues (`gh issue v
 
 ### 2.4 Prioritize (first match wins)
 1. **`main` is red** and the user's PR caused it → fix or revert now. (Someone else's → tell the user who.)
-2. **Reviews requested from the user** → review first, since they unblock teammates. Offer the `pr-reviewer`
-   subagent as a pre-review.
+2. **A teammate asked the user for a review** → do it first. Offer the `pr-reviewer` subagent as a
+   pre-review. Reviews are optional: automatic CODEOWNERS requests don't block anyone, so only mention them.
 3. **Own in-progress work / handoffs** → continue it (`/implement-issue <n>` picks up the handoff).
 4. **Own PRs with requested changes or failing CI** → fix.
 5. **`needs:decision` in the user's modules** (or proposals, if architecture owner → `/review-proposals`).
