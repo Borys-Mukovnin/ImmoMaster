@@ -9,7 +9,7 @@
 <th:block th:fragment="actions">
   <form method="post" th:if="${editable and person != null}" th:action="@{/persons/{id}/delete(id=${person.id})}"
         data-confirm="Person wirklich löschen? Das kann nicht rückgängig gemacht werden.">
-    <input type="hidden" name="version" th:value="${person.version}">
+    <input type="hidden" name="version" th:value="${form.version}">
     <button type="submit" class="btn btn-outline-danger">Löschen</button>
   </form>
 </th:block>
@@ -35,7 +35,8 @@
     </div>
   </section>
 
-  <form method="post" novalidate th:if="${editable}" th:object="${form}"
+  <!--/* No "novalidate": browsers send a half-filled date as empty, which would delete the stored one. */-->
+  <form method="post" th:if="${editable}" th:object="${form}"
         th:action="${person == null} ? @{/persons} : @{/persons/{id}(id=${person?.id})}">
     <input type="hidden" th:field="*{version}" th:if="${person != null}">
     <section class="card mb-4" aria-labelledby="name-heading">

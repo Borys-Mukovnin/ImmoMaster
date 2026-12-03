@@ -41,6 +41,10 @@ class PersonController {
   private static final String EDIT_ROLES = "hasAnyRole('ADMIN', 'CLERK')";
   private static final String NOT_FOUND = "Die Person wurde nicht gefunden.";
   private static final String CHECK_INPUT = "Bitte die markierten Eingaben prüfen.";
+
+  /** Far beyond any real page; larger offsets are rejected by the database layer. */
+  private static final int MAX_PAGE = 1_000_000;
+
   private static final DateTimeFormatter GERMAN_DATE = DateTimeFormatter.ofPattern("dd.MM.yyyy");
 
   private final PersonService persons;
@@ -67,7 +71,7 @@ class PersonController {
       Model model) {
     PersonListColumn column = PersonListColumn.parse(sort);
     boolean ascending = !"desc".equals(dir);
-    int chosenPage = Math.max(0, page);
+    int chosenPage = Math.clamp(page, 0, MAX_PAGE);
     Page<PersonListRow> result = list.list(q, anonymized, column, ascending, chosenPage);
     model.addAttribute("q", q);
     model.addAttribute("anonymized", anonymized);

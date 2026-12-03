@@ -31,7 +31,8 @@ public class PersonListService {
   @PreAuthorize("hasAnyRole('ADMIN', 'CLERK', 'MANAGEMENT')")
   public Page<PersonListRow> list(
       String query, boolean withAnonymized, PersonListColumn column, boolean ascending, int page) {
-    String text = query == null ? "" : query.strip();
+    // The list shows "last, first", so that must be searchable too.
+    String text = query == null ? "" : query.replaceAll("[,\s]+", " ").strip();
     return persons
         .findForList(
             "%" + PersonServiceImpl.escapeLike(text) + "%",

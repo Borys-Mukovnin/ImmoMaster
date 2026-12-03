@@ -75,7 +75,7 @@ class PersonPagesTests {
   @Test
   @DisplayName("F-04: the search finds first, last and full names and the number, no wildcards")
   void search() throws Exception {
-    for (String query : List.of("anna", "Anna Seitentest", "seitentest anna")) {
+    for (String query : List.of("anna", "Anna Seitentest", "seitentest anna", "Seitentest, Anna")) {
       assertThat(html(get("/persons").param("q", query), "CLERK"))
           .as(query)
           .contains("PP-2")
@@ -101,6 +101,29 @@ class PersonPagesTests {
   }
 
   @Test
+  @DisplayName("3.5: persons without a city come last in both directions")
+  void emptyValuesLast() throws Exception {
+    persons.create(data("PP-3", null, "Cleo", "Seitentest", null, null));
+
+    assertOrder("city", "asc", "PP-1", "PP-2", "PP-3");
+    assertOrder("city", "desc", "PP-2", "PP-1", "PP-3");
+  }
+
+  @Test
+  @DisplayName("F-04, F-85: after an input error, deleting still uses the version the user opened")
+  void deleteAfterErrorKeepsVersion() throws Exception {
+    long opened = version(bert) - 1; // someone else saved meanwhile
+
+    assertThat(
+            html(
+                form("/persons/" + bert).param("version", "" + opened).param("lastName", ""),
+                "CLERK"))
+        .contains("Bitte einen Nachnamen angeben.")
+        .contains("name=\"version\" value=\"" + opened + "\"")
+        .doesNotContain("name=\"version\" value=\"" + (opened + 1) + "\"");
+  }
+
+  @Test
   @DisplayName("3.5: 25 entries per page, the filter is kept when paging")
   void paging() throws Exception {
     for (int i = 0; i < 26; i++) {
@@ -113,6 +136,8 @@ class PersonPagesTests {
     assertThat(rows(first)).isEqualTo(25);
     assertThat(first).contains("Zeige 1–25 von 26", "page=1");
     assertThat(rows(second)).isEqualTo(1);
+    assertThat(html(get("/persons").param("page", "2147483647"), "CLERK"))
+        .contains("Keine Einträge auf dieser Seite");
   }
 
   @Test

@@ -36,13 +36,18 @@ public enum PersonListColumn {
     return label;
   }
 
-  /** Rows with the same value are sorted by name, then ID, so the pages never overlap. */
+  /**
+   * Empty values come last in both directions. Rows with the same value are sorted by name, then
+   * ID, so the pages never overlap.
+   */
   Sort sort(boolean ascending) {
     List<String> ties =
         Stream.concat(NAME.expressions.stream(), Stream.of("p.id"))
             .filter(e -> !expressions.contains(e))
             .toList();
-    return JpaSort.unsafe(ascending ? Sort.Direction.ASC : Sort.Direction.DESC, expressions)
+    String emptyLast = "case when " + expressions.getFirst() + " is null then 1 else 0 end";
+    return JpaSort.unsafe(Sort.Direction.ASC, emptyLast)
+        .and(JpaSort.unsafe(ascending ? Sort.Direction.ASC : Sort.Direction.DESC, expressions))
         .and(JpaSort.unsafe(Sort.Direction.ASC, ties));
   }
 }
