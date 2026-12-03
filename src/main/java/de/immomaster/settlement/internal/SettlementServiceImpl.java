@@ -5,7 +5,11 @@ import de.immomaster.common.error.BusinessException;
 import de.immomaster.masterdata.PropertyService;
 import de.immomaster.settlement.SettlementPeriodSummary;
 import de.immomaster.settlement.SettlementService;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.util.Comparator;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -20,6 +24,7 @@ class SettlementServiceImpl implements SettlementService {
   private static final String WRITE_ROLES = "hasAnyRole('ADMIN', 'CLERK')";
   private static final int MIN_YEAR = 2000;
   private static final int MAX_YEAR = 2100;
+  private static final ZoneId BERLIN = ZoneId.of("Europe/Berlin");
 
   private final SettlementPeriodRepository periods;
   private final PropertyService properties;
@@ -67,6 +72,36 @@ class SettlementServiceImpl implements SettlementService {
   public List<SettlementPeriodSummary> periodsOf(long propertyId) {
     return periods.findByPropertyIdOrderByYearDesc(propertyId).stream()
         .map(SettlementServiceImpl::toSummary)
+        .toList();
+  }
+
+  @Override
+  public Optional<LocalDate> lastReleaseDate(long propertyId, DateRange leasePeriod) {
+    return overlapping(propertyId, leasePeriod).stream()
+        .filter(p -> p.getStatus().isLocked())
+        .map(SettlementPeriod::getReleasedAt)
+        .filter(Objects::nonNull)
+        .max(Comparator.naturalOrder())
+        .map(at -> LocalDate.ofInstant(at, BERLIN));
+  }
+
+  @Override
+  public boolean hasOpenPeriod(long propertyId, DateRange leasePeriod) {
+    if (leasePeriod.isOpen()) {
+      return true;
+    }
+    List<SettlementPeriod> overlapping = overlapping(propertyId, leasePeriod);
+    boolean unfinished = overlapping.stream().anyMatch(p -> !p.getStatus().isLocked());
+    boolean lastDaySettled =
+        overlapping.stream().anyMatch(p -> p.getPeriod().contains(leasePeriod.end()));
+    return unfinished || !lastDaySettled;
+  }
+
+  // a property has one period per year, so loading all of them is cheap
+  private List<SettlementPeriod> overlapping(long propertyId, DateRange leasePeriod) {
+    Objects.requireNonNull(leasePeriod, "leasePeriod");
+    return periods.findByPropertyIdOrderByYearDesc(propertyId).stream()
+        .filter(p -> p.getPeriod().overlaps(leasePeriod))
         .toList();
   }
 
