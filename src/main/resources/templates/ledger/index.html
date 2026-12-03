@@ -1,13 +1,29 @@
 <!DOCTYPE html>
 <html lang="de" xmlns:th="http://www.thymeleaf.org"
+      xmlns:sec="http://www.thymeleaf.org/extras/spring-security"
       th:replace="~{layout/main :: page('Mietkonten', 'ledger', ~{::crumbs}, ~{}, ~{::content})}">
 <body>
 <th:block th:fragment="crumbs">
   <li class="breadcrumb-item active" aria-current="page">Mietkonten</li>
 </th:block>
+<th:block th:fragment="actions">
+  <a class="btn btn-outline-primary" th:href="@{/ledger/payments/open}">Offene Zahlungen</a>
+  <a class="btn btn-primary" sec:authorize="hasAnyRole('ADMIN','CLERK')"
+     th:href="@{/ledger/payments/new}">Zahlung erfassen</a>
+</th:block>
 <th:block th:fragment="content">
-  <div th:replace="~{layout/fragments :: pageHeader('Mietkonten', null, ~{})}"></div>
-  <p class="alert alert-info">Dieser Bereich ist noch in Arbeit.</p>
+  <div th:replace="~{layout/fragments :: pageHeader('Mietkonten', 'Liegenschaft wählen, um die Salden ihrer Verträge zu sehen', ~{::actions})}"></div>
+  <p class="alert alert-info" th:if="${properties.isEmpty()}">Es ist noch keine Liegenschaft angelegt.</p>
+  <table class="table table-striped app-table" th:unless="${properties.isEmpty()}">
+    <thead><tr><th scope="col">Liegenschaft</th><th scope="col">Adresse</th></tr></thead>
+    <tbody>
+    <tr th:each="p : ${properties}">
+      <td><a th:href="@{/ledger/properties/{id}(id=${p.id})}" th:text="${p.name}">Fachinformatikerstraße 31</a>
+        <span th:unless="${p.active}">(deaktiviert)</span></td>
+      <td th:text="${#strings.listJoin(p.address.lines(), ', ')}">Fachinformatikerstraße 31, 42651 Solingen</td>
+    </tr>
+    </tbody>
+  </table>
 </th:block>
 </body>
 </html>

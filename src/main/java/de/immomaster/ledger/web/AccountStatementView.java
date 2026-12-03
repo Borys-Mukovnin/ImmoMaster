@@ -33,6 +33,13 @@ final class AccountStatementView {
   static final DateTimeFormatter GERMAN_MONTH = DateTimeFormatter.ofPattern("MM/yyyy");
   static final int PAGE_SIZE = 25;
 
+  // Bootstrap colours of the badges
+  private static final String BADGE_NEUTRAL = "bg-secondary-subtle text-secondary-emphasis";
+  private static final String BADGE_GOOD = "bg-success-subtle text-success-emphasis";
+  private static final String BADGE_PARTIAL = "bg-warning-subtle text-warning-emphasis";
+  private static final String BADGE_BAD = "bg-danger-subtle text-danger-emphasis";
+  private static final String BADGE_CREDIT = "bg-primary-subtle text-primary-emphasis";
+
   /**
    * IBAN-like text: country code, check digits and 11–30 upper-case letters or digits, optionally
    * grouped by spaces (same rule as the unassigned payments alert in reporting).
@@ -135,9 +142,6 @@ final class AccountStatementView {
       List<JournalRow> matching,
       int totalRows,
       int page,
-      int pages,
-      int firstRow,
-      int lastRow,
       boolean hasOpening,
       String opening,
       String sumDebit,
@@ -205,7 +209,8 @@ final class AccountStatementView {
 
   /**
    * The bookings of a period, filtered by side and text, one page of them. Running balances stay
-   * those of the whole account; the opening balance is the balance before {@code from}.
+   * those of the whole account; the opening balance is the balance before {@code from}. Pages start
+   * at 0; a page after the last one is empty.
    */
   static Journal filter(
       List<JournalRow> all, LocalDate from, LocalDate to, Side side, String query, int page) {
@@ -232,19 +237,14 @@ final class AccountStatementView {
                 needle.isEmpty()
                     || (r.text() + " " + r.detail()).toLowerCase(Locale.GERMANY).contains(needle))
             .toList();
-    int pages = Math.max(1, (matching.size() + PAGE_SIZE - 1) / PAGE_SIZE);
-    int current = Math.min(Math.max(page, 1), pages);
-    int fromIndex = (current - 1) * PAGE_SIZE;
-    int toIndex = Math.min(current * PAGE_SIZE, matching.size());
-    List<Line> shown = matching.subList(fromIndex, toIndex).stream().map(Line::of).toList();
+    int current = Math.max(page, 0);
+    List<Line> shown =
+        matching.stream().skip((long) current * PAGE_SIZE).limit(PAGE_SIZE).map(Line::of).toList();
     return new Journal(
         shown,
         matching,
         matching.size(),
         current,
-        pages,
-        matching.isEmpty() ? 0 : fromIndex + 1,
-        toIndex,
         hasOpening,
         signed(opening),
         Money.sum(matching.stream().map(JournalRow::debit).toList()).format(),
@@ -305,7 +305,7 @@ final class AccountStatementView {
         text,
         detail,
         credit ? "Gutschrift" : "Soll",
-        credit ? "kind-credit" : "kind-debit",
+        credit ? BADGE_CREDIT : BADGE_NEUTRAL,
         credit ? Money.ZERO : total,
         credit ? total.negate() : Money.ZERO);
   }
@@ -355,13 +355,13 @@ final class AccountStatementView {
     String css;
     if (rest.isZero()) {
       kind = "zugeordnet";
-      css = "kind-assigned";
+      css = BADGE_GOOD;
     } else if (allocated.isZero()) {
       kind = "Guthaben";
-      css = "kind-credit";
+      css = BADGE_CREDIT;
     } else {
       kind = "teilweise zugeordnet";
-      css = "kind-partial";
+      css = BADGE_PARTIAL;
     }
     String remittance = remittance(payment);
     String text = remittance.isEmpty() ? "Zahlung" : "Zahlung „" + remittance + "“";
@@ -501,9 +501,9 @@ final class AccountStatementView {
 
   static String balanceCss(LeaseBalance balance) {
     if (balance.arrears().isPositive()) {
-      return "state-arrears";
+      return BADGE_BAD;
     }
-    return balance(balance).isPositive() ? "state-credit" : "state-even";
+    return balance(balance).isPositive() ? BADGE_CREDIT : BADGE_GOOD;
   }
 
   /** Current rent components with full labels, and the gross rent (Warmmiete) as last row. */
@@ -587,12 +587,12 @@ final class AccountStatementView {
     return out.toString();
   }
 
-  private static String number(Money amount) {
+  static String number(Money amount) {
     return amount.format().replace(" €", "");
   }
 
   /** Quotes a cell and neutralises leading formula characters (CSV injection). */
-  private static String cell(String value) {
+  static String cell(String value) {
     String v = value == null ? "" : value;
     if (!v.isEmpty() && "=+-@".indexOf(v.charAt(0)) >= 0) {
       v = "'" + v;

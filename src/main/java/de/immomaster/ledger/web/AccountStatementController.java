@@ -5,7 +5,6 @@ import de.immomaster.ledger.internal.AccountStatementData;
 import de.immomaster.ledger.internal.AccountStatementQuery;
 import de.immomaster.ledger.web.AccountStatementView.Journal;
 import de.immomaster.ledger.web.AccountStatementView.Side;
-import java.nio.charset.StandardCharsets;
 import java.security.Principal;
 import java.time.Clock;
 import java.time.LocalDate;
@@ -15,10 +14,7 @@ import java.util.Map;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.format.annotation.DateTimeFormat;
-import org.springframework.http.ContentDisposition;
-import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Controller;
@@ -39,7 +35,6 @@ class AccountStatementController {
 
   static final List<String> TABS = List.of("kontoauszug", "sollstellungen", "zahlungen");
   private static final ZoneId BERLIN = ZoneId.of("Europe/Berlin");
-  private static final byte[] UTF8_BOM = {(byte) 0xEF, (byte) 0xBB, (byte) 0xBF};
 
   private final AccountStatementQuery query;
   private final ApplicationEventPublisher events;
@@ -62,7 +57,7 @@ class AccountStatementController {
       @RequestParam(required = false) String side,
       @RequestParam(required = false) String q,
       @RequestParam(required = false) String tab,
-      @RequestParam(defaultValue = "1") int page,
+      @RequestParam(defaultValue = "0") int page,
       Model model) {
     LocalDate date = referenceDate != null ? referenceDate : LocalDate.now(clock);
     AccountStatementData data = load(leaseId, date);
@@ -73,6 +68,7 @@ class AccountStatementController {
     model.addAttribute("leaseId", leaseId);
     model.addAttribute("lease", data.lease());
     model.addAttribute("title", title(data));
+    model.addAttribute("propertyName", data.propertyName());
     model.addAttribute("referenceDate", date);
     model.addAttribute("referenceDateText", date.format(AccountStatementView.GERMAN_DATE));
     model.addAttribute("from", period.from());
@@ -91,6 +87,7 @@ class AccountStatementController {
         AccountStatementView.filter(
             AccountStatementView.journal(data), period.from(), period.to(), chosenSide, q, page);
     model.addAttribute("journal", journal);
+    model.addAttribute("pageSize", AccountStatementView.PAGE_SIZE);
     var lines = AccountStatementView.linesIn(data.lines(), period.from(), period.to());
     model.addAttribute("lines", AccountStatementView.lineRows(lines));
     model.addAttribute("lineTotals", AccountStatementView.lineTotals(lines));
@@ -126,7 +123,7 @@ class AccountStatementController {
     Period period = period(from, to, date);
     Journal journal =
         AccountStatementView.filter(
-            AccountStatementView.journal(data), period.from(), period.to(), Side.parse(side), q, 1);
+            AccountStatementView.journal(data), period.from(), period.to(), Side.parse(side), q, 0);
     // F-81: exports of personal and financial data are logged with user and time.
     events.publishEvent(
         AuditEvent.of("EXPORT_CREATED", "AccountStatement", leaseId, principal.getName())
@@ -135,21 +132,9 @@ class AccountStatementController {
                     "from", period.from().toString(),
                     "to", period.to().toString(),
                     "rows", Integer.toString(journal.totalRows()))));
-    byte[] body =
-        AccountStatementView.csv(journal.matching(), title(data), period.from(), period.to())
-            .getBytes(StandardCharsets.UTF_8);
-    byte[] withBom = new byte[UTF8_BOM.length + body.length];
-    System.arraycopy(UTF8_BOM, 0, withBom, 0, UTF8_BOM.length);
-    System.arraycopy(body, 0, withBom, UTF8_BOM.length, body.length);
-    return ResponseEntity.ok()
-        .contentType(new MediaType("text", "csv", StandardCharsets.UTF_8))
-        .header(
-            HttpHeaders.CONTENT_DISPOSITION,
-            ContentDisposition.attachment()
-                .filename("kontoauszug-" + data.lease().leaseNumber() + ".csv")
-                .build()
-                .toString())
-        .body(withBom);
+    return CsvDownload.of(
+        "kontoauszug-" + data.lease().leaseNumber() + ".csv",
+        AccountStatementView.csv(journal.matching(), title(data), period.from(), period.to()));
   }
 
   private AccountStatementData load(long leaseId, LocalDate date) {

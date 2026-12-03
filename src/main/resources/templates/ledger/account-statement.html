@@ -1,208 +1,153 @@
 <!DOCTYPE html>
-<html lang="de" xmlns:th="http://www.thymeleaf.org">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title th:text="'Mietkonto ' + ${title} + ' – ImmoMaster'">Mietkonto – ImmoMaster</title>
-  <!-- Standalone until the shared layout (templates/layout/main.html, B-6 layout part) exists. -->
-  <style>
-    body{font-family:system-ui,sans-serif;margin:1.5rem;color:#222;max-width:1280px}
-    a{color:#1f5f9e}
-    .crumbs{font-size:.8rem;color:#555;margin:0}
-    header.page{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-end;gap:1rem;margin-bottom:1rem}
-    h1{color:#1f5f9e;font-size:1.5rem;margin:.2rem 0}
-    h2{font-size:1rem;margin:0 0 .6rem}
-    .sub{font-size:.85rem;color:#555;margin:0}
-    .layout{display:grid;grid-template-columns:minmax(0,1fr) 19rem;gap:1rem;align-items:start}
-    @media (max-width:900px){.layout{grid-template-columns:1fr}}
-    .panel,.card{border:1px solid #d5dbe3;border-radius:4px;padding:1rem;background:#fff}
-    .card+.card{margin-top:1rem}
-    nav.tabs{display:flex;gap:1.25rem;border-bottom:1px solid #d5dbe3;margin-bottom:.9rem}
-    nav.tabs a,nav.tabs span{padding:.4rem 0;text-decoration:none;font-size:.9rem;color:#333}
-    nav.tabs a[aria-current="page"]{color:#1f5f9e;font-weight:600;border-bottom:2px solid #1f5f9e}
-    nav.tabs span{color:#999;cursor:not-allowed}
-    form.controls{display:flex;flex-wrap:wrap;gap:.6rem;align-items:flex-end;margin-bottom:.8rem}
-    label{display:flex;flex-direction:column;font-size:.8rem;gap:.2rem}
-    input,select,button,.button{padding:.35rem .5rem;font-size:.9rem}
-    button,.button{background:#fff;color:#1f5f9e;border:1px solid #1f5f9e;border-radius:4px;cursor:pointer;text-decoration:none;display:inline-block}
-    .count{margin-left:auto;font-size:.8rem;color:#555}
-    table{border-collapse:collapse;width:100%;font-size:.88rem}
-    th{background:#1f5f9e;color:#fff;text-align:left;padding:.45rem .6rem}
-    td{border-bottom:1px solid #d5dbe3;padding:.45rem .6rem;vertical-align:top}
-    .num{text-align:right;white-space:nowrap}
-    .detail{font-size:.75rem;color:#555}
-    .neg{color:#a11a1a}
-    tr.sum td{font-weight:600;border-top:2px solid #222}
-    tr.opening td{color:#555;font-style:italic}
-    .badge{display:inline-block;border-radius:3px;padding:.1rem .45rem;font-size:.75rem;font-weight:600;white-space:nowrap}
-    .kind-debit{background:#eceff3;color:#333}
-    .kind-assigned{background:#e3f4e8;color:#1d6b35}
-    .kind-partial{background:#fff5d6;color:#6b4e00}
-    .kind-credit{background:#eaf2fb;color:#174a7c}
-    .state-even{background:#e3f4e8;color:#1d6b35}
-    .state-arrears{background:#fde8e8;color:#8a1c1c}
-    .state-credit{background:#eaf2fb;color:#174a7c}
-    .big{font-size:1.8rem;font-weight:700;margin:.2rem 0 .4rem}
-    dl{display:grid;grid-template-columns:1fr auto;gap:.35rem .75rem;margin:0;font-size:.88rem}
-    dd{margin:0;text-align:right;font-weight:600}
-    dt.total,dd.total{border-top:1px solid #d5dbe3;padding-top:.35rem}
-    .note{background:#eaf2fb;border:1px solid #a9c6e8;color:#174a7c;font-size:.85rem}
-    nav.pages{display:flex;justify-content:space-between;font-size:.8rem;color:#555;margin-top:.6rem}
-    .msg{padding:.6rem;border-radius:4px;margin:0 0 .8rem}
-    .err{background:#fde8e8;color:#8a1c1c}
-    .muted{color:#555;font-size:.85rem}
-  </style>
-</head>
+<html lang="de" xmlns:th="http://www.thymeleaf.org"
+      xmlns:sec="http://www.thymeleaf.org/extras/spring-security"
+      th:replace="~{layout/main :: page(${'Mietkonto ' + title}, 'ledger', ~{::crumbs}, ~{ledger/parts :: style}, ~{::content})}">
 <body>
-
-<p class="crumbs">Mietkonten › <span th:text="${title}">Mieter4</span></p>
-<header class="page">
-  <div>
-    <h1 th:text="'Mietkonto ' + ${title}">Mietkonto Mieter4</h1>
-    <!-- Unit and area follow with the lease API of #130. -->
-    <p class="sub">Einheit – · Vertrag <span th:text="${lease.leaseNumber}">V-2019-002</span></p>
-  </div>
-  <a class="button"
+<th:block th:fragment="crumbs">
+  <li class="breadcrumb-item"><a th:href="@{/ledger}">Mietkonten</a></li>
+  <li class="breadcrumb-item" th:if="${propertyName != null}"><a
+      th:href="@{/ledger/properties/{id}(id=${lease.propertyId},referenceDate=${referenceDate})}" th:text="${propertyName}">Fachinformatikerstraße 31</a></li>
+  <li class="breadcrumb-item active" aria-current="page" th:text="${title}">Mieter4</li>
+</th:block>
+<th:block th:fragment="actions">
+  <a class="btn btn-outline-primary"
      th:href="@{/ledger/leases/{id}/export(id=${leaseId},referenceDate=${referenceDate},from=${from},to=${to},side=${side},q=${q})}">CSV-Export</a>
-</header>
+  <a class="btn btn-primary" sec:authorize="hasAnyRole('ADMIN','CLERK')"
+     th:href="@{/ledger/payments/new(leaseId=${leaseId})}">Zahlung erfassen</a>
+</th:block>
+<th:block th:fragment="content">
+<!--/* Unit and area follow with the lease API of #130. */-->
+<div th:replace="~{layout/fragments :: pageHeader(${'Mietkonto ' + title}, ${'Einheit – · Vertrag ' + lease.leaseNumber}, ~{::actions})}"></div>
 
-<div class="layout">
-  <section class="panel" aria-label="Kontoauszug">
-    <nav class="tabs" aria-label="Ansicht">
-      <a th:href="@{/ledger/leases/{id}(id=${leaseId},referenceDate=${referenceDate},from=${from},to=${to},tab='kontoauszug')}"
-         th:attr="aria-current=${tab == 'kontoauszug'} ? 'page' : null">Kontoauszug</a>
-      <a th:href="@{/ledger/leases/{id}(id=${leaseId},referenceDate=${referenceDate},from=${from},to=${to},tab='sollstellungen')}"
-         th:attr="aria-current=${tab == 'sollstellungen'} ? 'page' : null">Sollstellungen</a>
-      <a th:href="@{/ledger/leases/{id}(id=${leaseId},referenceDate=${referenceDate},from=${from},to=${to},tab='zahlungen')}"
-         th:attr="aria-current=${tab == 'zahlungen'} ? 'page' : null">Zahlungen</a>
-      <span title="Folgt mit der Vertragsverwaltung" aria-disabled="true">Konditionen</span>
-      <span title="Folgt mit der Änderungshistorie" aria-disabled="true">Historie</span>
+<div class="ledger-layout">
+  <section class="card card-body" aria-label="Kontoauszug">
+    <nav class="nav nav-underline border-bottom mb-3" aria-label="Ansicht">
+      <a class="nav-link" th:each="t : ${ {'kontoauszug', 'sollstellungen', 'zahlungen'} }"
+         th:href="@{/ledger/leases/{id}(id=${leaseId},referenceDate=${referenceDate},from=${from},to=${to},tab=${t})}"
+         th:classappend="${tab == t} ? 'active'" th:attr="aria-current=${tab == t} ? 'page' : null"
+         th:text="${#strings.capitalize(t)}">Kontoauszug</a>
+      <span class="nav-link disabled" title="Folgt mit der Vertragsverwaltung" aria-disabled="true">Konditionen</span>
+      <span class="nav-link disabled" title="Folgt mit der Änderungshistorie" aria-disabled="true">Historie</span>
     </nav>
 
-    <div th:if="${periodError}" class="msg err" role="alert" th:text="${periodError}"></div>
+    <div th:if="${periodError}" class="alert alert-danger" role="alert" th:text="${periodError}"></div>
 
-    <form class="controls" method="get" th:action="@{/ledger/leases/{id}(id=${leaseId})}">
+    <form class="row g-2 align-items-end mb-3" method="get" th:action="@{/ledger/leases/{id}(id=${leaseId})}">
       <input type="hidden" name="tab" th:value="${tab}">
-      <label>Stichtag <input type="date" name="referenceDate" th:value="${referenceDate}"></label>
-      <label>von <input type="date" name="from" th:value="${from}"></label>
-      <label>bis <input type="date" name="to" th:value="${to}"></label>
+      <div class="col-auto"><label class="form-label" for="referenceDate">Stichtag</label>
+        <input class="form-control" type="date" id="referenceDate" name="referenceDate" th:value="${referenceDate}"></div>
+      <div class="col-auto"><label class="form-label" for="from">von</label>
+        <input class="form-control" type="date" id="from" name="from" th:value="${from}"></div>
+      <div class="col-auto"><label class="form-label" for="to">bis</label>
+        <input class="form-control" type="date" id="to" name="to" th:value="${to}"></div>
       <th:block th:if="${tab == 'kontoauszug'}">
-        <label>Art
-          <select name="side">
+        <div class="col-auto"><label class="form-label" for="side">Art</label>
+          <select class="form-select" id="side" name="side">
             <option value="alle" th:selected="${side == 'alle'}">alle</option>
             <option value="soll" th:selected="${side == 'soll'}">Soll</option>
             <option value="haben" th:selected="${side == 'haben'}">Haben</option>
-          </select>
-        </label>
-        <label>Buchungstext <input type="search" name="q" th:value="${q}" placeholder="Buchungstext …"></label>
+          </select></div>
+        <div class="col-auto"><label class="form-label" for="q">Buchungstext</label>
+          <input class="form-control" type="search" id="q" name="q" th:value="${q}" placeholder="Buchungstext …"></div>
       </th:block>
-      <button type="submit">Anzeigen</button>
-      <span class="count" th:if="${tab == 'kontoauszug'}"
+      <div class="col-auto"><button class="btn btn-outline-primary" type="submit">Anzeigen</button></div>
+      <span class="col-auto ms-auto small text-body-secondary" th:if="${tab == 'kontoauszug'}"
             th:text="${journal.totalRows} + ' Buchungen'">6 Buchungen</span>
     </form>
 
-    <!-- Kontoauszug: journal with running balance (figure 8) -->
+    <!--/* Kontoauszug: journal with running balance (figure 8) */-->
     <th:block th:if="${tab == 'kontoauszug'}">
-      <table>
+      <table class="table table-striped app-table">
         <thead><tr>
           <th scope="col">Datum</th><th scope="col">Buchung</th><th scope="col">Art</th>
-          <th scope="col" class="num">Soll</th><th scope="col" class="num">Haben</th><th scope="col" class="num">Saldo</th>
+          <th scope="col" class="text-end">Soll</th><th scope="col" class="text-end">Haben</th><th scope="col" class="text-end">Saldo</th>
         </tr></thead>
         <tbody>
-        <tr th:if="${journal.hasOpening}" class="opening">
+        <tr th:if="${journal.hasOpening}" class="fst-italic">
           <td></td><td>Saldovortrag</td><td></td><td></td><td></td>
-          <td class="num" th:text="${journal.opening}">0,00 €</td>
+          <td class="text-end" th:text="${journal.opening}">0,00 €</td>
         </tr>
         <tr th:each="r : ${journal.rows}">
           <td th:text="${r.date}">01.10.2025</td>
           <td><span th:text="${r.text}">Sollstellung 10/2025</span>
-            <div class="detail" th:if="${!#strings.isEmpty(r.detail)}" th:text="${r.detail}">Kaltmiete 580,00 € · VZ 230,00 €</div></td>
-          <td><span th:class="'badge ' + ${r.kindCss}" th:text="${r.kind}">Soll</span></td>
-          <td class="num" th:text="${r.debit}">810,00 €</td>
-          <td class="num" th:text="${r.credit}"></td>
-          <td class="num" th:classappend="${r.negative} ? 'neg'" th:text="${r.balance}">−810,00 €</td>
+            <div class="small" th:if="${!#strings.isEmpty(r.detail)}" th:text="${r.detail}">Kaltmiete 580,00 € · VZ 230,00 €</div></td>
+          <td><span class="badge" th:classappend="${r.kindCss}" th:text="${r.kind}">Soll</span></td>
+          <td class="text-end" th:text="${r.debit}">810,00 €</td>
+          <td class="text-end" th:text="${r.credit}"></td>
+          <td class="text-end" th:classappend="${r.negative} ? 'neg'" th:text="${r.balance}">−810,00 €</td>
         </tr>
-        <tr th:if="${journal.totalRows == 0}"><td colspan="6" class="muted">Keine Buchungen im Zeitraum.</td></tr>
+        <tr th:if="${journal.totalRows == 0}"><td colspan="6">Keine Buchungen im Zeitraum.</td></tr>
         <tr class="sum">
           <td></td><td>Summe Zeitraum</td><td></td>
-          <td class="num" th:text="${journal.sumDebit}">2.430,00 €</td>
-          <td class="num" th:text="${journal.sumCredit}">2.430,00 €</td>
-          <td class="num" th:classappend="${journal.closingNegative} ? 'neg'" th:text="${journal.closing}">0,00 €</td>
+          <td class="text-end" th:text="${journal.sumDebit}">2.430,00 €</td>
+          <td class="text-end" th:text="${journal.sumCredit}">2.430,00 €</td>
+          <td class="text-end" th:classappend="${journal.closingNegative} ? 'neg'" th:text="${journal.closing}">0,00 €</td>
         </tr>
         </tbody>
       </table>
-      <nav class="pages" aria-label="Seiten">
-        <span th:text="'Zeige ' + ${journal.firstRow} + '–' + ${journal.lastRow} + ' von ' + ${journal.totalRows}">Zeige 1–6 von 6</span>
-        <span>
-          <a th:if="${journal.page > 1}"
-             th:href="@{/ledger/leases/{id}(id=${leaseId},referenceDate=${referenceDate},from=${from},to=${to},side=${side},q=${q},page=${journal.page - 1})}">‹ zurück</a>
-          <a th:if="${journal.page < journal.pages}"
-             th:href="@{/ledger/leases/{id}(id=${leaseId},referenceDate=${referenceDate},from=${from},to=${to},side=${side},q=${q},page=${journal.page + 1})}">weiter ›</a>
-          · 25 je Seite
-        </span>
-      </nav>
+      <nav th:replace="~{layout/fragments :: pagination(${journal.page}, ${pageSize}, ${journal.totalRows}, @{/ledger/leases/{id}(id=${leaseId},referenceDate=${referenceDate},from=${from},to=${to},side=${side},q=${q})})}"></nav>
     </th:block>
 
-    <!-- Sollstellungen: per month and component, arrears at the reference date (F-23, R-14) -->
+    <!--/* Sollstellungen: per month and component, arrears at the reference date (F-23, R-14) */-->
     <th:block th:if="${tab == 'sollstellungen'}">
-      <p class="muted">Fällige Sollstellungen zum Stichtag <span th:text="${referenceDateText}">31.12.2025</span>;
+      <p class="text-body-secondary">Fällige Sollstellungen zum Stichtag <span th:text="${referenceDateText}">31.12.2025</span>;
         später fällige zählen noch nicht als Rückstand.</p>
-      <table>
+      <table class="table table-striped app-table">
         <thead><tr>
           <th scope="col">Monat</th><th scope="col">Bestandteil</th><th scope="col">Fällig am</th>
-          <th scope="col" class="num">Soll</th><th scope="col" class="num">Bezahlt</th><th scope="col" class="num">Rückstand</th>
+          <th scope="col" class="text-end">Soll</th><th scope="col" class="text-end">Bezahlt</th><th scope="col" class="text-end">Rückstand</th>
         </tr></thead>
         <tbody>
         <tr th:each="l : ${lines}">
           <td th:text="${l.month}">10/2025</td>
           <td th:text="${l.type}">Kaltmiete</td>
           <td th:text="${l.dueDate}">06.10.2025</td>
-          <td class="num" th:text="${l.due}">580,00 €</td>
-          <td class="num" th:text="${l.paid}">580,00 €</td>
-          <td class="num" th:classappend="${l.hasOpen} ? 'neg'" th:text="${l.open}">0,00 €</td>
+          <td class="text-end" th:text="${l.due}">580,00 €</td>
+          <td class="text-end" th:text="${l.paid}">580,00 €</td>
+          <td class="text-end" th:classappend="${l.hasOpen} ? 'neg'" th:text="${l.open}">0,00 €</td>
         </tr>
-        <tr th:if="${lines.isEmpty()}"><td colspan="6" class="muted">Keine fälligen Sollstellungen im Zeitraum.</td></tr>
+        <tr th:if="${lines.isEmpty()}"><td colspan="6">Keine fälligen Sollstellungen im Zeitraum.</td></tr>
         <tr class="sum">
           <td colspan="3">Summe</td>
-          <td class="num" th:text="${lineTotals.due}">0,00 €</td>
-          <td class="num" th:text="${lineTotals.paid}">0,00 €</td>
-          <td class="num" th:text="${lineTotals.open}">0,00 €</td>
+          <td class="text-end" th:text="${lineTotals.due}">0,00 €</td>
+          <td class="text-end" th:text="${lineTotals.paid}">0,00 €</td>
+          <td class="text-end" th:text="${lineTotals.open}">0,00 €</td>
         </tr>
         </tbody>
       </table>
     </th:block>
 
-    <!-- Zahlungen: payments with their allocation (F-22) -->
+    <!--/* Zahlungen: payments with their allocation (F-22) */-->
     <th:block th:if="${tab == 'zahlungen'}">
-      <table>
+      <table class="table table-striped app-table">
         <thead><tr>
           <th scope="col">Datum</th><th scope="col">Zahler (IBAN)</th><th scope="col">Verwendungszweck</th>
-          <th scope="col" class="num">Betrag</th><th scope="col">Verrechnung</th><th scope="col" class="num">Guthaben</th>
+          <th scope="col" class="text-end">Betrag</th><th scope="col">Verrechnung</th><th scope="col" class="text-end">Guthaben</th>
         </tr></thead>
         <tbody>
         <tr th:each="p : ${payments}">
           <td th:text="${p.date}">02.10.2025</td>
           <td th:text="${p.iban}">DE** … 3000</td>
           <td th:text="${p.remittance}">Miete Oktober</td>
-          <td class="num" th:text="${p.amount}">810,00 €</td>
-          <td class="detail" th:text="${p.allocated}">verrechnet: VZ 230,00 € → Kaltmiete 580,00 €</td>
-          <td class="num" th:text="${p.unallocated}"></td>
+          <td class="text-end" th:text="${p.amount}">810,00 €</td>
+          <td class="small" th:text="${p.allocated}">verrechnet: VZ 230,00 € → Kaltmiete 580,00 €</td>
+          <td class="text-end" th:text="${p.unallocated}"></td>
         </tr>
-        <tr th:if="${payments.isEmpty()}"><td colspan="6" class="muted">Keine Zahlungen im Zeitraum.</td></tr>
+        <tr th:if="${payments.isEmpty()}"><td colspan="6">Keine Zahlungen im Zeitraum.</td></tr>
         </tbody>
       </table>
     </th:block>
   </section>
 
-  <aside>
-    <section class="card" aria-label="Saldo">
-      <p class="muted">Saldo zum <span th:text="${referenceDateText}">31.12.2025</span></p>
-      <p class="big" th:text="${balance}">0,00 €</p>
-      <span th:class="'badge ' + ${balanceCss}" th:text="${balanceState}">ausgeglichen</span>
+  <aside class="d-grid gap-3">
+    <section class="card card-body" aria-label="Saldo">
+      <p class="mb-1 text-body-secondary">Saldo zum <span th:text="${referenceDateText}">31.12.2025</span></p>
+      <p class="ledger-balance" th:text="${balance}">0,00 €</p>
+      <div><span class="badge" th:classappend="${balanceCss}" th:text="${balanceState}">ausgeglichen</span></div>
     </section>
-    <section class="card">
-      <h2>Aktuelle Konditionen</h2>
-      <dl>
+    <section class="card card-body">
+      <h2 class="h6">Aktuelle Konditionen</h2>
+      <dl class="ledger-values">
         <th:block th:each="c : ${conditions}">
           <dt th:text="${c.label}">Kaltmiete</dt><dd th:text="${c.amount}">580,00 €</dd>
         </th:block>
@@ -210,20 +155,21 @@
         <dt>Kaltmiete je m²</dt><dd>–</dd>
       </dl>
     </section>
-    <section class="card">
-      <h2>Vertrag</h2>
-      <dl>
-        <dt>Status</dt><dd><span class="badge state-even" th:text="${status}">AKTIV</span></dd>
+    <section class="card card-body">
+      <h2 class="h6">Vertrag</h2>
+      <dl class="ledger-values">
+        <dt>Status</dt><dd><span class="badge bg-success-subtle text-success-emphasis" th:text="${status}">AKTIV</span></dd>
         <dt>Personen</dt><dd th:text="${partyCount}">2</dd>
-        <!-- Deposit follows with #130 / #33. -->
+        <!--/* Deposit follows with #130 / #33. */-->
         <dt>Kaution</dt><dd>–</dd>
         <dt>IBAN Zahler</dt><dd th:text="${payerIban}">DE** … 3000</dd>
       </dl>
     </section>
-    <section class="card note" th:if="${!#strings.isEmpty(allocationNote)}" role="note" th:text="${allocationNote}">
+    <section class="alert alert-info mb-0" th:if="${!#strings.isEmpty(allocationNote)}" role="note" th:text="${allocationNote}">
       Zahlungen ohne Tilgungsbestimmung werden zuerst auf die Vorauszahlungen, dann auf die Kaltmiete verrechnet (§ 366 BGB, E-03).
     </section>
   </aside>
 </div>
+</th:block>
 </body>
 </html>
