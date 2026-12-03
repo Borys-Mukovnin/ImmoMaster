@@ -1,6 +1,9 @@
 package de.immomaster.lease.internal;
 
 import de.immomaster.common.DateRange;
+import de.immomaster.common.Money;
+import de.immomaster.lease.ConditionChangeReason;
+import de.immomaster.lease.ConditionPeriodDetails;
 import de.immomaster.lease.ConditionPeriodSummary;
 import de.immomaster.lease.LeaseDetails;
 import de.immomaster.lease.LeasePartySummary;
@@ -9,14 +12,19 @@ import de.immomaster.lease.LeaseSummary;
 import de.immomaster.lease.LeaseUnitDetails;
 import de.immomaster.lease.LeaseUnitSummary;
 import de.immomaster.lease.MonthlyRentComponent;
+import de.immomaster.lease.RentComponentType;
 import de.immomaster.masterdata.RentalUnitService;
 import de.immomaster.masterdata.RentalUnitSummary;
+import de.immomaster.masterdata.UnitType;
 import jakarta.persistence.EntityManager;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
+import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -218,6 +226,99 @@ class LeaseServiceImpl implements LeaseService {
             .setParameter("units", unitIds)
             .getResultList();
     return found.stream().sorted(Comparator.comparing(Lease::getId)).toList();
+  }
+
+  @Override
+  public List<ConditionPeriodDetails> conditionHistory(long leaseId) {
+    Lease lease = em.find(Lease.class, leaseId);
+    if (lease == null) {
+      return List.of();
+    }
+    // Same two-query pattern as rentComponentsFor: units first, then periods with components.
+    List<LeaseUnit> units = lease.getLeaseUnits();
+    Map<Long, BigDecimal> livingAreas = new HashMap<>();
+    rentalUnits
+        .findByIds(units.stream().map(LeaseUnit::getRentalUnitId).toList())
+        .forEach(u -> {
+          // Rent per m² of living space: apartments only (garages, parking spaces have none).
+          if (u.unitType() == UnitType.APARTMENT && u.livingArea() != null) {
+            livingAreas.put(u.id(), u.livingArea());
+          }
+        });
+    List<ConditionPeriod> periods =
+        em.createQuery(
+                "SELECT DISTINCT cp FROM ConditionPeriod cp LEFT JOIN FETCH cp.rentComponents"
+                    + " WHERE cp.lease = :lease",
+                ConditionPeriod.class)
+            .setParameter("lease", lease)
+            .getResultList();
+    return periods.stream()
+        .sorted(Comparator.comparing(ConditionPeriod::getValidFrom))
+        .map(p -> details(p, units, livingAreas))
+        .toList();
+  }
+
+  private static ConditionPeriodDetails details(
+      ConditionPeriod period, List<LeaseUnit> units, Map<Long, BigDecimal> livingAreas) {
+    DateRange valid = new DateRange(period.getValidFrom(), period.getValidTo());
+    Money baseRent = Money.ZERO;
+    Map<Long, Money> additionalRents = new HashMap<>();
+    Map<RentComponentType, Money> prepayments = new EnumMap<>(RentComponentType.class);
+    Money unassignedAdditionalRent = Money.ZERO;
+    for (RentComponent component : period.getRentComponents()) {
+      RentComponentType type = component.getComponentType();
+      Money amount = component.getMonthlyAmount();
+      if (type == RentComponentType.BASE_RENT) {
+        baseRent = baseRent.plus(amount);
+      } else if (type == RentComponentType.ADDITIONAL_RENT) {
+        // The column allows NULL; such a row still counts towards the gross rent.
+        LeaseUnit unit = component.getLeaseUnit();
+        if (unit == null) {
+          unassignedAdditionalRent = unassignedAdditionalRent.plus(amount);
+        } else {
+          additionalRents.merge(unit.getId(), amount, Money::plus);
+        }
+      } else {
+        prepayments.merge(type, amount, Money::plus);
+      }
+    }
+    Money totalPrepayment = Money.sum(prepayments.values());
+    Money grossRent =
+        baseRent
+            .plus(Money.sum(additionalRents.values()))
+            .plus(unassignedAdditionalRent)
+            .plus(totalPrepayment);
+    BigDecimal area =
+        units.stream()
+            .filter(u -> valid.overlaps(new DateRange(u.getValidFrom(), u.getValidTo())))
+            .map(u -> livingAreas.get(u.getRentalUnitId()))
+            .filter(Objects::nonNull)
+            .reduce(BigDecimal.ZERO, BigDecimal::add);
+    BigDecimal perSquareMeter =
+        area.signum() == 0 ? null : baseRent.amount().divide(area, 2, RoundingMode.HALF_UP);
+    return new ConditionPeriodDetails(
+        period.getId(),
+        valid,
+        reasonOf(period.getChangeReason()),
+        period.getHouseholdSize(),
+        baseRent,
+        additionalRents,
+        prepayments,
+        totalPrepayment,
+        grossRent,
+        perSquareMeter);
+  }
+
+  /** The first period of a lease has no change reason; unknown stored values count as "other". */
+  private static ConditionChangeReason reasonOf(String stored) {
+    if (stored == null || LeaseWriteServiceImpl.NEW_LEASE.equals(stored)) {
+      return null;
+    }
+    try {
+      return ConditionChangeReason.valueOf(stored);
+    } catch (IllegalArgumentException e) {
+      return ConditionChangeReason.OTHER;
+    }
   }
 
   @Override

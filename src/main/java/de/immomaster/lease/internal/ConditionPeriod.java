@@ -67,6 +67,20 @@ public class ConditionPeriod extends LeaseEntity {
     this.validTo = lastDay;
   }
 
+  /**
+   * Corrects the values of this period in place (a change on the day it starts, F-11). Call {@link
+   * #clearRentComponents()} and flush first, then add the new components.
+   */
+  void correct(int householdSize, String changeReason) {
+    this.householdSize = householdSize;
+    this.changeReason = changeReason;
+  }
+
+  /** Removes all rent components; flush before adding new ones (the unique key is not deferred). */
+  void clearRentComponents() {
+    rentComponents.clear();
+  }
+
   public RentComponent addRentComponent(RentComponent rentComponent) {
     LeaseUnit leaseUnit = rentComponent.getLeaseUnit();
     if (leaseUnit != null && leaseUnit.getLease() != lease) {

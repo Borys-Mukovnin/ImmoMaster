@@ -315,8 +315,11 @@ class LeaseWriteServiceImpl implements LeaseWriteService {
     return List.of();
   }
 
-  /** BR-09: amounts are ≥ 0 and in whole cents (the columns are NUMERIC(14,2)). */
-  private static void checkAmount(Money amount, String what) {
+  /**
+   * BR-09: amounts are ≥ 0 and in whole cents (the columns are NUMERIC(14,2)). Also used by {@link
+   * ConditionChangeServiceImpl}.
+   */
+  static void checkAmount(Money amount, String what) {
     if (amount == null) {
       return;
     }
