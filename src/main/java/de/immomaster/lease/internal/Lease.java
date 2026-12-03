@@ -202,6 +202,17 @@ public class Lease extends LeaseEntity {
     this.draft = false;
   }
 
+  /**
+   * Removes the personal free text held by the lease and marks it anonymized (F-82, E-11). Amounts,
+   * periods, units and party links stay; the persons themselves are anonymized in masterdata.
+   *
+   * @param anonymizedOn the day of the deletion run
+   */
+  void anonymize(LocalDate anonymizedOn) {
+    deposits.forEach(Deposit::clearOffsetNote);
+    this.anonymizedOn = anonymizedOn;
+  }
+
   public LocalDate getAnonymizedOn() {
     return anonymizedOn;
   }

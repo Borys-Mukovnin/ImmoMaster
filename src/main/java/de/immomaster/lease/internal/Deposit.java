@@ -63,6 +63,11 @@ public class Deposit extends LeaseEntity {
     this.offsetNote = offsetNote;
   }
 
+  /** Removes the offset note, which may name the tenant or their claims (F-82). */
+  void clearOffsetNote() {
+    this.offsetNote = null;
+  }
+
   void assignTo(Lease lease) {
     this.lease = lease;
   }
