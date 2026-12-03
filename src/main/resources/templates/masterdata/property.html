@@ -137,7 +137,7 @@
         <th:block th:replace="~{masterdata/fields :: row('Heizungsart', ${property.data.heatingType})}"></th:block>
         <th:block th:replace="~{masterdata/fields :: row('Brennstoff', ${property.data.fuelType})}"></th:block>
         <th:block th:replace="~{masterdata/fields :: row('Verbrauchsanteil Heizkosten', |${#numbers.formatDecimal(property.data.heatingConsumptionShare, 1, 'POINT', 2, 'COMMA')} %|)}"></th:block>
-        <th:block th:replace="~{masterdata/fields :: row('Schlüssel für die Grundkosten', ${property.data.baseCostAllocationKey.name()})}"></th:block>
+        <th:block th:replace="~{masterdata/fields :: row('Schlüssel für die Grundkosten', ${allocationKeyLabels[property.data.baseCostAllocationKey.name()]})}"></th:block>
         <th:block th:replace="~{masterdata/fields :: row('Status', ${property.active} ? 'aktiv' : 'deaktiviert')}"></th:block>
       </dl>
     </div>

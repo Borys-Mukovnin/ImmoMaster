@@ -228,10 +228,15 @@ class PropertyPagesTests {
   }
 
   @Test
-  @DisplayName("F-01: a code someone else has is rejected with the hint of the service")
+  @DisplayName("F-01, BR-11: a code another property has is rejected at the field")
   void codeTaken() throws Exception {
-    assertThat(html(update(south, "code", "spt-n"), "CLERK"))
-        .contains("ist schon an eine andere Liegenschaft vergeben", "value=\"spt-n\"");
+    String html = html(update(south, "code", "spt-n"), "CLERK");
+
+    assertThat(html).contains("value=\"spt-n\"");
+    assertThat(error(html, "code"))
+        .contains("Das Kürzel „spt-n“ ist schon an eine andere Liegenschaft vergeben.");
+    send(update(south, "code", "SPT-S"), "CLERK")
+        .andExpect(flash().attribute("success", "Liegenschaft gespeichert."));
   }
 
   @Test
@@ -281,6 +286,23 @@ class PropertyPagesTests {
   }
 
   @Test
+  @DisplayName("F-85: deactivating or deleting with a stale version shows the common hint")
+  void staleVersionOnStatusChange() throws Exception {
+    long stale = version(south) - 1;
+    for (String action : List.of("deactivate", "delete")) {
+      send(form("/properties/" + south + "/" + action).param("version", "" + stale), "CLERK")
+          .andExpect(redirectedUrl("/properties/" + south))
+          .andExpect(
+              flash()
+                  .attribute(
+                      "error",
+                      org.hamcrest.Matchers.startsWith(
+                          "Der Datensatz wurde zwischenzeitlich von einem anderen Benutzer")));
+    }
+    assertThat(stored(south).active()).isTrue();
+  }
+
+  @Test
   @DisplayName("F-01, 3.5: deleting asks for confirmation and removes a property without units")
   void delete() throws Exception {
     assertThat(html(get("/properties/" + south), "CLERK"))
@@ -325,6 +347,7 @@ class PropertyPagesTests {
 
     assertThat(html)
         .contains("Seitentest Nord", "DE** … 3000", "131,00 m²", "W1")
+        .contains("AGT – Wohnfläche × Gradtage (Standard)")
         .doesNotContain(IBAN, IBAN_GROUPED, "Speichern", "Löschen", "Deaktivieren")
         .doesNotContain("/delete", "/deactivate", "/units/new", "<input type=\"text\"");
     assertThat(html(get("/properties"), "MANAGEMENT"))

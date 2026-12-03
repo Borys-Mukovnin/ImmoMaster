@@ -108,6 +108,7 @@ class PropertyController {
       Model model,
       RedirectAttributes redirect) {
     PropertyData data = form.toData(validator, binding);
+    rejectTakenCode(data, null, binding);
     if (binding.hasErrors()) {
       model.addAttribute("error", Pages.CHECK_INPUT);
       return render(model, null, form, true);
@@ -150,6 +151,7 @@ class PropertyController {
       return LIST;
     }
     PropertyData data = form.toData(validator, binding);
+    rejectTakenCode(data, id, binding);
     if (binding.hasErrors() || form.getVersion() == null) {
       model.addAttribute("error", Pages.CHECK_INPUT);
       return render(model, property.get(), form, true);
@@ -207,6 +209,26 @@ class PropertyController {
     return LIST;
   }
 
+  /**
+   * Shows a code another property has at the field (BR-11). The service checks again, in case
+   * someone takes the code in the meantime.
+   */
+  private void rejectTakenCode(PropertyData data, Long ownId, BindingResult binding) {
+    if (data.code() == null || binding.hasFieldErrors("code")) {
+      return;
+    }
+    properties
+        .findByCode(data.code())
+        .filter(other -> !other.id().equals(ownId))
+        .ifPresent(other ->
+            binding.rejectValue(
+                "code",
+                "taken",
+                "Das Kürzel „"
+                    + data.code()
+                    + "“ ist schon an eine andere Liegenschaft vergeben."));
+  }
+
   private String setActive(
       long id, boolean active, long version, String success, RedirectAttributes redirect) {
     if (properties.findById(id).isEmpty()) {
@@ -232,6 +254,7 @@ class PropertyController {
     model.addAttribute("property", property);
     model.addAttribute("editable", mayEdit);
     model.addAttribute("allocationKeys", Pages.ALLOCATION_KEYS);
+    model.addAttribute("allocationKeyLabels", Pages.ALLOCATION_KEY_LABELS);
     if (property == null) {
       model.addAttribute("heading", "Neue Liegenschaft");
       return PROPERTY_VIEW;

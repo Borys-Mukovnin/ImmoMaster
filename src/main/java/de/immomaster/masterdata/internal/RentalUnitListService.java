@@ -30,7 +30,7 @@ public class RentalUnitListService {
    *
    * @param propertyId only units of this property; {@code null} for all properties
    * @param type only units of this type; {@code null} for all types
-   * @param query part of code or location, ignoring case; blank finds every unit
+   * @param query part of code, location or property name, ignoring case; blank finds every unit
    * @param page the page, starting at 0; empty after the last one
    */
   @Transactional(readOnly = true)
@@ -50,7 +50,7 @@ public class RentalUnitListService {
             .filter(u -> propertyId == null || propertyId.equals(u.getPropertyId()))
             .filter(u -> type == null || type == u.getUnitType())
             .map(u -> u.toListRow(byId.get(u.getPropertyId())))
-            .filter(r -> ListSorting.matches(query, r.code(), r.location()))
+            .filter(r -> ListSorting.matches(query, r.code(), r.location(), r.propertyName()))
             .sorted(column.order(ascending))
             .toList();
     return ListSorting.page(rows, page, PAGE_SIZE);

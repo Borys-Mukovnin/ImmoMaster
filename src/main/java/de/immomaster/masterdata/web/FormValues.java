@@ -53,7 +53,8 @@ final class FormValues {
   }
 
   /**
-   * A number with a decimal comma (65,5 or 1.234,5) or point (65.5).
+   * A number with a decimal comma (65,5 or 1.234,5) or point (65.5). Without a comma, points that
+   * group thousands (1.500 or 1.234.567) are read as such, as German users type them.
    *
    * @param example shown in the message, e.g. "65,50"
    * @return the number, {@code null} for an empty field or wrong input (then with a field error)
@@ -63,7 +64,7 @@ final class FormValues {
       return null;
     }
     String text = value.strip().replace(" ", "");
-    if (text.contains(",")) {
+    if (text.contains(",") || text.matches("[+-]?\\d{1,3}(\\.\\d{3})+")) {
       text = text.replace(".", "").replace(',', '.');
     }
     if (text.matches("[+-]?(\\d+(\\.\\d*)?|\\.\\d+)")) {

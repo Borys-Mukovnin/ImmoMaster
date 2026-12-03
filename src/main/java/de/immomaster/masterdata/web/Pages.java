@@ -10,6 +10,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
+import java.util.stream.Collectors;
 
 /** Texts and helpers shared by the property and rental unit pages (F-01, F-02, 3.5). */
 final class Pages {
@@ -30,6 +31,10 @@ final class Pages {
       List.of(
           new Option(BaseCostAllocationKey.AGT.name(), "AGT – Wohnfläche × Gradtage (Standard)"),
           new Option(BaseCostAllocationKey.NHN.name(), "NHN – Wohnfläche × Nutzungstage"));
+
+  /** The labels of {@link #ALLOCATION_KEYS} by key, for the read-only view. */
+  static final Map<String, String> ALLOCATION_KEY_LABELS =
+      ALLOCATION_KEYS.stream().collect(Collectors.toMap(Option::value, Option::label));
 
   private Pages() {}
 

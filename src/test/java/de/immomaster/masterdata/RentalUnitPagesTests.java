@@ -16,6 +16,7 @@ import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.regex.Pattern;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -103,6 +104,22 @@ class RentalUnitPagesTests {
   }
 
   @Test
+  @DisplayName("3.5: 25 units per page, the filters are kept when paging")
+  void paging() throws Exception {
+    for (int i = 0; i < 26; i++) {
+      units.create(
+          south, new RentalUnitData("BLT-" + i, UnitType.STORAGE, null, null, null, null, null));
+    }
+
+    String first = html(get("/units").param("q", "BLT-").param("type", "STORAGE"), "CLERK");
+    String second =
+        html(get("/units").param("q", "BLT-").param("type", "STORAGE").param("page", "1"), "CLERK");
+
+    assertThat(first).contains("Zeige 1–25 von 26", "type=STORAGE", "page=1");
+    assertThat(second).contains("Zeige 26–26 von 26");
+  }
+
+  @Test
   @DisplayName("F-02, UC-02: a unit is created from its property and opens the detail page")
   void create() throws Exception {
     assertThat(html(get("/properties/" + north + "/units/new"), "CLERK"))
@@ -167,6 +184,7 @@ class RentalUnitPagesTests {
         .contains("Das Kürzel darf kein „|“, kein „;“ und kein „:“ enthalten.")
         .contains("value=\"ET;W3\"", "value=\"DG\"", "value=\"2026-04-30\"", "Wohnfläche *")
         .doesNotContain("Exception", "Failed to convert");
+    assertThat(livingAreaInput(html)).contains("required=\"required\"");
 
     String wrongNumber =
         html(
@@ -182,7 +200,7 @@ class RentalUnitPagesTests {
   }
 
   @Test
-  @DisplayName("F-02: other types need no living area; a taken code shows the hint of the service")
+  @DisplayName("F-02, BR-01: other types need no living area; a taken code is shown at the field")
   void otherTypesAndTakenCode() throws Exception {
     send(
             form("/properties/" + north + "/units")
@@ -191,13 +209,27 @@ class RentalUnitPagesTests {
             "CLERK")
         .andExpect(flash().attribute("success", "Mieteinheit angelegt."));
 
-    assertThat(
-            html(
-                form("/properties/" + north + "/units")
-                    .param("code", "et-w1")
-                    .param("unitType", "STORAGE"),
-                "CLERK"))
-        .contains("ist in dieser Liegenschaft schon vergeben", "value=\"et-w1\"");
+    String html =
+        html(
+            form("/properties/" + north + "/units")
+                .param("code", "et-w1")
+                .param("unitType", "STORAGE"),
+            "CLERK");
+    assertThat(html).contains("value=\"et-w1\"");
+    assertThat(html.substring(html.indexOf("id=\"code-error\"")))
+        .startsWith("id=\"code-error\">")
+        .contains("Das Kürzel „et-w1“ ist in dieser Liegenschaft schon vergeben.");
+
+    send(
+            form("/properties/" + south + "/units")
+                .param("code", "ET-W1")
+                .param("unitType", "STORAGE")
+                .param("livingArea", "1.250"),
+            "CLERK")
+        .andExpect(flash().attribute("success", "Mieteinheit angelegt."));
+    assertThat(stored(units.findByCode(south, "ET-W1").orElseThrow().id()).data().livingArea())
+        .as("the same code in another property; a point groups thousands")
+        .isEqualByComparingTo("1250");
   }
 
   @Test
@@ -366,6 +398,16 @@ class RentalUnitPagesTests {
     send(get("/properties/99999999/units/new"), "CLERK")
         .andExpect(redirectedUrl("/properties"))
         .andExpect(flash().attribute("error", "Die Liegenschaft wurde nicht gefunden."));
+  }
+
+  /** The input element of the living area. */
+  private static String livingAreaInput(String html) {
+    return Pattern.compile("<input[^>]*id=\"livingArea\"[^>]*>")
+        .matcher(html)
+        .results()
+        .findFirst()
+        .orElseThrow()
+        .group();
   }
 
   private void assertOrder(String sort, String dir, String... codes) throws Exception {

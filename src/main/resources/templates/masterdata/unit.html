@@ -42,7 +42,7 @@
                    th:text="${form.unitType == 'APARTMENT'} ? 'Wohnfläche *' : 'Wohnfläche'">Wohnfläche</label>
             <div class="input-group has-validation">
               <input type="text" inputmode="decimal" th:field="*{livingArea}" class="form-control" th:errorclass="is-invalid"
-                     aria-describedby="livingArea-error livingArea-hint">
+                     th:required="${form.unitType == 'APARTMENT'}" aria-describedby="livingArea-error livingArea-hint">
               <span class="input-group-text">m²</span>
             </div>
             <div th:replace="~{layout/fragments :: fieldError('livingArea')}"></div>
@@ -54,6 +54,7 @@
         </div>
       </div>
     </section>
+    <script th:src="@{/js/masterdata/unit-form.js}" defer></script>
     <div class="d-flex gap-2 mb-4">
       <button type="submit" class="btn btn-primary">Speichern</button>
       <a class="btn btn-outline-secondary"

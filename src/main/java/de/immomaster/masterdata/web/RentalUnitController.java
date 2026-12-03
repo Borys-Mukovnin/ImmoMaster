@@ -132,6 +132,7 @@ class RentalUnitController {
       return "redirect:/properties";
     }
     RentalUnitData data = form.toData(validator, binding);
+    rejectTakenCode(propertyId, data, null, binding);
     if (binding.hasErrors()) {
       model.addAttribute("error", Pages.CHECK_INPUT);
       return render(model, property.get(), null, form, null, true);
@@ -181,6 +182,7 @@ class RentalUnitController {
     }
     PropertySummary property = propertyOf(unit.get());
     RentalUnitData data = form.toData(validator, binding);
+    rejectTakenCode(unit.get().propertyId(), data, id, binding);
     if (binding.hasErrors() || form.getVersion() == null) {
       model.addAttribute("error", Pages.CHECK_INPUT);
       return render(model, property, unit.get(), form, null, true);
@@ -304,6 +306,25 @@ class RentalUnitController {
     }
     redirect.addFlashAttribute("success", "Sperre entfernt.");
     return redirectTo(id);
+  }
+
+  /**
+   * Shows a code another unit of the property has at the field (BR-01, BR-11). The service checks
+   * again, in case someone takes the code in the meantime.
+   */
+  private void rejectTakenCode(
+      long propertyId, RentalUnitData data, Long ownId, BindingResult binding) {
+    if (data.code() == null || binding.hasFieldErrors("code")) {
+      return;
+    }
+    units
+        .findByCode(propertyId, data.code())
+        .filter(other -> !other.id().equals(ownId))
+        .ifPresent(other ->
+            binding.rejectValue(
+                "code",
+                "taken",
+                "Das Kürzel „" + data.code() + "“ ist in dieser Liegenschaft schon vergeben."));
   }
 
   private String renderBlockError(
