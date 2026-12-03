@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="de" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layout/main :: page(${heading}, 'persons', ~{::crumbs}, ~{}, ~{::content})}">
+<body>
+<th:block th:fragment="crumbs">
+  <li class="breadcrumb-item"><a th:href="@{/persons}">Personen</a></li>
+  <li class="breadcrumb-item active" aria-current="page" th:text="${heading}">Max Mieter4</li>
+</th:block>
+<th:block th:fragment="actions">
+  <form method="post" th:if="${editable and person != null}" th:action="@{/persons/{id}/delete(id=${person.id})}"
+        data-confirm="Person wirklich löschen? Das kann nicht rückgängig gemacht werden.">
+    <input type="hidden" name="version" th:value="${person.version}">
+    <button type="submit" class="btn btn-outline-danger">Löschen</button>
+  </form>
+</th:block>
+<th:block th:fragment="content">
+  <div th:replace="~{layout/fragments :: pageHeader(${heading}, ${person == null ? null : person.data.personNumber}, ~{::actions})}"></div>
+  <div th:replace="~{layout/fragments :: messages}"></div>
+  <p th:if="${reload != null}"><a th:href="@{/persons/{id}(id=${person.id})}">Aktuellen Stand neu laden</a></p>
+  <p class="alert alert-info" th:if="${person != null and person.anonymizedOn != null}"
+     th:text="|Diese Person wurde am ${person.anonymizedOn.format(dateFormat)} anonymisiert und kann nicht mehr geändert werden.|">Anonymisiert</p>
+
+  <section class="card mb-4" aria-labelledby="letter-heading" th:if="${letter != null}">
+    <div class="card-body row">
+      <h2 id="letter-heading" class="h5">Vorschau für Briefe</h2>
+      <div class="col-md-5">
+        <h3 class="h6">Anschriftenblock</h3>
+        <div th:each="line : ${letter.addressBlock}" th:text="${line}">Herr Max Mieter4</div>
+        <p class="text-body-secondary mb-0" th:if="${letter.addressBlock.size() lt 3}">Die Anschrift ist unvollständig.</p>
+      </div>
+      <div class="col-md-7">
+        <h3 class="h6">Briefanrede</h3>
+        <div th:text="${letter.letterSalutation}">Sehr geehrter Herr Mieter4,</div>
+      </div>
+    </div>
+  </section>
+
+  <form method="post" novalidate th:if="${editable}" th:object="${form}"
+        th:action="${person == null} ? @{/persons} : @{/persons/{id}(id=${person?.id})}">
+    <input type="hidden" th:field="*{version}" th:if="${person != null}">
+    <section class="card mb-4" aria-labelledby="name-heading">
+      <div class="card-body">
+        <h2 id="name-heading" class="h5">Person</h2>
+        <div class="row g-3">
+          <div class="col-md-2">
+            <label for="salutation" class="form-label">Anrede</label>
+            <select th:field="*{salutation}" class="form-select" th:errorclass="is-invalid" aria-describedby="salutation-error">
+              <option value="">keine Angabe</option>
+              <option value="Frau">Frau</option>
+              <option value="Herr">Herr</option>
+              <option th:unless="${#strings.isEmpty(form.salutation) or form.salutation == 'Frau' or form.salutation == 'Herr'}"
+                      th:value="${form.salutation}" th:text="${form.salutation}">Familie</option>
+            </select>
+            <div th:replace="~{layout/fragments :: fieldError('salutation')}"></div>
+          </div>
+          <div class="col-md-2">
+            <label for="title" class="form-label">Titel</label>
+            <input type="text" th:field="*{title}" class="form-control" th:errorclass="is-invalid"
+                   aria-describedby="title-error">
+            <div th:replace="~{layout/fragments :: fieldError('title')}"></div>
+          </div>
+          <div class="col-md-4">
+            <label for="firstName" class="form-label">Vorname</label>
+            <input type="text" th:field="*{firstName}" class="form-control" th:errorclass="is-invalid"
+                   aria-describedby="firstName-error">
+            <div th:replace="~{layout/fragments :: fieldError('firstName')}"></div>
+          </div>
+          <div class="col-md-4">
+            <label for="lastName" class="form-label">Nachname *</label>
+            <input type="text" th:field="*{lastName}" class="form-control" th:errorclass="is-invalid" required
+                   aria-describedby="lastName-error">
+            <div th:replace="~{layout/fragments :: fieldError('lastName')}"></div>
+          </div>
+          <div class="col-md-4">
+            <label for="birthDate" class="form-label">Geburtsdatum</label>
+            <input type="date" th:field="*{birthDate}" class="form-control" th:errorclass="is-invalid"
+                   aria-describedby="birthDate-error">
+            <div th:replace="~{layout/fragments :: fieldError('birthDate')}"></div>
+          </div>
+          <div class="col-md-4">
+            <label for="personNumber" class="form-label">Personennummer</label>
+            <input type="text" th:field="*{personNumber}" class="form-control" th:errorclass="is-invalid"
+                   aria-describedby="personNumber-error personNumber-hint">
+            <div th:replace="~{layout/fragments :: fieldError('personNumber')}"></div>
+            <div id="personNumber-hint" class="form-text"
+                 th:text="${person == null} ? 'Leer lassen, um eine Nummer zu vergeben.' : 'Leer lassen, um die Nummer zu behalten.'">Hinweis</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="card mb-4" aria-labelledby="contact-heading">
+      <div class="card-body">
+        <h2 id="contact-heading" class="h5">Kontakt und Anschrift</h2>
+        <div class="row g-3">
+          <div class="col-md-4">
+            <label for="phone" class="form-label">Telefon</label>
+            <input type="tel" th:field="*{phone}" class="form-control" th:errorclass="is-invalid"
+                   aria-describedby="phone-error">
+            <div th:replace="~{layout/fragments :: fieldError('phone')}"></div>
+          </div>
+          <div class="col-md-4">
+            <label for="mobile" class="form-label">Mobil</label>
+            <input type="tel" th:field="*{mobile}" class="form-control" th:errorclass="is-invalid"
+                   aria-describedby="mobile-error">
+            <div th:replace="~{layout/fragments :: fieldError('mobile')}"></div>
+          </div>
+          <div class="col-md-4">
+            <label for="email" class="form-label">E-Mail</label>
+            <input type="email" th:field="*{email}" class="form-control" th:errorclass="is-invalid"
+                   aria-describedby="email-error">
+            <div th:replace="~{layout/fragments :: fieldError('email')}"></div>
+          </div>
+          <div class="col-md-4">
+            <label for="street" class="form-label">Straße</label>
+            <input type="text" th:field="*{street}" class="form-control" th:errorclass="is-invalid"
+                   aria-describedby="street-error">
+            <div th:replace="~{layout/fragments :: fieldError('street')}"></div>
+          </div>
+          <div class="col-md-2">
+            <label for="houseNumber" class="form-label">Hausnummer</label>
+            <input type="text" th:field="*{houseNumber}" class="form-control" th:errorclass="is-invalid"
+                   aria-describedby="houseNumber-error">
+            <div th:replace="~{layout/fragments :: fieldError('houseNumber')}"></div>
+          </div>
+          <div class="col-md-2">
+            <label for="postalCode" class="form-label">Postleitzahl</label>
+            <input type="text" th:field="*{postalCode}" class="form-control" th:errorclass="is-invalid" inputmode="numeric"
+                   aria-describedby="postalCode-error">
+            <div th:replace="~{layout/fragments :: fieldError('postalCode')}"></div>
+          </div>
+          <div class="col-md-4">
+            <label for="city" class="form-label">Ort</label>
+            <input type="text" th:field="*{city}" class="form-control" th:errorclass="is-invalid"
+                   aria-describedby="city-error">
+            <div th:replace="~{layout/fragments :: fieldError('city')}"></div>
+          </div>
+        </div>
+        <p class="form-text mb-0">Aktuelle Anschrift, nach dem Auszug die neue.</p>
+      </div>
+    </section>
+
+    <section class="card mb-4" aria-labelledby="bank-heading">
+      <div class="card-body">
+        <h2 id="bank-heading" class="h5">Bankverbindung</h2>
+        <div class="row g-3">
+          <div class="col-md-5">
+            <label for="iban" class="form-label">IBAN</label>
+            <input type="text" th:field="*{iban}" class="form-control" th:errorclass="is-invalid" autocomplete="off"
+                   aria-describedby="iban-error">
+            <div th:replace="~{layout/fragments :: fieldError('iban')}"></div>
+          </div>
+          <div class="col-md-3">
+            <label for="bic" class="form-label">BIC</label>
+            <input type="text" th:field="*{bic}" class="form-control" th:errorclass="is-invalid" autocomplete="off"
+                   aria-describedby="bic-error">
+            <div th:replace="~{layout/fragments :: fieldError('bic')}"></div>
+          </div>
+          <div class="col-md-4 d-flex align-items-end">
+            <div class="form-check mb-2">
+              <input type="checkbox" th:field="*{directDebitMandate}" class="form-check-input">
+              <label for="directDebitMandate1" class="form-check-label">Lastschriftmandat liegt vor</label>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="card mb-4" aria-labelledby="identity-heading">
+      <div class="card-body">
+        <h2 id="identity-heading" class="h5">Identität geprüft</h2>
+        <div class="row g-3">
+          <div class="col-md-4">
+            <label for="identityVerifiedOn" class="form-label">Geprüft am</label>
+            <input type="date" th:field="*{identityVerifiedOn}" class="form-control" th:errorclass="is-invalid"
+                   aria-describedby="identityVerifiedOn-error">
+            <div th:replace="~{layout/fragments :: fieldError('identityVerifiedOn')}"></div>
+          </div>
+          <div class="col-md-4">
+            <label for="identityVerifiedBy" class="form-label">Geprüft durch</label>
+            <input type="text" th:field="*{identityVerifiedBy}" class="form-control" th:errorclass="is-invalid"
+                   aria-describedby="identityVerifiedBy-error">
+            <div th:replace="~{layout/fragments :: fieldError('identityVerifiedBy')}"></div>
+          </div>
+        </div>
+        <p class="form-text mb-0">Bitte keine Ausweisnummer und keine Ausweiskopie speichern.</p>
+      </div>
+    </section>
+
+    <div class="d-flex gap-2">
+      <button type="submit" class="btn btn-primary">Speichern</button>
+      <a class="btn btn-outline-secondary" th:href="@{/persons}">Abbrechen</a>
+    </div>
+  </form>
+
+  <section class="card mb-4" aria-labelledby="data-heading" th:if="${not editable and person.anonymizedOn == null}">
+    <div class="card-body">
+      <h2 id="data-heading" class="h5">Angaben</h2>
+      <dl class="row mb-0">
+        <dt class="col-sm-4">Anrede</dt>
+        <dd class="col-sm-8" th:text="${person.data.salutation} ?: '–'">–</dd>
+        <dt class="col-sm-4">Titel</dt>
+        <dd class="col-sm-8" th:text="${person.data.title} ?: '–'">–</dd>
+        <dt class="col-sm-4">Vorname</dt>
+        <dd class="col-sm-8" th:text="${person.data.firstName} ?: '–'">–</dd>
+        <dt class="col-sm-4">Nachname</dt>
+        <dd class="col-sm-8" th:text="${person.data.lastName} ?: '–'">–</dd>
+        <dt class="col-sm-4">Geburtsdatum</dt>
+        <dd class="col-sm-8" th:text="${person.data.birthDate == null ? '–' : person.data.birthDate.format(dateFormat)}">–</dd>
+        <dt class="col-sm-4">Telefon</dt>
+        <dd class="col-sm-8" th:text="${person.data.phone} ?: '–'">–</dd>
+        <dt class="col-sm-4">Mobil</dt>
+        <dd class="col-sm-8" th:text="${person.data.mobile} ?: '–'">–</dd>
+        <dt class="col-sm-4">E-Mail</dt>
+        <dd class="col-sm-8" th:text="${person.data.email} ?: '–'">–</dd>
+        <dt class="col-sm-4">IBAN</dt>
+        <dd class="col-sm-8" th:text="${person.data.iban} ?: '–'">–</dd>
+        <dt class="col-sm-4">BIC</dt>
+        <dd class="col-sm-8" th:text="${person.data.bic} ?: '–'">–</dd>
+        <dt class="col-sm-4">Lastschriftmandat</dt>
+        <dd class="col-sm-8" th:text="${person.data.directDebitMandate} ? 'ja' : 'nein'">–</dd>
+        <dt class="col-sm-4">Identität geprüft am</dt>
+        <dd class="col-sm-8" th:text="${person.data.identityVerifiedOn == null ? '–' : person.data.identityVerifiedOn.format(dateFormat)}">–</dd>
+        <dt class="col-sm-4">Identität geprüft durch</dt>
+        <dd class="col-sm-8" th:text="${person.data.identityVerifiedBy} ?: '–'">–</dd>
+      </dl>
+    </div>
+  </section>
+</th:block>
+</body>
+</html>

@@ -194,6 +194,17 @@ public class Person extends MasterdataEntity {
         getId(), displayName(), nameLine(), address, addressBlock, isAnonymized());
   }
 
+  PersonListRow toListRow() {
+    return new PersonListRow(
+        getId(),
+        personNumber,
+        firstName == null ? lastName : lastName + ", " + firstName,
+        city,
+        phone != null ? phone : mobile,
+        email,
+        isAnonymized());
+  }
+
   /** All fields with the IBAN in clear text; masking it is the caller's job (3.3.1). */
   PersonDetails toDetails() {
     return new PersonDetails(

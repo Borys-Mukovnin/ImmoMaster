@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="de" xmlns:th="http://www.thymeleaf.org"
+      xmlns:sec="http://www.thymeleaf.org/extras/spring-security"
+      th:replace="~{layout/main :: page('Personen', 'persons', ~{::crumbs}, ~{}, ~{::content})}">
+<body>
+<th:block th:fragment="crumbs">
+  <li class="breadcrumb-item active" aria-current="page">Personen</li>
+</th:block>
+<th:block th:fragment="actions">
+  <a class="btn btn-primary" th:href="@{/persons/new}" sec:authorize="hasAnyRole('ADMIN', 'CLERK')">Neue Person</a>
+</th:block>
+<th:block th:fragment="content">
+  <div th:replace="~{layout/fragments :: pageHeader('Personen', ${total == 1 ? '1 Person' : total + ' Personen'}, ~{::actions})}"></div>
+  <div th:replace="~{layout/fragments :: messages}"></div>
+
+  <form class="row g-2 align-items-end mb-3" method="get" th:action="@{/persons}">
+    <div class="col-auto"><label class="form-label" for="q">Suche</label>
+      <input class="form-control" type="search" id="q" name="q" th:value="${q}" size="28" placeholder="Name oder Personennummer"></div>
+    <div class="col-auto form-check mb-2 ms-2">
+      <input class="form-check-input" type="checkbox" id="anonymized" name="anonymized" value="true" th:checked="${anonymized}">
+      <label class="form-check-label" for="anonymized">Anonymisierte anzeigen</label></div>
+    <input type="hidden" name="sort" th:value="${sort}">
+    <input type="hidden" name="dir" th:value="${dir}">
+    <div class="col-auto"><button class="btn btn-outline-primary" type="submit">Anzeigen</button></div>
+  </form>
+
+  <table class="table table-striped app-table">
+    <thead><tr>
+      <th scope="col" th:each="c : ${columns}" th:attr="aria-sort=${c.aria}"><a
+          th:href="@{/persons(q=${q},anonymized=${anonymized},sort=${c.sort},dir=${c.dir})}"
+          th:text="${c.label + c.mark}">Name</a></th>
+    </tr></thead>
+    <tbody>
+    <tr th:each="r : ${rows}">
+      <td th:text="${r.personNumber}">P-1001</td>
+      <td><a th:href="@{/persons/{id}(id=${r.id})}" th:text="${r.name}">Mieter4, Max</a>
+        <span class="badge text-bg-secondary" th:if="${r.anonymized}">anonymisiert</span></td>
+      <td th:text="${r.city}">Solingen</td>
+      <td th:text="${r.phone}">0212 123456</td>
+      <td th:text="${r.email}">name@beispiel.de</td>
+    </tr>
+    <tr th:if="${total == 0}"><td colspan="5">Keine Personen für diese Auswahl.</td></tr>
+    </tbody>
+  </table>
+  <nav th:replace="~{layout/fragments :: pagination(${page}, ${pageSize}, ${total}, @{/persons(q=${q},anonymized=${anonymized},sort=${sort},dir=${dir})})}"></nav>
+</th:block>
+</body>
+</html>

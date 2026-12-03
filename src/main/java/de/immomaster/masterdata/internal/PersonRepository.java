@@ -5,6 +5,8 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.domain.Limit;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
@@ -64,6 +66,19 @@ interface PersonRepository extends JpaRepository<Person, Long> {
           + " ESCAPE '\\')"
           + " ORDER BY lower(p.lastName), lower(coalesce(p.firstName, '')), p.id")
   List<Person> searchByName(@Param("pattern") String pattern, Limit limit);
+
+  /** One page of the person list; {@code pattern} as in {@link #searchByName}. */
+  @Query(
+      "SELECT p FROM Person p WHERE (:withAnonymized = true OR p.anonymizedOn IS NULL) AND ("
+          + " lower(concat(coalesce(p.firstName, ''), ' ', p.lastName)) LIKE lower(:pattern)"
+          + " ESCAPE '\\'"
+          + " OR lower(concat(p.lastName, ' ', coalesce(p.firstName, ''))) LIKE lower(:pattern)"
+          + " ESCAPE '\\'"
+          + " OR lower(p.personNumber) LIKE lower(:pattern) ESCAPE '\\')")
+  Page<Person> findForList(
+      @Param("pattern") String pattern,
+      @Param("withAnonymized") boolean withAnonymized,
+      Pageable pageable);
 
   /**
    * Persons with an IBAN, not anonymized. IBANs are encrypted with a random IV, so the comparison
