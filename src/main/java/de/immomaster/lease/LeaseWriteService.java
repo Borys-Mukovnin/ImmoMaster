@@ -57,4 +57,22 @@ public interface LeaseWriteService {
    *     the meantime (F-85)
    */
   LeaseSaveResult activate(long leaseId, long expectedVersion);
+
+  /**
+   * Creates an existing lease from the CSV import (F-83) with the lease number and the condition
+   * periods from the files. Runs the same checks as {@link #create} (BR-02, BR-03, BR-08, BR-09);
+   * in addition the number must not exist yet and the condition periods must start with the lease
+   * and lie within its term (BR-04). They are stored gaplessly: each runs until the day before the
+   * next one. Publishes {@link LeaseChangedEvent} from the start date like {@link #create}.
+   *
+   * <p>Joins the caller's transaction, so the import can store all leases or none. Later generated
+   * numbers {@code V-<year>-<NNN>} continue after imported numbers of the same format.
+   *
+   * @param data the lease from the files
+   * @return the lease and warnings (household size 0 for a residential lease)
+   * @throws LeaseImportException naming the field (and the condition period) of the first rule the
+   *     lease breaks; its cause is the original exception, e.g. an {@link
+   *     OccupancyConflictException}
+   */
+  LeaseSaveResult importLease(LeaseImportData data);
 }
