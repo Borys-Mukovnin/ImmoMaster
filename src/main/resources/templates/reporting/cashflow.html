@@ -5,7 +5,7 @@
 <body>
 <th:block th:fragment="crumbs">
   <li class="breadcrumb-item"><a th:href="@{/dashboard}">Dashboard</a></li>
-  <li class="breadcrumb-item"><a th:href="@{/reporting}">Berichte</a></li>
+  <li class="breadcrumb-item"><a th:href="@{/reports}">Berichte</a></li>
   <li class="breadcrumb-item active" aria-current="page">Cashflow</li>
 </th:block>
 <th:block th:fragment="content">
@@ -15,7 +15,7 @@
     <p class="page-subtitle"><span th:text="${scopeName}">Fachinformatikerstraße 31</span>
       · Jahr <span th:text="${year}">2026</span></p>
   </div>
-  <form class="page-actions row g-2 align-items-end" method="get" th:action="@{/reporting/cashflow}">
+  <form class="page-actions flex-wrap align-items-end" method="get" th:action="@{/reporting/cashflow}">
     <div class="col-auto"><label class="form-label small mb-0" for="propertyId">Liegenschaft</label>
       <select class="form-select form-select-sm" id="propertyId" name="propertyId">
         <option value="">Alle Liegenschaften</option>
@@ -24,7 +24,7 @@
                 th:selected="${propertyId != null and propertyId == p.id}"></option>
       </select></div>
     <div class="col-auto"><label class="form-label small mb-0" for="year">Jahr *</label>
-      <input class="form-control form-control-sm" style="width:6rem" type="number" id="year" name="year"
+      <input class="form-control form-control-sm report-year" type="number" id="year" name="year"
              th:value="${year}" th:min="${minYear}" th:max="${maxYear}" step="1" required></div>
     <div class="col-auto"><button type="submit" class="btn btn-primary btn-sm">Anzeigen</button></div>
     <div class="col-auto" th:if="${rows}"><a class="btn btn-outline-primary btn-sm"
@@ -82,7 +82,7 @@
       <td class="num" th:text="${r.rentOpen}">0,00 €</td>
     </tr>
     </tbody>
-    <tfoot class="fw-semibold">
+    <tfoot class="fw-semibold report-totals">
     <tr>
       <td th:text="${totals.label}">Summe 2026</td>
       <td class="num" th:text="${totals.income}">50.400,00 €</td>

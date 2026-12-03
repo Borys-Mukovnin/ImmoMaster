@@ -5,7 +5,7 @@
 <body>
 <th:block th:fragment="crumbs">
   <li class="breadcrumb-item"><a th:href="@{/dashboard(propertyId=${propertyId},referenceDate=${referenceDate})}">Dashboard</a></li>
-  <li class="breadcrumb-item"><a th:href="@{/reporting}">Berichte</a></li>
+  <li class="breadcrumb-item"><a th:href="@{/reports}">Berichte</a></li>
   <li class="breadcrumb-item active" aria-current="page">Rückstände</li>
 </th:block>
 <th:block th:fragment="content">
@@ -15,7 +15,7 @@
     <p class="page-subtitle"><span th:text="${scopeName}">Alle Liegenschaften</span>
       · Stichtag <span th:text="${referenceDateText}">28.02.2026</span></p>
   </div>
-  <form class="page-actions row g-2 align-items-end" method="get" th:action="@{/reporting/arrears}">
+  <form class="page-actions flex-wrap align-items-end" method="get" th:action="@{/reporting/arrears}">
     <div class="col-auto"><label class="form-label small mb-0" for="propertyId">Liegenschaft</label>
       <select class="form-select form-select-sm" id="propertyId" name="propertyId">
         <option value="">Alle Liegenschaften</option>

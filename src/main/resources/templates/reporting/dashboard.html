@@ -13,7 +13,7 @@
     <p class="page-subtitle"><span th:text="${scopeName}">Fachinformatikerstraße 31</span>
       · Stichtag <span th:text="${referenceDateText}">28.02.2026</span></p>
   </div>
-  <form class="page-actions row g-2 align-items-end" method="get" th:action="@{/dashboard}">
+  <form class="page-actions flex-wrap align-items-end" method="get" th:action="@{/dashboard}">
     <div class="col-auto"><label class="form-label small mb-0" for="propertyId">Liegenschaft</label>
       <select class="form-select form-select-sm" id="propertyId" name="propertyId">
         <option value="">Alle Liegenschaften</option>

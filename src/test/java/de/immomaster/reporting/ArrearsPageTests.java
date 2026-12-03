@@ -98,6 +98,8 @@ class ArrearsPageTests {
     assertThat(html.indexOf("Mietergemeinschaft2")).isLessThan(html.indexOf("Mieter4<"));
     assertThat(html.indexOf("Mieter4<")).isLessThan(html.indexOf("Mieter15"));
     assertThat(html).contains("Stufe ▼");
+    assertThat(html)
+        .contains("<li class=\"breadcrumb-item\"><a href=\"/reports\">Berichte</a></li>");
   }
 
   @Test
