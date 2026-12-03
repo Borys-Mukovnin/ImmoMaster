@@ -19,6 +19,7 @@ import java.util.stream.Collectors;
  */
 final class OccupancyCard {
 
+  /** Same words as the F-03 overview (lease {@code OccupancyController}); keep them in step. */
   private static final Map<UnitStatus, String> LABELS =
       new EnumMap<>(
           Map.of(
@@ -79,7 +80,7 @@ final class OccupancyCard {
   }
 
   /** The German label of a status, as in the F-03 overview. */
-  static String label(UnitStatus status) {
+  private static String label(UnitStatus status) {
     return LABELS.get(status);
   }
 

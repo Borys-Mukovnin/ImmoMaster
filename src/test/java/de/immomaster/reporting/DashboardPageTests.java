@@ -2,6 +2,7 @@ package de.immomaster.reporting;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.never;
@@ -416,7 +417,7 @@ class DashboardPageTests {
     assertThat(card)
         .contains("Bitte oben eine Liegenschaft wählen")
         .doesNotContain("<table", "Mieteinheiten ›");
-    verify(occupancy, never()).overview(org.mockito.ArgumentMatchers.anyLong(), any());
+    verify(occupancy, never()).overview(anyLong(), any());
   }
 
   @Test
@@ -427,6 +428,17 @@ class DashboardPageTests {
     assertThat(card(page("/dashboard?propertyId=9001&referenceDate=2026-02-28", "CLERK")))
         .contains("Diese Liegenschaft hat keine Mieteinheiten.")
         .doesNotContain("<table");
+  }
+
+  @Test
+  @DisplayName("F-60: a property with only one garage shows no table, just the summary line")
+  void occupancyWithoutApartments() throws Exception {
+    when(occupancy.overview(9001L, DATE))
+        .thenReturn(List.of(unit("G1", UnitType.GARAGE, null, UnitStatus.BLOCKED, null, null)));
+
+    assertThat(card(page("/dashboard?propertyId=9001&referenceDate=2026-02-28", "CLERK")))
+        .contains("Weitere Einheit: 1 gesperrt")
+        .doesNotContain("<table", "keine Mieteinheiten");
   }
 
   /** The occupancy card of the page. */
