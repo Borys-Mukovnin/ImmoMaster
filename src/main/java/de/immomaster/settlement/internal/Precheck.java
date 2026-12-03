@@ -3,6 +3,7 @@ package de.immomaster.settlement.internal;
 import de.immomaster.common.DateRange;
 import de.immomaster.common.Money;
 import de.immomaster.costs.AllocationMethod;
+import de.immomaster.costs.Co2CostSplit;
 import de.immomaster.costs.ConsumptionReadingSummary;
 import de.immomaster.costs.CostItemSummary;
 import de.immomaster.costs.DegreeDayTable;
@@ -15,6 +16,7 @@ import de.immomaster.settlement.engine.SettlementInput;
 import de.immomaster.settlement.engine.SettlementResult;
 import de.immomaster.settlement.engine.UsageSegment;
 import de.immomaster.settlement.internal.SettlementInputCollector.CollectedInput;
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -36,6 +38,8 @@ final class Precheck {
   /** Key of the heat meter readings for the heating consumption costs (R-07). */
   static final String HEATING_CONSUMPTION_KEY = "WVZ";
 
+  private static final BigDecimal HUNDRED = BigDecimal.valueOf(100);
+
   private final SettlementEngine engine = new SettlementEngine();
 
   /**
@@ -54,7 +58,7 @@ final class Precheck {
 
     checkAllocationKeys(ownKey, items, links);
     checkInvoices(allocated, items, links);
-    List<UsageSegment> segments = checkUsageData(in, items);
+    List<UsageSegment> segments = checkUsageData(in, items, links);
     if (segments != null) {
       checkConsumptionReadings(in, ownKey, segments, items, links);
     }
@@ -96,20 +100,20 @@ final class Precheck {
                 + item.name()
                 + "“ hat keine Belege und wird mit 0,00 € abgerechnet. Bitte bestätigen.",
             links.costs(),
-            "INVOICES:" + item.id());
+            "INVOICES:none:" + item.id());
       } else if (item.amount().isZero()) {
         items.warning(
             PrecheckCheck.INVOICES,
             "Die Belege der Kostenposition „" + item.name() + "“ ergeben 0,00 €. Bitte bestätigen.",
             links.costs(),
-            "INVOICES:" + item.id());
+            "INVOICES:zero:" + item.id());
       }
     }
     items.okIfNone(PrecheckCheck.INVOICES, "Zu allen Kostenpositionen liegen Belege vor.");
   }
 
   /** Returns the usage segments, or null if the lease data is inconsistent (then reported). */
-  private List<UsageSegment> checkUsageData(CollectedInput in, Items items) {
+  private List<UsageSegment> checkUsageData(CollectedInput in, Items items, Links links) {
     try {
       List<UsageSegment> segments = engine.usageSegments(in.settlement());
       items.ok(PrecheckCheck.USAGE_DATA, "Die Belegung der Mieteinheiten ist vollständig.");
@@ -119,10 +123,8 @@ final class Precheck {
           PrecheckCheck.USAGE_DATA,
           "Die Belegung ist unvollständig oder widersprüchlich, z. B. fehlt einem Mietvertrag für"
               + " einige Tage die Konditionsperiode. Verbrauchswerte und Gesamteinheiten können erst"
-              + " danach geprüft werden. (Details: "
-              + e.getMessage()
-              + ")",
-          "/leases",
+              + " danach geprüft werden.",
+          links.leases(),
           "USAGE_DATA");
       return null;
     }
@@ -136,7 +138,7 @@ final class Precheck {
       Items items,
       Links links) {
     Set<String> keys = new LinkedHashSet<>();
-    if (in.settlement().heatingCostSplit() != null) {
+    if (in.settlement().heatingCostSplit() != null || !co2TenantShare(in).isZero()) {
       keys.add(HEATING_CONSUMPTION_KEY);
     }
     ownKey.stream()
@@ -220,19 +222,19 @@ final class Precheck {
   private static void checkFuelStock(CollectedInput in, Items items, Links links) {
     if (in.fuelProblem() != null) {
       items.error(PrecheckCheck.FUEL_STOCK, in.fuelProblem(), links.heating(), "FUEL_STOCK");
-    } else {
+    } else if (in.fuelRecorded()) {
       items.ok(PrecheckCheck.FUEL_STOCK, "Der Brennstoffbestand zum Stichtag ist erfasst.");
+    } else {
+      items.ok(
+          PrecheckCheck.FUEL_STOCK, "Für die Liegenschaft sind keine Brennstoffdaten erfasst.");
     }
   }
 
   private static void checkHeatingCosts(
       CollectedInput in, List<CostItemSummary> allocated, Items items, Links links) {
     if (in.heatingProblem() != null) {
-      // a missing stock reading also breaks the split; it is already reported under FUEL_STOCK
-      if (!in.heatingProblem().equals(in.fuelProblem())) {
-        items.error(
-            PrecheckCheck.HEATING_COSTS, in.heatingProblem(), links.heating(), "HEATING_COSTS");
-      }
+      items.error(
+          PrecheckCheck.HEATING_COSTS, in.heatingProblem(), links.heating(), "HEATING_COSTS");
     } else if (in.settlement().heatingCostSplit() == null) {
       Money heatingItems =
           Money.sum(
@@ -249,6 +251,20 @@ final class Precheck {
             links.heating(),
             "HEATING_COSTS");
       }
+    }
+    if (in.co2Problem() != null) {
+      items.error(
+          PrecheckCheck.HEATING_COSTS, in.co2Problem(), links.heating(), "HEATING_COSTS:co2");
+    } else if (in.settlement().heatingCostSplit() == null
+        && in.heatingProblem() == null
+        && !co2TenantShare(in).isZero()) {
+      items.error(
+          PrecheckCheck.HEATING_COSTS,
+          "Es gibt CO2-Kosten für die Mieter über "
+              + co2TenantShare(in).rounded().format()
+              + ", aber keine Aufteilung der Heizkosten. Bitte die Heizkosten erfassen.",
+          links.heating(),
+          "HEATING_COSTS:co2");
     }
     items.okIfNone(PrecheckCheck.HEATING_COSTS, "Die Heizkosten können aufgeteilt werden.");
   }
@@ -304,30 +320,37 @@ final class Precheck {
     }
     HeatingCostSplit heating = in.settlement().heatingCostSplit();
     if (heating != null) {
+      // the CO2 tenant share is split like the heating costs, with the same keys (R-09)
+      Money co2 = co2TenantShare(in);
+      Money co2Consumption = co2.times(heating.heatingConsumptionShare()).dividedBy(HUNDRED);
+      Money base = heating.baseCosts().plus(co2.minus(co2Consumption));
+      Money consumption = heating.consumptionCosts().plus(co2Consumption);
       AllocationMethod baseKey = heating.baseCostAllocationKey();
-      if (!heating.baseCosts().isZero()
+      if (!base.isZero()
           && (baseKey != AllocationMethod.AGT || degreeDaysComplete)
           && result.totalUnits(baseKey, null).signum() == 0) {
         items.error(
             PrecheckCheck.TOTAL_UNITS,
-            zeroUnits(baseKey.name(), "die Grundkosten der Heizung", heating.baseCosts()),
+            zeroUnits(baseKey.name(), "die Grundkosten der Heizung", base),
             links.heating(),
             "TOTAL_UNITS:heating-base");
       }
-      if (!heating.consumptionCosts().isZero()
+      if (!consumption.isZero()
           && result.totalUnits(AllocationMethod.WVZ, HEATING_CONSUMPTION_KEY).signum() == 0) {
         items.error(
             PrecheckCheck.TOTAL_UNITS,
-            zeroUnits(
-                HEATING_CONSUMPTION_KEY,
-                "die Verbrauchskosten der Heizung",
-                heating.consumptionCosts()),
+            zeroUnits(HEATING_CONSUMPTION_KEY, "die Verbrauchskosten der Heizung", consumption),
             links.heating(),
             "TOTAL_UNITS:heating-consumption");
       }
     }
     items.okIfNone(
         PrecheckCheck.TOTAL_UNITS, "Alle Schlüssel mit Kosten haben Gesamteinheiten über 0.");
+  }
+
+  private static Money co2TenantShare(CollectedInput in) {
+    Co2CostSplit co2 = in.settlement().co2CostSplit();
+    return co2 == null ? Money.ZERO : co2.tenantShare();
   }
 
   private static String zeroUnits(String keyCode, String what, Money amount) {
@@ -369,6 +392,10 @@ final class Precheck {
 
     String heating() {
       return "/costs/heating?propertyId=" + propertyId + "&year=" + year;
+    }
+
+    String leases() {
+      return "/leases?propertyId=" + propertyId;
     }
   }
 

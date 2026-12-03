@@ -2,6 +2,7 @@ package de.immomaster.settlement.internal;
 
 import de.immomaster.common.DateRange;
 import de.immomaster.common.error.BusinessException;
+import de.immomaster.costs.Co2CostSplit;
 import de.immomaster.costs.CostService;
 import de.immomaster.costs.DegreeDayTable;
 import de.immomaster.costs.FuelService;
@@ -20,7 +21,6 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.function.Supplier;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -70,16 +70,21 @@ class SettlementInputCollector {
    * @param year the settlement year of the cost data
    * @param unitCodes rental unit ID → code, e.g. "EG_L"
    * @param leaseNumbers lease ID → lease number
+   * @param fuelRecorded whether the property has fuel data in the year
    * @param fuelProblem German message why the fuel costs cannot be determined, or null
-   * @param heatingProblem German message why the heating cost split failed, or null
+   * @param heatingProblem German message why the heating cost split failed for another reason than
+   *     the fuel costs, or null
+   * @param co2Problem German message why the CO2 cost split failed, or null
    */
   record CollectedInput(
       SettlementInput settlement,
       int year,
       Map<Long, String> unitCodes,
       Map<Long, String> leaseNumbers,
+      boolean fuelRecorded,
       String fuelProblem,
-      String heatingProblem) {
+      String heatingProblem,
+      String co2Problem) {
 
     CollectedInput {
       unitCodes = Map.copyOf(unitCodes);
@@ -136,13 +141,28 @@ class SettlementInputCollector {
           .filter(t -> !tables.contains(t))
           .ifPresent(tables::add);
     }
-    String fuelProblem = problemOf(() -> fuel.fuelCosts(propertyId, year));
+    boolean fuelRecorded = false;
+    String fuelProblem = null;
+    try {
+      fuelRecorded = fuel.fuelCosts(propertyId, year).isPresent();
+    } catch (BusinessException e) {
+      fuelRecorded = true;
+      fuelProblem = e.getMessage();
+    }
     HeatingCostSplit heating = null;
     String heatingProblem = null;
     try {
       heating = costService.heatingCostSplit(propertyId, year).orElse(null);
-    } catch (BusinessException e) {
-      heatingProblem = e.getMessage();
+    } catch (BusinessException | IllegalArgumentException e) {
+      // without fuel costs the split fails too; that is already reported as the fuel problem
+      heatingProblem = fuelProblem != null ? null : germanOrGeneric(e, "Die Heizkosten");
+    }
+    Co2CostSplit co2 = null;
+    String co2Problem = null;
+    try {
+      co2 = costService.co2CostSplit(propertyId, year).orElse(null);
+    } catch (BusinessException | IllegalArgumentException e) {
+      co2Problem = germanOrGeneric(e, "Die CO2-Kosten");
     }
     SettlementInput input =
         new SettlementInput(
@@ -153,11 +173,19 @@ class SettlementInputCollector {
             conditions,
             costService.costItems(propertyId, year),
             heating,
-            costService.co2CostSplit(propertyId, year).orElse(null),
+            co2,
             costService.consumptionReadings(propertyId, year),
             tables,
             List.of());
-    return new CollectedInput(input, year, unitCodes, leaseNumbers, fuelProblem, heatingProblem);
+    return new CollectedInput(
+        input,
+        year,
+        unitCodes,
+        leaseNumbers,
+        fuelRecorded,
+        fuelProblem,
+        heatingProblem,
+        co2Problem);
   }
 
   /** Rentable from/until as the unit's availability; null if the unit is never restricted. */
@@ -169,12 +197,10 @@ class SettlementInputCollector {
     return new DateRange(from, unit.rentableUntil());
   }
 
-  private static String problemOf(Supplier<Optional<?>> call) {
-    try {
-      call.get();
-      return null;
-    } catch (BusinessException e) {
-      return e.getMessage();
-    }
+  /** BusinessException messages are German; other failures get a generic German message. */
+  private static String germanOrGeneric(RuntimeException e, String what) {
+    return e instanceof BusinessException
+        ? e.getMessage()
+        : what + " können nicht berechnet werden. Bitte die Eingaben prüfen.";
   }
 }

@@ -51,7 +51,7 @@ class PrecheckServiceTests {
 
   private static final long PROPERTY = 9401;
   private static final long FEST_PROPERTY = 9402;
-  private static final String WARNING = "INVOICES:9451";
+  private static final String WARNING = "INVOICES:none:9451";
   private static final Instant NOW = Instant.parse("2026-03-02T09:00:00Z");
 
   @TestConfiguration(proxyBeanMethods = false)

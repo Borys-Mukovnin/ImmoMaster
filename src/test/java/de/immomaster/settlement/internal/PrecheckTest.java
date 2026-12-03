@@ -149,14 +149,14 @@ class PrecheckTest {
     costData.withCostItems(item(53, "Gartenpflege", AllocationMethod.NHN, "NHN", "0", 0));
 
     PrecheckResult open = result(Set.of());
-    PrecheckResult confirmed = result(Set.of("INVOICES:53"));
+    PrecheckResult confirmed = result(Set.of("INVOICES:none:53"));
 
     assertThat(open.warnings())
         .singleElement()
         .satisfies(w -> {
           assertThat(w.check()).isEqualTo(PrecheckCheck.INVOICES);
           assertThat(w.message()).contains("„Gartenpflege“", "keine Belege", "0,00 €");
-          assertThat(w.key()).isEqualTo("INVOICES:53");
+          assertThat(w.key()).isEqualTo("INVOICES:none:53");
         });
     assertThat(open.errors()).isEmpty();
     assertThat(open.canCalculate()).isFalse();
@@ -456,7 +456,8 @@ class PrecheckTest {
         .satisfies(i -> {
           assertThat(i.status()).isEqualTo(PrecheckStatus.ERROR);
           assertThat(i.message()).startsWith("Die Belegung ist unvollständig");
-          assertThat(i.correctionLink()).isEqualTo("/leases");
+          assertThat(i.message()).doesNotContain("Details", "lease ");
+          assertThat(i.correctionLink()).isEqualTo("/leases?propertyId=1");
         });
     assertThat(itemsOf(items, PrecheckCheck.CONSUMPTION_READINGS)).isEmpty();
     assertThat(itemsOf(items, PrecheckCheck.TOTAL_UNITS)).isEmpty();
@@ -484,6 +485,62 @@ class PrecheckTest {
     assertThat(itemsOf(check(), PrecheckCheck.CONSUMPTION_READINGS))
         .singleElement()
         .satisfies(i -> assertThat(i.status()).isEqualTo(PrecheckStatus.OK));
+  }
+
+  @Test
+  @DisplayName("F-41: a property without fuel data gets a neutral OK for the fuel stock")
+  void noFuelData() {
+    assertThat(itemsOf(check(), PrecheckCheck.FUEL_STOCK))
+        .singleElement()
+        .satisfies(i -> {
+          assertThat(i.status()).isEqualTo(PrecheckStatus.OK);
+          assertThat(i.message())
+              .isEqualTo("Für die Liegenschaft sind keine Brennstoffdaten erfasst.");
+        });
+  }
+
+  @Test
+  @DisplayName("F-41: a technical failure of the heating split gets a German message")
+  void heatingSplitFailureIsGerman() {
+    costs = new FailingHeatingCostService(costData, null);
+
+    assertThat(itemsOf(check(), PrecheckCheck.HEATING_COSTS))
+        .singleElement()
+        .satisfies(
+            i -> assertThat(i.message()).startsWith("Die Heizkosten können nicht berechnet"));
+  }
+
+  @Test
+  @DisplayName("F-41: CO2 costs for tenants without a heating cost split are an error")
+  void co2WithoutHeating() {
+    costData.withCo2CostSplit(co2("100.00"));
+
+    List<PrecheckItem> items = check();
+
+    assertThat(itemsOf(items, PrecheckCheck.HEATING_COSTS))
+        .singleElement()
+        .satisfies(i -> {
+          assertThat(i.status()).isEqualTo(PrecheckStatus.ERROR);
+          assertThat(i.key()).isEqualTo("HEATING_COSTS:co2");
+        });
+    // the CO2 consumption part is allocated by the heat meters too (R-09)
+    assertThat(itemsOf(items, PrecheckCheck.CONSUMPTION_READINGS))
+        .extracting(PrecheckItem::status)
+        .containsOnly(PrecheckStatus.ERROR);
+  }
+
+  @Test
+  @DisplayName("R-06: CO2 costs count for the heat meter key even if the heating costs are 0")
+  void co2CountsForTotalUnits() {
+    costData
+        .withHeatingCostSplit(heating("0", "NHN"))
+        .withCo2CostSplit(co2("100.00"))
+        .withConsumptionReadings(
+            reading(65, "WVZ", W1, LEASE_UNIT, "0"), reading(66, "WVZ", W2, null, "0"));
+
+    assertThat(itemsOf(check(), PrecheckCheck.TOTAL_UNITS))
+        .extracting(PrecheckItem::key)
+        .containsExactly("TOTAL_UNITS:heating-consumption");
   }
 
   @Test
@@ -553,6 +610,17 @@ class PrecheckTest {
         Money.ZERO,
         BigDecimal.valueOf(70),
         AllocationMethod.valueOf(baseKey));
+  }
+
+  /** CO2 costs borne fully by the tenants (landlord share 0 %). */
+  private static Co2CostSplit co2(String amount) {
+    return Co2CostSplit.of(
+        PROPERTY,
+        YEAR,
+        Money.of(amount),
+        new BigDecimal("1000"),
+        new BigDecimal("10"),
+        BigDecimal.ZERO);
   }
 
   private static DegreeDayTable withYear(int year) {
@@ -629,6 +697,9 @@ class PrecheckTest {
 
     @Override
     public Optional<HeatingCostSplit> heatingCostSplit(long propertyId, int year) {
+      if (message == null) {
+        throw new IllegalArgumentException("consumption share must be 50–70 %");
+      }
       throw new BusinessException(message);
     }
   }
