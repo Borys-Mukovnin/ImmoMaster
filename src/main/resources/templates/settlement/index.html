@@ -1,13 +1,66 @@
 <!DOCTYPE html>
+<!--/* Settlement wizard step 1 (UC-10, F-40): periods of a property with status; create a period. */-->
 <html lang="de" xmlns:th="http://www.thymeleaf.org"
+      xmlns:sec="http://www.thymeleaf.org/extras/spring-security"
       th:replace="~{layout/main :: page('Abrechnung', 'settlements', ~{::crumbs}, ~{}, ~{::content})}">
 <body>
 <th:block th:fragment="crumbs">
   <li class="breadcrumb-item active" aria-current="page">Abrechnung</li>
 </th:block>
 <th:block th:fragment="content">
-  <div th:replace="~{layout/fragments :: pageHeader('Abrechnung', null, ~{})}"></div>
-  <p class="alert alert-info">Dieser Bereich ist noch in Arbeit.</p>
+  <th:block th:with="subtitle=${property != null} ? |${property.name} · Schritt 1 von 6: Periode wählen oder anlegen| : null">
+    <div th:replace="~{layout/fragments :: pageHeader('Betriebskostenabrechnung', ${subtitle}, ~{})}"></div>
+  </th:block>
+  <div th:replace="~{layout/fragments :: messages}"></div>
+
+  <form method="get" th:action="@{/settlements}" class="row g-2 align-items-end mb-3" aria-label="Auswahl">
+    <div class="col-auto">
+      <label for="property" class="form-label">Liegenschaft</label>
+      <select id="property" name="property" class="form-select">
+        <option th:each="p : ${properties}" th:value="${p.id}"
+                th:selected="${property != null and p.id == property.id}"
+                th:text="${p.active} ? ${p.name} : |${p.name} (deaktiviert)|">Musterstraße 1</option>
+      </select>
+    </div>
+    <div class="col-auto">
+      <button type="submit" class="btn btn-outline-primary">Anzeigen</button>
+    </div>
+  </form>
+
+  <p class="alert alert-info" th:if="${properties.isEmpty()}">Es sind noch keine Liegenschaften erfasst.</p>
+
+  <th:block th:if="${property != null}">
+    <table class="table table-striped app-table">
+      <caption class="visually-hidden">Abrechnungsperioden</caption>
+      <thead><tr>
+        <th scope="col">Jahr</th><th scope="col">Zeitraum</th><th scope="col">Status</th>
+        <th scope="col" class="text-end">Freigaben</th><th scope="col"><span class="visually-hidden">Aktion</span></th>
+      </tr></thead>
+      <tbody>
+      <tr th:each="p : ${periods}">
+        <td th:text="${p.year}">2025</td>
+        <td th:text="${p.period}">01.01.2025 – 31.12.2025</td>
+        <td th:text="${p.status}">Offen</td>
+        <td class="text-end" th:text="${p.releaseNumber}">0</td>
+        <td><a th:href="@{/settlements/{id}/costs(id=${p.id})}" th:text="|Abrechnung ${p.year} öffnen|">Abrechnung 2025 öffnen</a></td>
+      </tr>
+      <tr th:if="${periods.isEmpty()}"><td colspan="5">Für diese Liegenschaft ist noch keine Abrechnungsperiode angelegt.</td></tr>
+      </tbody>
+    </table>
+
+    <form method="post" th:action="@{/settlements}" class="row g-2 align-items-end"
+          sec:authorize="hasAnyRole('ADMIN','CLERK')" aria-label="Neue Abrechnungsperiode">
+      <input type="hidden" name="property" th:value="${property.id}">
+      <div class="col-auto">
+        <label for="year" class="form-label">Abrechnungsjahr *</label>
+        <input type="number" id="year" name="year" min="2000" max="2100" step="1" required
+               class="form-control" th:value="${newYear}">
+      </div>
+      <div class="col-auto">
+        <button type="submit" class="btn btn-primary">Periode anlegen (Kalenderjahr)</button>
+      </div>
+    </form>
+  </th:block>
 </th:block>
 </body>
 </html>

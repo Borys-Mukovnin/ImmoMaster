@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<!--/* Settlement wizard step 2 (UC-10): cost items of the period with key and sum, read-only. */-->
+<html lang="de" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layout/main :: page(|Abrechnung ${period.year} · Kosten|, 'settlements',
+                  ~{settlement/wizard :: crumbs('Kosten prüfen')}, ~{}, ~{::content})}">
+<body>
+<th:block th:fragment="content">
+  <div th:replace="~{settlement/wizard :: frame('Kosten prüfen')}"></div>
+
+  <p>Alle Kostenpositionen des Jahres mit Umlageschlüssel und Summe. Änderungen nehmen Sie unter
+    <a th:href="@{/costs(property=${period.propertyId},year=${period.year})}">Kosten &amp; Belege</a> vor.</p>
+
+  <table class="table table-striped app-table">
+    <caption class="visually-hidden">Kostenpositionen</caption>
+    <thead><tr>
+      <th scope="col">Kostenart</th><th scope="col">Bezeichnung</th><th scope="col">Umlageschlüssel</th>
+      <th scope="col" class="text-end">Belege</th><th scope="col" class="text-end">Betrag</th>
+    </tr></thead>
+    <tbody>
+    <tr th:each="i : ${items}">
+      <td th:text="${i.costType}">Grundsteuer</td>
+      <td><span th:text="${i.name}">Grundsteuer</span>
+        <span class="badge text-bg-secondary" th:unless="${i.allocatable}">nicht umlagefähig</span></td>
+      <td th:text="${i.key}">MSE – Wohnfläche</td>
+      <td class="text-end" th:text="${i.invoices}">1</td>
+      <td class="text-end" th:text="${i.amount}">1.234,56 €</td>
+    </tr>
+    <tr th:if="${items.isEmpty()}"><td colspan="5">Für dieses Jahr sind keine Kostenpositionen erfasst.</td></tr>
+    </tbody>
+    <tfoot>
+    <tr class="fw-semibold"><td colspan="4">Umlagefähige Kosten</td><td class="text-end" th:text="${allocatableTotal}">11.294,96 €</td></tr>
+    <tr><td colspan="4">Nicht umlagefähige Kosten</td><td class="text-end" th:text="${otherTotal}">0,00 €</td></tr>
+    </tfoot>
+  </table>
+
+  <div class="d-flex gap-2">
+    <a class="btn btn-outline-primary" th:href="@{/settlements(property=${period.propertyId})}">‹ Zurück</a>
+    <a class="btn btn-primary" th:href="@{/settlements/{id}/consumption(id=${period.id})}">Weiter zum Verbrauch ›</a>
+  </div>
+</th:block>
+</body>
+</html>
