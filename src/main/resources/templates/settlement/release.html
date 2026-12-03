@@ -14,8 +14,9 @@
   <p class="alert alert-info" th:if="${result == null}">Für diese Periode liegt noch keine Berechnung vor.
     Bitte zuerst in Schritt 4 berechnen.</p>
 
-  <p class="alert alert-success" role="status" th:if="${locked}">
-    <strong>Freigegeben.</strong> Die Periode ist gesperrt, die Ergebnisse sind ins Mietkonto gebucht.
+  <!--/* Right after the release the success message says the same, so this one waits for the next visit. */-->
+  <p class="alert alert-success" role="status" th:if="${locked and success == null}">
+    <strong th:text="|${statusLabel}.|">Freigegeben.</strong> Die Periode ist gesperrt, die Ergebnisse sind ins Mietkonto gebucht.
     <span th:text="${releaseInfo}">Freigabe Nr. 1 am 03.12.2026 um 14:05 Uhr durch sb1.</span></p>
 
   <div class="alert alert-danger" role="alert" th:if="${calculated and !canRelease}">
@@ -40,7 +41,7 @@
       </dl>
       <p class="mt-3 mb-0 text-body-secondary" th:unless="${locked}">Mit der Freigabe wird die Periode gesperrt
         (keine Änderungen mit Wirkung im Abrechnungszeitraum) und jedes Ergebnis wird als Forderung oder Gutschrift
-        ins Mietkonto gebucht, fällig 30 Tage nach der Freigabe.</p>
+        ins Mietkonto gebucht, fällig <span th:text="${paymentTermDays}">30</span> Tage nach der Freigabe.</p>
     </div>
   </section>
 

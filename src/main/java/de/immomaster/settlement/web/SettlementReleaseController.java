@@ -52,11 +52,16 @@ class SettlementReleaseController {
   @GetMapping("/settlements/{periodId}/release")
   String show(@PathVariable long periodId, Model model) {
     SettlementPeriodSummary period = frame.add(model, periodId, 5);
+    ReleaseSummary result = results.overview(periodId).map(ReleaseSummary::of).orElse(null);
+    model.addAttribute("result", result);
+    model.addAttribute("paymentTermDays", SettlementReleaseService.PAYMENT_TERM_DAYS);
     model.addAttribute("locked", period.status().isLocked());
     model.addAttribute("calculated", period.status() == SettlementStatus.CALCULATED);
     model.addAttribute(
         "canRelease",
-        period.status() == SettlementStatus.CALCULATED && period.controlTotalsPassed());
+        period.status() == SettlementStatus.CALCULATED
+            && period.controlTotalsPassed()
+            && result != null);
     model.addAttribute(
         "releaseInfo",
         period.releasedAt() == null
@@ -67,7 +72,6 @@ class SettlementReleaseController {
                 + RELEASED_AT.format(period.releasedAt())
                 + (period.releasedBy() == null ? "" : " durch " + period.releasedBy())
                 + ".");
-    model.addAttribute("result", results.overview(periodId).map(ReleaseSummary::of).orElse(null));
     return "settlement/release";
   }
 

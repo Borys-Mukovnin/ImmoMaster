@@ -158,8 +158,10 @@ class SettlementReleasePagesTests {
                         containsString("1.200,00 €"),
                         containsString(">Mietparteien mit Guthaben</dt>"),
                         containsString(">150,00 €</dd>"),
-                        containsString(">Mietparteien mit Nachzahlung</dt>"),
-                        containsString(">2</dd>"),
+                        containsString(
+                            "Mietparteien mit Nachzahlung</dt><dd class=\"col-4 text-end"
+                                + " fw-semibold\">2</dd>"),
+                        containsString("fällig <span>30</span> Tage"),
                         containsString(">50,00 €</dd>"),
                         containsString(
                             "data-confirm=\"Abrechnung 2025 wirklich freigeben? Die Periode wird"
@@ -200,7 +202,8 @@ class SettlementReleasePagesTests {
   }
 
   @Test
-  @DisplayName("F-46, F-25: the release locks the period and reports the release number")
+  @DisplayName(
+      "F-46, F-25: the release is delegated with the version and reports the release number")
   void release() throws Exception {
     long id = period("CALCULATED", true);
     when(release.release(id, 3L)).thenReturn(1);
@@ -286,6 +289,75 @@ class SettlementReleasePagesTests {
     mvc.perform(post("/settlements/{id}/reopen", id).param("version", "5").with(csrf()).with(ADMIN))
         .andExpect(redirectedUrl("/settlements/" + id + "/release"))
         .andExpect(flash().attribute("error", "Bitte eine Begründung angeben."));
+
+    doThrow(new OptimisticLockingFailureException("stale"))
+        .when(release)
+        .reopen(id, "Beleg fehlte", 4L);
+    mvc.perform(
+            post("/settlements/{id}/reopen", id)
+                .param("reason", "Beleg fehlte")
+                .param("version", "4")
+                .with(csrf())
+                .with(ADMIN))
+        .andExpect(redirectedUrl("/settlements/" + id + "/release"))
+        .andExpect(
+            flash()
+                .attribute(
+                    "error",
+                    "Die Abrechnungsperiode wurde inzwischen geändert. Bitte die Seite prüfen und"
+                        + " erneut versuchen."));
+  }
+
+  @Test
+  @DisplayName("F-46: a closed period is shown as closed; management sees no reopen form")
+  void closedAndManagement() throws Exception {
+    long id = period("RELEASED", true);
+    mvc.perform(get("/settlements/{id}/release", id).with(MANAGEMENT))
+        .andExpect(status().isOk())
+        .andExpect(
+            content()
+                .string(
+                    allOf(
+                        containsString("Freigabe Nr. 1 am 10.02.2026"),
+                        not(containsString("Wieder öffnen")),
+                        not(containsString("name=\"reason\"")))));
+
+    jdbc.update("UPDATE settlement_period SET status = 'CLOSED' WHERE id = ?", id);
+    entityManager.clear();
+    mvc.perform(get("/settlements/{id}/release", id).with(ADMIN))
+        .andExpect(
+            content()
+                .string(
+                    allOf(
+                        containsString("<strong>Abgeschlossen.</strong>"),
+                        not(containsString("<strong>Freigegeben.</strong>")),
+                        containsString("Wieder öffnen"))));
+  }
+
+  @Test
+  @DisplayName("UC-10 4b: without stored results a calculated period cannot be released")
+  void calculatedWithoutResults() throws Exception {
+    long id = period("CALCULATED", true);
+    when(results.overview(id)).thenReturn(Optional.empty());
+    mvc.perform(get("/settlements/{id}/release", id).with(CLERK))
+        .andExpect(
+            content()
+                .string(
+                    allOf(
+                        containsString("Für diese Periode liegt noch keine Berechnung vor."),
+                        containsString("disabled=\"disabled\">Freigeben</button>"))));
+  }
+
+  @Test
+  @DisplayName("UC-10: step 4 leads to step 5")
+  void stepFourLinksToRelease() throws Exception {
+    long id = period("CALCULATED", true);
+    mvc.perform(get("/settlements/{id}/calculation", id).with(MANAGEMENT))
+        .andExpect(
+            content()
+                .string(
+                    containsString(
+                        "href=\"/settlements/" + id + "/release\">Weiter zur Freigabe ›</a>")));
   }
 
   @Test
