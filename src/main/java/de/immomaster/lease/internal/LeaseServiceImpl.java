@@ -1,9 +1,12 @@
 package de.immomaster.lease.internal;
 
 import de.immomaster.common.DateRange;
+import de.immomaster.lease.ConditionPeriodSummary;
+import de.immomaster.lease.LeaseDetails;
 import de.immomaster.lease.LeasePartySummary;
 import de.immomaster.lease.LeaseService;
 import de.immomaster.lease.LeaseSummary;
+import de.immomaster.lease.LeaseUnitSummary;
 import de.immomaster.lease.MonthlyRentComponent;
 import de.immomaster.masterdata.RentalUnitService;
 import de.immomaster.masterdata.RentalUnitSummary;
@@ -76,8 +79,87 @@ class LeaseServiceImpl implements LeaseService {
   @Override
   public List<LeaseSummary> leasesOfProperty(long propertyId, DateRange period) {
     Objects.requireNonNull(period, "period");
-    List<Long> unitIds =
-        rentalUnits.findByProperty(propertyId).stream().map(RentalUnitSummary::id).toList();
+    return summaries(leaseEntitiesOfProperty(unitIdsOf(propertyId), period));
+  }
+
+  @Override
+  public List<LeaseDetails> leaseDetailsOfProperty(long propertyId, DateRange period) {
+    Objects.requireNonNull(period, "period");
+    List<Long> unitIds = unitIdsOf(propertyId);
+    List<Lease> leases = leaseEntitiesOfProperty(unitIds, period);
+    if (leases.isEmpty()) {
+      return List.of();
+    }
+    // One query per part for all leases instead of one per lease.
+    Map<Long, List<ConditionPeriod>> periodsOf =
+        em
+            .createQuery(
+                "SELECT cp FROM ConditionPeriod cp WHERE cp.lease IN :leases",
+                ConditionPeriod.class)
+            .setParameter("leases", leases)
+            .getResultList()
+            .stream()
+            .collect(Collectors.groupingBy(cp -> cp.getLease().getId()));
+    Map<Long, List<LeaseParty>> partiesOf =
+        em
+            .createQuery("SELECT p FROM LeaseParty p WHERE p.lease IN :leases", LeaseParty.class)
+            .setParameter("leases", leases)
+            .getResultList()
+            .stream()
+            .collect(Collectors.groupingBy(p -> p.getLease().getId()));
+    List<LeaseSummary> summaries = summaries(leases);
+    List<LeaseDetails> result = new ArrayList<>(leases.size());
+    for (int i = 0; i < leases.size(); i++) {
+      Lease lease = leases.get(i);
+      DateRange term = new DateRange(lease.getStartDate(), lease.getEndDate());
+      List<LeaseUnitSummary> units =
+          lease.getLeaseUnits().stream()
+              .filter(u -> unitIds.contains(u.getRentalUnitId()))
+              .flatMap(u ->
+                  inTermAndPeriod(u.getValidFrom(), u.getValidTo(), term, period).stream()
+                      .map(active ->
+                          new LeaseUnitSummary(
+                              u.getId(), lease.getId(), u.getRentalUnitId(), u.getShare(), active)))
+              .sorted(
+                  Comparator.comparing((LeaseUnitSummary u) -> u.active().start())
+                      .thenComparing(LeaseUnitSummary::leaseUnitId))
+              .toList();
+      List<ConditionPeriodSummary> periods =
+          periodsOf.getOrDefault(lease.getId(), List.of()).stream()
+              .flatMap(cp ->
+                  inTermAndPeriod(cp.getValidFrom(), cp.getValidTo(), term, period).stream()
+                      .map(valid ->
+                          new ConditionPeriodSummary(
+                              cp.getId(), lease.getId(), valid, cp.getHouseholdSize())))
+              .sorted(Comparator.comparing((ConditionPeriodSummary cp) -> cp.valid().start()))
+              .toList();
+      result.add(
+          new LeaseDetails(
+              summaries.get(i),
+              units,
+              periods,
+              partySummaries(partiesOf.getOrDefault(lease.getId(), List.of()))));
+    }
+    return result;
+  }
+
+  /**
+   * Limits a validity to the lease term; empty if that does not intersect the period. The result is
+   * not cut to the period, so consumers see the real start and end.
+   */
+  private static Optional<DateRange> inTermAndPeriod(
+      LocalDate validFrom, LocalDate validTo, DateRange term, DateRange period) {
+    return new DateRange(validFrom, validTo)
+        .intersection(term)
+        .filter(inTerm -> inTerm.overlaps(period));
+  }
+
+  private List<Long> unitIdsOf(long propertyId) {
+    return rentalUnits.findByProperty(propertyId).stream().map(RentalUnitSummary::id).toList();
+  }
+
+  /** Leases (not drafts) running in the period that hold one of the units then; by lease ID. */
+  private List<Lease> leaseEntitiesOfProperty(List<Long> unitIds, DateRange period) {
     if (unitIds.isEmpty()) {
       return List.of();
     }
@@ -94,7 +176,7 @@ class LeaseServiceImpl implements LeaseService {
             .setParameter("end", end(period))
             .setParameter("units", unitIds)
             .getResultList();
-    return summaries(found.stream().sorted(Comparator.comparing(Lease::getId)).toList());
+    return found.stream().sorted(Comparator.comparing(Lease::getId)).toList();
   }
 
   @Override
@@ -153,10 +235,11 @@ class LeaseServiceImpl implements LeaseService {
   @Override
   public List<LeasePartySummary> partiesOf(long leaseId) {
     Lease lease = em.find(Lease.class, leaseId);
-    if (lease == null) {
-      return List.of();
-    }
-    return lease.getParties().stream()
+    return lease == null ? List.of() : partySummaries(lease.getParties());
+  }
+
+  private static List<LeasePartySummary> partySummaries(Collection<LeaseParty> parties) {
+    return parties.stream()
         .map(p ->
             new LeasePartySummary(
                 p.getPersonId(), p.getPartyRole(), p.getValidFrom(), p.getValidTo()))

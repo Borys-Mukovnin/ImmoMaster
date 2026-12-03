@@ -134,6 +134,78 @@ class LeaseServiceIntegrationTests {
         .containsExactly(RENT, OLD);
   }
 
+  @Test
+  @DisplayName(
+      "F-42/R-02/R-03: lease details of a property: lease units, condition periods with household"
+          + " size, parties")
+  void leaseDetailsOfProperty() {
+    List<LeaseDetails> details = leases.leaseDetailsOfProperty(9801, DateRange.ofYear(2025));
+
+    assertThat(details).extracting(d -> d.lease().id()).containsExactly(RENT);
+    LeaseDetails rent = details.get(0);
+    assertThat(rent.leaseUnits())
+        .extracting(
+            LeaseUnitSummary::leaseUnitId,
+            LeaseUnitSummary::leaseId,
+            LeaseUnitSummary::rentalUnitId,
+            LeaseUnitSummary::active)
+        .containsExactly(
+            tuple(9851L, RENT, 9811L, DateRange.from(LocalDate.of(2025, 1, 1))),
+            tuple(
+                GARAGE_LEASE_UNIT,
+                RENT,
+                9812L,
+                DateRange.of(LocalDate.of(2025, 1, 1), LocalDate.of(2025, 6, 30))));
+    assertThat(rent.leaseUnits().get(0).share()).isEqualByComparingTo("1");
+    assertThat(rent.conditionPeriods())
+        .extracting(
+            ConditionPeriodSummary::conditionPeriodId,
+            ConditionPeriodSummary::valid,
+            ConditionPeriodSummary::householdSize)
+        .containsExactly(
+            tuple(9841L, DateRange.of(LocalDate.of(2025, 1, 1), LocalDate.of(2025, 3, 15)), 2),
+            tuple(9842L, DateRange.from(LocalDate.of(2025, 3, 16)), 2));
+    assertThat(rent.parties())
+        .as("F-45: all parties with validity, names come from masterdata")
+        .extracting(LeasePartySummary::personId, LeasePartySummary::validTo)
+        .containsExactly(tuple(PERSON_A, null), tuple(9822L, LocalDate.of(2025, 3, 31)));
+  }
+
+  @Test
+  @DisplayName("F-42: only lease units and condition periods intersecting the period, not cut")
+  void leaseDetailsOnlyIntersectingParts() {
+    LeaseDetails rent =
+        leases
+            .leaseDetailsOfProperty(
+                9801, DateRange.of(LocalDate.of(2025, 7, 1), LocalDate.of(2025, 12, 31)))
+            .get(0);
+
+    assertThat(rent.leaseUnits())
+        .as("garage given back on 30.06.")
+        .extracting(LeaseUnitSummary::leaseUnitId)
+        .containsExactly(9851L);
+    assertThat(rent.conditionPeriods())
+        .extracting(ConditionPeriodSummary::valid)
+        .containsExactly(DateRange.from(LocalDate.of(2025, 3, 16)));
+  }
+
+  @Test
+  @DisplayName("F-42: parts end with the lease; drafts and unknown properties give nothing")
+  void leaseDetailsEdges() {
+    LeaseDetails old = leases.leaseDetailsOfProperty(9802, DateRange.ofYear(2024)).get(0);
+    assertThat(old.lease().id()).isEqualTo(OLD);
+    assertThat(old.conditionPeriods())
+        .as("open condition period of an ended lease ends with the lease")
+        .extracting(ConditionPeriodSummary::valid, ConditionPeriodSummary::householdSize)
+        .containsExactly(
+            tuple(DateRange.of(LocalDate.of(2024, 1, 1), LocalDate.of(2024, 12, 31)), 1));
+
+    assertThat(leases.leaseDetailsOfProperty(9802, DateRange.ofYear(2025)))
+        .as("only the draft V-L-DRAFT holds a unit there in 2025")
+        .isEmpty();
+    assertThat(leases.leaseDetailsOfProperty(-1, DateRange.ofYear(2025))).isEmpty();
+  }
+
   private static List<Long> ours(List<LeaseSummary> found) {
     return found.stream().map(LeaseSummary::id).filter(id -> id >= 9831 && id <= 9833).toList();
   }

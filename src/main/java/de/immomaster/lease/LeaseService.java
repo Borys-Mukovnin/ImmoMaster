@@ -49,6 +49,20 @@ public interface LeaseService {
   List<LeaseSummary> leasesOfProperty(long propertyId, DateRange period);
 
   /**
+   * The leases of a property in a period with their lease units, condition periods and parties,
+   * e.g. the input of a settlement period (F-41, F-42, R-02, R-03) and its letter recipients
+   * (F-45). Same leases as {@link #leasesOfProperty} (not drafts). Only lease units of the property
+   * and condition periods that intersect the period are included, each limited to the lease term
+   * but not cut to the period. All parties are included with their validity; names and addresses
+   * come from masterdata by person ID.
+   *
+   * @param propertyId the property
+   * @param period the period; may be open-ended
+   * @return ordered by lease ID; empty for an unknown property
+   */
+  List<LeaseDetails> leaseDetailsOfProperty(long propertyId, DateRange period);
+
+  /**
    * Rent components of a lease for one month, split where a condition period changes within the
    * month (F-11, BR-04), so the ledger can prorate per R-10. Only days inside the lease term count.
    *
