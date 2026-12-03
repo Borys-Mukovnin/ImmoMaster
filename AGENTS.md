@@ -71,6 +71,9 @@ Modules: `common`, `masterdata`, `lease`, `ledger`, `costs`, `settlement`, `repo
 
 1. **Have a GitHub issue and claim it**, then work on its branch in your own worktree/clone. See
    [docs/process/workflow.md](docs/process/workflow.md). No issue means no work, and you never work on `main`.
+   No issue given? Take the available one with the highest priority, **in any module and whoever is nominally
+   assigned**, and continue with the next when it's merged
+   ([which issue next](docs/process/workflow.md#which-issue-next)). Only `status:in-progress` and `status:review` are taken.
 2. Read the **module card** for your module in [docs/architecture/modules.md](docs/architecture/modules.md).
 3. Look up the requirement IDs from the issue (`grep -n "F-22" docs/spec/00-INDEX.md`) and read only
    those spec chapters. Each table row starts with its ID. Diagrams and UI mockups are PNGs in
@@ -80,9 +83,9 @@ Modules: `common`, `masterdata`, `lease`, `ledger`, `costs`, `settlement`, `repo
 
 ## Hard rules
 
-1. **Stay inside your module.** Only edit `de.immomaster.<your-module>`, `templates/<your-module>/`,
-   your module's migrations and tests. Anything else is a **hotspot** or another team's module, so follow
-   [docs/process/coordination.md](docs/process/coordination.md).
+1. **Stay inside your module** (= the module named in your issue, whoever leads it). Only edit
+   `de.immomaster.<your-module>`, `templates/<your-module>/`, your module's migrations and tests. Anything else
+   is a **hotspot** or another module, so follow [docs/process/coordination.md](docs/process/coordination.md).
 2. **Cross-module access only via the other module's public API** (top-level package: services, records,
    events). Never touch another module's `internal`/`web` packages, entities or repositories. The
    allowed dependency directions are fixed in [docs/architecture/overview.md](docs/architecture/overview.md)

@@ -29,14 +29,39 @@ issue (status:ready) → claim → branch + worktree → implement + test → ./
   When all blockers are closed, the **Auto-unblock** workflow switches it to `status:ready` and comments.
   Waiting for something without an issue number (e.g. a decision)? Keep `status:blocked`, no auto-unblock.
 
+### Which issue next?
+
+Time is short, so for the rest of R1 **anyone takes the next available issue, in any module**. Who leads the
+module or is nominally assigned doesn't matter.
+
+- **Available** = open, `release:R1` (or `module:infra`), `status:ready`, no open blockers, no `needs:decision` or
+  `needs:human`. An assignee on a `status:ready` issue doesn't reserve it.
+- **Not available** = `status:in-progress` or `status:review`: someone is working on it. Hands off, except for
+  [stale claims](coordination.md#3-claiming-work--avoiding-duplicates).
+- **Priority** (first difference decides):
+  1. `type:bug`
+  2. Unblocks the most open issues, directly or indirectly (count the `Blocked by #<nr>` references)
+  3. Earlier in the [data-flow order](bootstrap.md#after-bootstrap)
+  4. Lower issue number
+
+  Work that the spec's fallback order would drop first ([modules.md](../architecture/modules.md), Release 1 scope) goes last.
+- **Keep going:** when an issue is merged and checked (§6), take the next one without asking, until nothing is
+  available or the user stops you. Only if the user asked for one specific issue, stop after it. Stuck on an issue?
+  Set `needs:human`, do a [handoff](coordination.md#7-handoff-between-sessions) and take the next one.
+
+```bash
+gh issue list --label status:ready --state open --limit 100 --json number,title,labels,assignees,body
+gh issue list --label status:blocked --state open --limit 100 --json number,title,body   # who waits for what
+```
+
 ## 2. Claim
 
 ```bash
 gh issue view 42 --json number,title,assignees,labels,state,body
-# Only if it has NO assignee and label status:ready:
+# Only if it has the label status:ready. An assignee doesn't matter then: also add --remove-assignee <login>
 gh issue edit 42 --add-assignee @me --add-label status:in-progress --remove-label status:ready
 gh issue comment 42 --body "Claimed by <human> via <agent>. Branch: feat/42-lease-create-lease"
-gh issue view 42 --json assignees   # re-check: if someone else is assigned too, see coordination.md §3
+gh issue view 42 --json assignees,comments   # re-check: someone else claimed it too? See coordination.md §3
 ```
 
 ## 3. Branch & worktree

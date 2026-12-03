@@ -1,6 +1,6 @@
 ---
 name: start
-description: Session start / onboarding. Identifies the team member, checks their environment, gathers project state from GitHub (phase, red main, reviews waiting, own in-progress work and handoffs, decisions, ready issues in their modules) and recommends the next action. Use when the user opens a session without a concrete task, e.g. "hi", "start", "what should I do", "what am I responsible for", "what's next".
+description: Session start / onboarding. Identifies the team member, checks their environment, gathers project state from GitHub (phase, red main, reviews waiting, own in-progress work and handoffs, decisions, available issues by priority across all modules) and recommends the next action. Use when the user opens a session without a concrete task, e.g. "hi", "start", "what should I do", "what am I responsible for", "what's next".
 ---
 
 # Start session
@@ -15,7 +15,7 @@ Follow `docs/process/onboarding.md` §2 exactly:
    phase (no `pom.xml` on `origin/main` = bootstrap) and read handoff comments on the user's open issues.
 4. **Prioritize** per §2.4.
 5. **Brief** the user in the compact format of §2.5 (in their language), then recommend **one** next step
-   and ask for confirmation.
+   and ask for confirmation (once; then keep going per §2.5).
 
 Do not claim issues, create branches or change files in this skill. Only act after the user confirms,
 by switching to the matching skill (`implement-issue`, `create-issues`, `review-proposals`, …).

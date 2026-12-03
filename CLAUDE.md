@@ -8,7 +8,7 @@ Everything in AGENTS.md applies. The additions below only make the same workflow
 
 | Skill | Use it to |
 |---|---|
-| `/start` | Session start: who am I, what's my module, what's waiting, what's next (run it for open-ended first messages) |
+| `/start` | Session start: who am I, what's waiting, which issue is next (run it for open-ended first messages) |
 | `/implement-issue <nr>` | Do the full lifecycle for one issue: claim, branch, spec lookup, implement, test, PR |
 | `/new-migration <module> <description>` | Create a correctly named Flyway migration |
 | `/sync-branch` | Rebase on `main` and resolve conflicts by the team rules |
@@ -24,7 +24,7 @@ Everything in AGENTS.md applies. The additions below only make the same workflow
 
 ## Parallel sessions
 
-- One session = one issue = one branch = one worktree. Start parallel sessions with
+- One session = one issue at a time, each with its own branch and worktree. Start parallel sessions with
   `claude --worktree <issue-nr>-<slug>` (or `git worktree add ../immomaster-<nr> -b <branch>`).
 - Never run two sessions on the same branch. Subagents inside a session may read/research in parallel,
   but only the main session commits.
