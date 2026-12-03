@@ -1,0 +1,31 @@
+package de.immomaster.admin.internal.csvimport;
+
+import java.util.List;
+
+/**
+ * Result of a dry run or an import of the master data files (F-83).
+ *
+ * @param errors every error of every file, ordered by file, row and column; empty if the files can
+ *     be imported
+ * @param properties the number of properties in the files
+ * @param rentalUnits the number of rental units in the files
+ * @param persons the number of persons in the files
+ * @param imported true if the data was written; never for a dry run or with errors
+ */
+public record ImportReport(
+    List<ImportError> errors, int properties, int rentalUnits, int persons, boolean imported) {
+
+  /** Copies the errors. */
+  public ImportReport {
+    errors = List.copyOf(errors);
+  }
+
+  /**
+   * Returns whether the files are free of errors.
+   *
+   * @return true if nothing was found
+   */
+  public boolean valid() {
+    return errors.isEmpty();
+  }
+}
