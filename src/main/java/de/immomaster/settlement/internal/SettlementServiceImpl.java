@@ -93,6 +93,8 @@ class SettlementServiceImpl implements SettlementService {
     }
     List<SettlementPeriod> overlapping = overlapping(propertyId, leasePeriod);
     boolean unfinished = overlapping.stream().anyMatch(p -> !p.getStatus().isLocked());
+    // DECISION PENDING #40: leases whose last year has no period (e.g. settled in Excel before
+    // go-live) stay open here; a fallback for them is being discussed
     boolean lastDaySettled =
         overlapping.stream().anyMatch(p -> p.getPeriod().contains(leasePeriod.end()));
     return unfinished || !lastDaySettled;
