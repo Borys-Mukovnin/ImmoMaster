@@ -17,7 +17,8 @@ import java.util.stream.Collectors;
  * or database access. Stateless and thread-safe.
  *
  * <p>Implemented so far: settlement period days (R-01), usage segments including vacancy (R-02,
- * E-04), key units per segment (R-03) with degree days (R-04) and total units (R-05).
+ * E-04), key units per segment (R-03) with degree days (R-04) and total units (R-05), cost shares
+ * per cost item, heating and CO2 allocation and control totals (R-06, R-07, R-09, R-13).
  */
 public final class SettlementEngine {
 
@@ -39,6 +40,26 @@ public final class SettlementEngine {
     List<UsageSegment> segments = usageSegments(input);
     return new SettlementResult(
         periodDays(input.period()), segments, new KeyUnitCalculator(input).calculate(segments));
+  }
+
+  /**
+   * Allocates the costs to the parties and the vacancy and checks the control totals.
+   *
+   * <p>Ordinary cost items are allocated by their own key: Umlagebetrag = Σ invoices × factor,
+   * Anteil = Umlagebetrag × E / G_k (R-06). Cost types that may not be passed on to tenants are
+   * skipped. Items flagged "heating" are not allocated on their own; the heating costs come from
+   * {@link de.immomaster.costs.HeatingCostSplit}: base costs by AGT or NHN, consumption costs by
+   * the heat meters (key {@code WVZ}, R-07). The CO2 tenant share is split with the same v and
+   * keys; the landlord share is reported separately (R-09). Problems such as G_k = 0 with an amount
+   * &gt; 0 or a failed control total (R-13) are collected instead of thrown, so the pre-check can
+   * show all of them.
+   *
+   * @param input the data of the settlement period
+   * @param result the result of {@link #calculate} for the same input
+   * @return the allocation with lines, CO2 landlord share and problems; amounts unrounded (R-12)
+   */
+  public CostAllocation allocateCosts(SettlementInput input, SettlementResult result) {
+    return new CostAllocator(input, result).allocate();
   }
 
   /**
