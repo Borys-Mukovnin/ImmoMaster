@@ -54,6 +54,16 @@ class RentalUnitServiceImpl implements RentalUnitService {
   }
 
   @Override
+  public Optional<RentalUnitSummary> findByCode(long propertyId, String code) {
+    if (code == null || code.isBlank()) {
+      return Optional.empty();
+    }
+    return units
+        .findByCode(propertyId, code.strip())
+        .map(unit -> withBlocks(List.of(unit)).getFirst());
+  }
+
+  @Override
   public Optional<RentalUnitDetails> findDetails(long rentalUnitId) {
     return units
         .findById(rentalUnitId)
@@ -175,7 +185,7 @@ class RentalUnitServiceImpl implements RentalUnitService {
   }
 
   private void requireFreeCode(long propertyId, String code, Long ownId) {
-    if (units.findByCode(propertyId, code).stream().anyMatch(u -> !u.getId().equals(ownId))) {
+    if (units.findByCode(propertyId, code).filter(u -> !u.getId().equals(ownId)).isPresent()) {
       throw codeTaken(code, null);
     }
   }

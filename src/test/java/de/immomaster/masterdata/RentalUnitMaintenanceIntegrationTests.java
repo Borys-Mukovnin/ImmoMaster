@@ -16,6 +16,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.access.AccessDeniedException;
@@ -118,7 +119,27 @@ class RentalUnitMaintenanceIntegrationTests {
         .hasMessageContaining("schon vergeben");
     units.update(first, garage("g1"), version(first)); // its own code in another case
 
-    assertThat(units.create(insertProperty(), garage("G1"))).isPositive();
+    long other = insertProperty();
+    assertThat(units.create(other, garage("G1"))).isPositive();
+
+    assertThat(units.findByCode(propertyId, " G1 ").orElseThrow().id()).isEqualTo(first);
+    assertThat(units.findByCode(propertyId, "G9")).isEmpty();
+    assertThat(units.findByCode(propertyId, " ")).isEmpty();
+    assertThat(units.findByCode(propertyId, null)).isEmpty();
+  }
+
+  @Test
+  @DisplayName("BR-01: the database also rejects a code that differs only in case")
+  void uniqueCodeInDatabase() {
+    units.create(propertyId, garage("G1"));
+
+    assertThatThrownBy(() ->
+            jdbc.update(
+                "INSERT INTO rental_unit (property_id, code, unit_type)"
+                    + " VALUES (?, 'g1', 'GARAGE')",
+                propertyId))
+        .isInstanceOf(DuplicateKeyException.class)
+        .hasMessageContaining("uq_rental_unit_property_code");
   }
 
   @Test
@@ -238,6 +259,12 @@ class RentalUnitMaintenanceIntegrationTests {
     assertThatThrownBy(() -> units.update(-1, garage("G1"), 0))
         .isInstanceOf(BusinessException.class)
         .hasMessage("Die Mieteinheit wurde nicht gefunden.");
+    assertThatThrownBy(() -> units.delete(-1, 0))
+        .isInstanceOf(BusinessException.class)
+        .hasMessage("Die Mieteinheit wurde nicht gefunden.");
+    assertThatThrownBy(() -> units.removeBlock(-1, 0))
+        .isInstanceOf(BusinessException.class)
+        .hasMessage("Die Sperre wurde nicht gefunden.");
     assertThatThrownBy(() -> units.addBlock(-1, block))
         .isInstanceOf(BusinessException.class)
         .hasMessage("Die Mieteinheit wurde nicht gefunden.");

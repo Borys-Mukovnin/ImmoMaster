@@ -23,6 +23,16 @@ public interface RentalUnitService {
   Optional<RentalUnitSummary> findById(long rentalUnitId);
 
   /**
+   * Finds a rental unit by its business key (Kürzel) within a property, ignoring case, e.g. for the
+   * CSV import (F-83).
+   *
+   * @param propertyId the property
+   * @param code the code; surrounding spaces are ignored
+   * @return the unit, or empty if the property has no unit with this code
+   */
+  Optional<RentalUnitSummary> findByCode(long propertyId, String code);
+
+  /**
    * Returns a rental unit with all its fields and blocks for editing.
    *
    * @return the unit, or empty if no unit has this ID
@@ -72,8 +82,9 @@ public interface RentalUnitService {
   void update(long rentalUnitId, @NotNull @Valid RentalUnitData data, long expectedVersion);
 
   /**
-   * Deletes a rental unit without dependent data, together with its blocks. One with leases or
-   * consumption values must get a "vermietbar bis" date instead (BR-10).
+   * Deletes a rental unit without dependent data, together with its blocks, also those added since
+   * the user loaded the unit. One with leases or consumption values must get a "vermietbar bis"
+   * date instead (BR-10).
    *
    * @param rentalUnitId the unit
    * @param expectedVersion the version the user started from (F-85)
