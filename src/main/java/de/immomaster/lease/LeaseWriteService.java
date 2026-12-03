@@ -65,8 +65,9 @@ public interface LeaseWriteService {
    * and lie within its term (BR-04). They are stored gaplessly: each runs until the day before the
    * next one. Publishes {@link LeaseChangedEvent} from the start date like {@link #create}.
    *
-   * <p>Joins the caller's transaction, so the import can store all leases or none. Later generated
-   * numbers {@code V-<year>-<NNN>} continue after imported numbers of the same format.
+   * <p>Joins the caller's transaction, so the import can store all leases or none. A thrown
+   * exception marks that transaction rollback-only: a dry run must roll back, not commit. Later
+   * generated numbers {@code V-<year>-<NNN>} continue after imported numbers of the same format.
    *
    * @param data the lease from the files
    * @return the lease and warnings (household size 0 for a residential lease)

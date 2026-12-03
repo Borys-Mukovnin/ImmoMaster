@@ -132,6 +132,8 @@ class LeaseImportTests {
     assertThat(e.field()).isEqualTo(LeaseImportField.LEASE_NUMBER);
     assertThat(e.leaseNumber()).isEqualTo("V-2025-013");
     assertThat(e).hasMessage("Die Vertragsnummer V-2025-013 ist schon vergeben.");
+    assertThat(rejected(garages("v-2025-013", twoPeriods())).field())
+        .isEqualTo(LeaseImportField.LEASE_NUMBER);
     assertThat(rejected(garages(" ", twoPeriods())).field())
         .isEqualTo(LeaseImportField.LEASE_NUMBER);
     assertThat(rejected(garages("X".repeat(31), twoPeriods())).getMessage())
@@ -318,6 +320,15 @@ class LeaseImportTests {
     assertThat(e.field()).isEqualTo(LeaseImportField.LEASE_UNITS);
     assertThat(e).hasCauseInstanceOf(OccupancyConflictException.class);
     assertThat(e).hasMessageContaining("V-2025-013");
+  }
+
+  @Test
+  @DisplayName("F-83, BR-03: two imported leases of the same file may not occupy the same unit")
+  void conflictWithinImport() {
+    writes.importLease(garages("ALT-9", twoPeriods()));
+    LeaseImportException e = rejected(garages("ALT-10", twoPeriods()));
+    assertThat(e.field()).isEqualTo(LeaseImportField.LEASE_UNITS);
+    assertThat(e).hasMessageContaining("ALT-9");
   }
 
   @Test

@@ -222,7 +222,9 @@ class LeaseWriteServiceImpl implements LeaseWriteService {
       throw new BusinessException(
           "Die Vertragsnummer darf höchstens " + MAX_LEASE_NUMBER_LENGTH + " Zeichen haben.");
     }
-    if (leases.findByLeaseNumber(number).isPresent()) {
+    leaseNumbers.reserve(number);
+    // case-insensitive like the search by lease number (F-21), so no two leases are ambiguous
+    if (leaseQueries.findByLeaseNumber(number).isPresent()) {
       throw new BusinessException("Die Vertragsnummer " + number + " ist schon vergeben.");
     }
   }
@@ -241,7 +243,7 @@ class LeaseWriteServiceImpl implements LeaseWriteService {
           if (periods.isEmpty()) {
             throw new BusinessException("Bitte mindestens eine Konditionsperiode angeben.");
           }
-          if (periods.stream().anyMatch(p -> p == null || p.validFrom() == null)) {
+          if (periods.stream().anyMatch(p -> p.validFrom() == null)) {
             throw new BusinessException("Bitte für jede Konditionsperiode „gültig ab“ angeben.");
           }
         });
