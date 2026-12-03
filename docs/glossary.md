@@ -30,6 +30,7 @@ WVZ, FEST, BetrKV …) **stay as they are**.
 | German | Code | Notes |
 |---|---|---|
 | Liegenschaft | `Property` / `property` | |
+| Liegenschaftskürzel | `code` | business key, unique ignoring case |
 | Bezeichnung | `name` | |
 | Anschrift | `address` (`Address` embeddable) | street, houseNumber, postalCode, city |
 | Vermieter / Eigentümer | `landlord` / `owner` | |
