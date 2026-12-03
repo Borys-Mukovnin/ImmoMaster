@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -144,6 +145,74 @@ class PartyChangeServiceIntegrationTests {
   }
 
   @Test
+  @DisplayName("F-12: a wrong role is corrected by adding the person again from the same day")
+  void correctRole() {
+    add(LEASE, NORA, PartyRole.CO_TENANT, NOV);
+    add(LEASE, NORA, PartyRole.MAIN_TENANT, NOV);
+
+    assertThat(leases.partiesOf(LEASE))
+        .containsExactly(
+            new LeasePartySummary(MIA, PartyRole.MAIN_TENANT, START, null),
+            new LeasePartySummary(NORA, PartyRole.MAIN_TENANT, NOV, null));
+  }
+
+  @Test
+  @DisplayName("F-12: an entry made by mistake is removed, but never the last party (BR-02)")
+  void remove() {
+    add(LEASE, NORA, PartyRole.CO_TENANT, NOV);
+    changes.removeParty(LEASE, version(LEASE), NORA, NOV);
+    nextCall();
+
+    assertThat(leases.partiesOf(LEASE))
+        .containsExactly(new LeasePartySummary(MIA, PartyRole.MAIN_TENANT, START, null));
+    verify(lock, times(2)).assertNotLocked(PROPERTY, DateRange.from(NOV));
+    assertRejected(
+        () -> changes.removeParty(LEASE, version(LEASE), MIA, START),
+        "Ab dem 01.01.2025 hätte der Vertrag keine Vertragspartei");
+    assertRejected(
+        () -> changes.removeParty(LEASE, version(LEASE), NORA, NOV), "gehört nicht zu diesem");
+  }
+
+  @Test
+  @DisplayName("F-12: the hint about a missing main tenant also looks at later days")
+  void missingMainTenantLater() {
+    end(FIXED_TERM, CECILE, START, OCT_31);
+
+    assertThat(end(FIXED_TERM, CECILE, START, LocalDate.of(2025, 11, 30)).warnings())
+        .anyMatch(w -> w.contains("Ab dem 01.12.2025 gibt es keinen Hauptmieter"));
+  }
+
+  @Test
+  @DisplayName("F-12: a role change also works if the lease end was set after the party was added")
+  void roleChangeAfterLeaseEndWasSet() {
+    jdbc.update("UPDATE lease_party SET valid_to = NULL WHERE lease_id = ?", FIXED_TERM);
+
+    add(FIXED_TERM, DAMIANO, PartyRole.MAIN_TENANT, NOV);
+
+    assertThat(leases.partiesOf(FIXED_TERM))
+        .contains(
+            new LeasePartySummary(DAMIANO, PartyRole.CO_TENANT, START, OCT_31),
+            new LeasePartySummary(DAMIANO, PartyRole.MAIN_TENANT, NOV, YEAR_END));
+    assertRejected(() -> end(FIXED_TERM, CECILE, START, YEAR_END), "unverändert");
+  }
+
+  @Test
+  @DisplayName("BR-08, F-12: the checked days and the event cover exactly the changed days")
+  void affectedDays() {
+    add(LEASE, NORA, PartyRole.CO_TENANT, NOV);
+    verify(lock).assertNotLocked(PROPERTY, DateRange.from(NOV));
+    end(LEASE, NORA, NOV, LocalDate.of(2025, 11, 30));
+    verify(lock).assertNotLocked(PROPERTY, DateRange.from(LocalDate.of(2025, 12, 1)));
+    end(LEASE, NORA, NOV, YEAR_END);
+    verify(lock).assertNotLocked(PROPERTY, DateRange.of(LocalDate.of(2025, 12, 1), YEAR_END));
+    end(LEASE, NORA, NOV, null);
+    verify(lock).assertNotLocked(PROPERTY, DateRange.from(YEAR_END.plusDays(1)));
+    assertThat(events.stream(LeaseChangedEvent.class).map(LeaseChangedEvent::affectedFrom))
+        .containsExactly(
+            NOV, LocalDate.of(2025, 12, 1), LocalDate.of(2025, 12, 1), YEAR_END.plusDays(1));
+  }
+
+  @Test
   @DisplayName("F-12: a wrong end is corrected or removed; a person can leave and join again")
   void correctEnd() {
     end(FIXED_TERM, DAMIANO, START, OCT_31);
@@ -215,6 +284,8 @@ class PartyChangeServiceIntegrationTests {
     when(lock.isLocked(eq(PROPERTY), any(DateRange.class))).thenReturn(true);
     assertThatThrownBy(() -> add(LEASE, NORA, PartyRole.CO_TENANT, NOV))
         .isInstanceOf(SettlementPeriodLockedException.class);
+    assertThatThrownBy(() -> end(FIXED_TERM, DAMIANO, START, null))
+        .isInstanceOf(SettlementPeriodLockedException.class);
   }
 
   @Test
@@ -234,6 +305,8 @@ class PartyChangeServiceIntegrationTests {
     assertThatThrownBy(() -> add(LEASE, NORA, PartyRole.CO_TENANT, NOV))
         .isInstanceOf(AccessDeniedException.class);
     assertThatThrownBy(() -> end(FIXED_TERM, DAMIANO, START, OCT_31))
+        .isInstanceOf(AccessDeniedException.class);
+    assertThatThrownBy(() -> changes.removeParty(FIXED_TERM, 0, DAMIANO, START))
         .isInstanceOf(AccessDeniedException.class);
   }
 

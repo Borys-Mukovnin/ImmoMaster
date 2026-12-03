@@ -56,6 +56,11 @@ public class LeaseParty extends LeaseEntity {
     this.validTo = validTo;
   }
 
+  /** Corrects a role that was entered wrong (F-12). For a role change there is a new entry. */
+  void correctRole(PartyRole partyRole) {
+    this.partyRole = partyRole;
+  }
+
   public Lease getLease() {
     return lease;
   }

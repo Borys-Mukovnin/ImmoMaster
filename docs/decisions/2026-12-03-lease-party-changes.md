@@ -21,6 +21,8 @@ F-12 asks for "Wechsel von Vertragsparteien … mit „gültig ab/bis“, ohne n
    "rückwirkende Vertragsänderungen" without exception.
 3. **A role change is a new entry.** Adding a person who already is a party with the other role ends the old entry
    the day before. A day without a main tenant is allowed and gives a hint, not an error.
+   If the old entry starts on the same day, its role is corrected, like a condition change on the day a period
+   starts. An entry made by mistake can be removed; the audit log keeps it (F-81).
 4. The household size is never changed (E-18); the page reminds of it for residential leases.
 
 ## Consequences

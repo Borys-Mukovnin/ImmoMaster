@@ -10,7 +10,7 @@
 <th:block th:fragment="content">
   <div th:replace="~{layout/fragments :: pageHeader('Vertragsparteien ändern', |${lease.leaseNumber} · ${term}|, ~{})}"></div>
 
-  <div th:if="${error}" class="alert alert-danger" role="alert">
+  <div th:if="${error}" id="party-error" class="alert alert-danger" role="alert">
     <span th:text="${error}">Fehler</span>
     <a th:if="${reload != null}" th:href="@{/leases/{id}/parties(id=${lease.id})}">Aktuellen Stand neu laden</a>
   </div>
@@ -31,16 +31,27 @@
         <td th:text="${p.role}">Hauptmieter</td>
         <td th:text="${p.from}">01.01.2025</td>
         <td>
+          <div class="d-flex flex-wrap gap-2">
           <form method="post" class="d-flex gap-2" th:action="@{/leases/{id}/parties/end(id=${lease.id})}">
             <input type="hidden" name="version" th:value="${version}">
             <input type="hidden" name="personId" th:value="${p.personId}">
             <input type="hidden" name="validFrom" th:value="${p.validFrom}">
             <input type="date" name="validTo" class="form-control w-auto" th:value="${p.validTo}"
-                   th:min="${p.validFrom}" th:max="${lease.endDate}"
-                   th:attr="aria-label=|${p.name} (${p.role}) gültig bis|">
+                   th:classappend="${p.rejected} ? 'is-invalid'"
+                   th:attr="aria-label=|${p.name} (${p.role}, ab ${p.from}) gültig bis|,aria-describedby=${p.rejected ? 'party-error' : null}"
+                   th:min="${p.validFrom}" th:max="${lease.endDate}">
             <button type="submit" class="btn btn-outline-primary"
-                    th:attr="aria-label=|Ende von ${p.name} (${p.role}) speichern|">Ende speichern</button>
+                    th:attr="aria-label=|Ende speichern: ${p.name} (${p.role}, ab ${p.from})|">Ende speichern</button>
           </form>
+          <form method="post" th:if="${parties.size() > 1}" th:action="@{/leases/{id}/parties/remove(id=${lease.id})}"
+                data-confirm="Eintrag wirklich entfernen? Das ist nur für Fehleingaben gedacht. Wer auszieht, bekommt ein Ende.">
+            <input type="hidden" name="version" th:value="${version}">
+            <input type="hidden" name="personId" th:value="${p.personId}">
+            <input type="hidden" name="validFrom" th:value="${p.validFrom}">
+            <button type="submit" class="btn btn-outline-danger"
+                    th:attr="aria-label=|Entfernen: ${p.name} (${p.role}, ab ${p.from})|">Entfernen</button>
+          </form>
+          </div>
         </td>
       </tr>
       <tr th:if="${#lists.isEmpty(parties)}"><td colspan="4">Keine Parteien erfasst.</td></tr>

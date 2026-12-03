@@ -3,6 +3,7 @@ package de.immomaster.lease.internal;
 import de.immomaster.common.error.BusinessException;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
+import jakarta.persistence.OptimisticLockException;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
@@ -37,7 +38,12 @@ class ActiveLeases {
     if (lease.getVersion() != expectedVersion) {
       throw new ObjectOptimisticLockingFailureException(Lease.class, leaseId);
     }
-    em.lock(lease, LockModeType.PESSIMISTIC_FORCE_INCREMENT);
+    try {
+      em.lock(lease, LockModeType.PESSIMISTIC_FORCE_INCREMENT);
+    } catch (OptimisticLockException e) {
+      // Spring only translates this in repositories; the pages expect Spring's exception
+      throw new ObjectOptimisticLockingFailureException(Lease.class, leaseId, e);
+    }
     if (lease.isDraft()) {
       throw new BusinessException(
           "Vertrag "

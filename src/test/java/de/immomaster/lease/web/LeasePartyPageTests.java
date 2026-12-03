@@ -81,6 +81,28 @@ class LeasePartyPageTests {
   }
 
   @Test
+  @DisplayName("F-12: an entry made by mistake is removed; a single party has no such button")
+  void remove() throws Exception {
+    assertThat(html(get(PARTIES), "CLERK")).contains("Entfernen</button>");
+    assertThat(html(get("/leases/8431/parties"), "CLERK")).doesNotContain("Entfernen</button>");
+
+    mvc.perform(remove(version()).with(user("c").roles("CLERK")))
+        .andExpect(redirectedUrl(LEASE))
+        .andExpect(flash().attribute("success", "Die Vertragspartei ist entfernt."));
+  }
+
+  @Test
+  @DisplayName("T-32, BR-11: an end that is rejected stays in its row")
+  void rejectedEndStays() throws Exception {
+    assertThat(html(end("8423", "2026-10-31", version()), "CLERK"))
+        .contains("muss innerhalb der Vertragslaufzeit liegen")
+        .containsPattern(
+            "<input type=\"date\" name=\"validTo\" class=\"[^\"]*is-invalid\""
+                + "[^>]*value=\"2026-10-31\"")
+        .containsOnlyOnce("is-invalid");
+  }
+
+  @Test
   @DisplayName("T-32, BR-11: errors are shown in German and the input stays")
   void errors() throws Exception {
     assertThat(html(add("8424", "2026-11-01", version()), "CLERK"))
@@ -110,7 +132,7 @@ class LeasePartyPageTests {
   void access() throws Exception {
     for (var request :
         new MockHttpServletRequestBuilder[] {
-          get(PARTIES), add("8424", "2025-11-01", 0), end("8423", "2025-10-31", 0)
+          get(PARTIES), add("8424", "2025-11-01", 0), end("8423", "2025-10-31", 0), remove(0)
         }) {
       mvc.perform(request.with(user("m").roles("MANAGEMENT"))).andExpect(status().isForbidden());
     }
@@ -128,6 +150,14 @@ class LeasePartyPageTests {
         .param("personId", person)
         .param("role", "CO_TENANT")
         .param("validFrom", validFrom);
+  }
+
+  private static MockHttpServletRequestBuilder remove(long version) {
+    return post(PARTIES + "/remove")
+        .with(csrf())
+        .param("version", "" + version)
+        .param("personId", "8423")
+        .param("validFrom", "2025-01-01");
   }
 
   private static MockHttpServletRequestBuilder end(String person, String validTo, long version) {

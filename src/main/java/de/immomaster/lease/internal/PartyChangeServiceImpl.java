@@ -20,6 +20,8 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
+import java.util.function.Predicate;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -72,13 +74,18 @@ class PartyChangeServiceImpl implements PartyChangeService {
       throw new BusinessException("Die gewählte Person existiert nicht.");
     }
     DateRange validity = new DateRange(validFrom, lease.getEndDate());
-    lease.getParties().stream()
-        .filter(p -> p.getPersonId().equals(party.personId()))
-        .filter(p -> p.getPartyRole() != party.role())
-        .filter(p -> p.getValidFrom().isBefore(validFrom))
-        .filter(p -> Objects.equals(p.getValidTo(), lease.getEndDate()))
-        .findFirst()
-        .ifPresent(p -> p.endOn(validFrom.minusDays(1)));
+    Optional<LeaseParty> otherRole =
+        lease.getParties().stream()
+            .filter(p -> p.getPersonId().equals(party.personId()))
+            .filter(p -> p.getPartyRole() != party.role())
+            .filter(p -> !p.getValidFrom().isAfter(validFrom))
+            .filter(p -> Objects.equals(effectiveEnd(lease, p), lease.getEndDate()))
+            .findFirst();
+    if (otherRole.isPresent() && otherRole.get().getValidFrom().equals(validFrom)) {
+      otherRole.get().correctRole(party.role());
+      return save(lease, validity);
+    }
+    otherRole.ifPresent(p -> p.endOn(validFrom.minusDays(1)));
     requireNoOverlap(lease, party.personId(), validity, null);
     lease.addParty(new LeaseParty(party.personId(), party.role(), validFrom, lease.getEndDate()));
     return save(lease, validity);
@@ -90,14 +97,9 @@ class PartyChangeServiceImpl implements PartyChangeService {
   public LeaseSaveResult changePartyEnd(
       long leaseId, long expectedVersion, long personId, LocalDate validFrom, LocalDate validTo) {
     Lease lease = activeLeases.loadForChange(leaseId, expectedVersion);
-    LeaseParty party =
-        lease.getParties().stream()
-            .filter(p -> p.getPersonId() == personId && p.getValidFrom().equals(validFrom))
-            .findFirst()
-            .orElseThrow(
-                () -> new BusinessException("Die Vertragspartei gehört nicht zu diesem Vertrag."));
+    LeaseParty party = find(lease, personId, validFrom);
     LocalDate newEnd = validTo == null ? lease.getEndDate() : validTo;
-    LocalDate formerEnd = party.getValidTo();
+    LocalDate formerEnd = effectiveEnd(lease, party);
     if (Objects.equals(newEnd, formerEnd)) {
       throw new BusinessException("Das Ende ist unverändert. Es wurde nichts gespeichert.");
     }
@@ -116,6 +118,34 @@ class PartyChangeServiceImpl implements PartyChangeService {
     return save(lease, between(formerEnd, newEnd));
   }
 
+  @Override
+  @Transactional
+  @PreAuthorize(WRITE_ROLES)
+  public LeaseSaveResult removeParty(
+      long leaseId, long expectedVersion, long personId, LocalDate validFrom) {
+    Lease lease = activeLeases.loadForChange(leaseId, expectedVersion);
+    LeaseParty party = find(lease, personId, validFrom);
+    DateRange affected = new DateRange(validFrom, effectiveEnd(lease, party));
+    lease.removeParty(party);
+    requirePartyOnEveryDay(lease);
+    return save(lease, affected);
+  }
+
+  private static LeaseParty find(Lease lease, long personId, LocalDate validFrom) {
+    return lease.getParties().stream()
+        .filter(p -> p.getPersonId() == personId && p.getValidFrom().equals(validFrom))
+        .findFirst()
+        .orElseThrow(
+            () -> new BusinessException("Die Vertragspartei gehört nicht zu diesem Vertrag."));
+  }
+
+  /** The last day as a party; a party can be recorded beyond a lease end that was set later. */
+  private static LocalDate effectiveEnd(Lease lease, LeaseParty party) {
+    LocalDate leaseEnd = lease.getEndDate();
+    LocalDate validTo = party.getValidTo();
+    return leaseEnd != null && (validTo == null || validTo.isAfter(leaseEnd)) ? leaseEnd : validTo;
+  }
+
   private LeaseSaveResult save(Lease lease, DateRange affected) {
     em.flush();
     LeaseSummary summary = leaseQueries.findById(lease.getId()).orElseThrow();
@@ -131,15 +161,13 @@ class PartyChangeServiceImpl implements PartyChangeService {
 
   private static List<String> hints(Lease lease, LocalDate from) {
     List<String> hints = new ArrayList<>();
-    if (lease.getParties().stream()
-        .filter(p -> p.getPartyRole() == PartyRole.MAIN_TENANT)
-        .noneMatch(p -> new DateRange(p.getValidFrom(), p.getValidTo()).contains(from))) {
-      hints.add(
-          "Ab dem "
-              + from.format(GERMAN_DATE)
-              + " gibt es keinen Hauptmieter. Wird ein Mitmieter Hauptmieter, bitte die Person ab"
-              + " diesem Tag mit der neuen Rolle erfassen.");
-    }
+    firstDayWithout(lease, from, p -> p.getPartyRole() == PartyRole.MAIN_TENANT)
+        .ifPresent(day ->
+            hints.add(
+                "Ab dem "
+                    + day.format(GERMAN_DATE)
+                    + " gibt es keinen Hauptmieter. Wird ein Mitmieter Hauptmieter, bitte die Person ab"
+                    + " diesem Tag mit der neuen Rolle erfassen."));
     if (lease.getLeaseType() == LeaseType.RESIDENTIAL) {
       hints.add(
           "Die Zahl der Personen im Haushalt ist unverändert. Falls sie sich auch ändert, bitte"
@@ -178,30 +206,42 @@ class PartyChangeServiceImpl implements PartyChangeService {
         });
   }
 
-  /** BR-02: walks through the parties by start and looks for the first day without one. */
   private static void requirePartyOnEveryDay(Lease lease) {
-    LocalDate next = lease.getStartDate();
+    firstDayWithout(lease, lease.getStartDate(), p -> true)
+        .ifPresent(day -> {
+          throw new BusinessException(
+              "Ab dem "
+                  + day.format(GERMAN_DATE)
+                  + " hätte der Vertrag keine Vertragspartei. Bitte zuerst die neue Partei erfassen"
+                  + " oder den Vertrag beenden.");
+        });
+  }
+
+  /**
+   * The first day from {@code from} to the lease end without a matching party (BR-02), found by
+   * walking through the parties by start.
+   */
+  private static Optional<LocalDate> firstDayWithout(
+      Lease lease, LocalDate from, Predicate<LeaseParty> matching) {
+    LocalDate next = from;
     for (LeaseParty party :
         lease.getParties().stream()
+            .filter(matching)
             .sorted(Comparator.comparing(LeaseParty::getValidFrom))
             .toList()) {
       if (party.getValidFrom().isAfter(next)) {
         break;
       }
       if (party.getValidTo() == null) {
-        return;
+        return Optional.empty();
       }
       if (!party.getValidTo().isBefore(next)) {
         next = party.getValidTo().plusDays(1);
       }
     }
-    if (lease.getEndDate() == null || !next.isAfter(lease.getEndDate())) {
-      throw new BusinessException(
-          "Ab dem "
-              + next.format(GERMAN_DATE)
-              + " hätte der Vertrag keine Vertragspartei. Bitte zuerst die neue Partei erfassen"
-              + " oder den Vertrag beenden.");
-    }
+    return lease.getEndDate() == null || !next.isAfter(lease.getEndDate())
+        ? Optional.of(next)
+        : Optional.empty();
   }
 
   /** The days between two different ends ({@code null} = open): the earlier one is excluded. */

@@ -20,7 +20,8 @@ public interface PartyChangeService {
   /**
    * Adds a party from a day on until the end of the lease. If the person already is a party with
    * the other role, the role changes on that day: the old entry ends the day before. So a co-tenant
-   * can become the main tenant.
+   * can become the main tenant. If the old entry starts on the same day, its role is corrected
+   * instead.
    *
    * @param leaseId the lease, not a draft
    * @param expectedVersion the version the form was loaded with
@@ -53,4 +54,22 @@ public interface PartyChangeService {
    */
   LeaseSaveResult changePartyEnd(
       long leaseId, long expectedVersion, long personId, LocalDate validFrom, LocalDate validTo);
+
+  /**
+   * Removes a party that was entered by mistake, e.g. the wrong person or start. Someone who leaves
+   * the lease gets an end instead ({@link #changePartyEnd}). The audit log keeps the entry (F-81).
+   *
+   * @param leaseId the lease, not a draft
+   * @param expectedVersion the version the form was loaded with
+   * @param personId the person of the party
+   * @param validFrom first day of the party
+   * @return the lease, its new version and hints
+   * @throws BusinessException if a check fails, e.g. because the lease would have no party on some
+   *     day (BR-02)
+   * @throws SettlementPeriodLockedException if the party was valid in a released period
+   * @throws org.springframework.dao.OptimisticLockingFailureException if the lease was changed in
+   *     the meantime (F-85)
+   */
+  LeaseSaveResult removeParty(
+      long leaseId, long expectedVersion, long personId, LocalDate validFrom);
 }

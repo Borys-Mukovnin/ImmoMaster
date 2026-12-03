@@ -107,6 +107,10 @@ public class Lease extends LeaseEntity {
     return party;
   }
 
+  void removeParty(LeaseParty party) {
+    parties.remove(party);
+  }
+
   public LeaseUnit addLeaseUnit(LeaseUnit leaseUnit) {
     leaseUnit.assignTo(this);
     leaseUnits.add(leaseUnit);

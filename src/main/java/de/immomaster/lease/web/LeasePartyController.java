@@ -41,6 +41,7 @@ class LeasePartyController {
   private static final String VIEW = "lease/parties";
   private static final String INVALID_DATE = "Bitte ein gültiges Datum angeben, z. B. 01.11.2025.";
   private static final int MAX_SEARCH_RESULTS = 20;
+  private static final String END_INPUT = "endInput";
 
   private final LeaseService leases;
   private final PartyChangeService changes;
@@ -58,14 +59,26 @@ class LeasePartyController {
     this.persons = persons;
   }
 
-  /** A party in the table; {@code validTo} is empty if the party stays until the lease ends. */
+  /**
+   * A party in the table. {@code validTo} is the recorded end or, after an error, what the user
+   * entered ({@code rejected}); empty in an open-ended lease without an end.
+   */
   record PartyRow(
       long personId,
       String name,
       String role,
       LocalDate validFrom,
       String from,
-      LocalDate validTo) {}
+      String validTo,
+      boolean rejected) {}
+
+  /** The end entered for one party, kept when an error is shown. */
+  private record EndInput(long personId, LocalDate validFrom, String validTo) {
+
+    boolean isFor(LeasePartySummary party) {
+      return party.personId() == personId && party.validFrom().equals(validFrom);
+    }
+  }
 
   /** The input of the "add" form, kept when an error is shown. */
   record NewParty(String q, Long personId, String role, String validFrom) {}
@@ -120,6 +133,9 @@ class LeasePartyController {
     NewParty form = new NewParty("", null, PartyRole.CO_TENANT.name(), null);
     LocalDate start = ConditionChangeForm.date(validFrom);
     LocalDate end = ConditionChangeForm.date(validTo);
+    if (start != null) {
+      model.addAttribute(END_INPUT, new EndInput(personId, start, validTo));
+    }
     if (start == null || (end == null && validTo != null && !validTo.isBlank())) {
       model.addAttribute("error", INVALID_DATE);
       return render(model, lease, version, form);
@@ -134,6 +150,32 @@ class LeasePartyController {
         end == null
             ? "Das Ende der Vertragspartei ist entfernt."
             : "Die Vertragspartei endet am " + end.format(GERMAN_DATE) + ".");
+  }
+
+  /** Removes a party that was entered by mistake. */
+  @PostMapping("/leases/{leaseId}/parties/remove")
+  String remove(
+      @PathVariable long leaseId,
+      @RequestParam long version,
+      @RequestParam long personId,
+      @RequestParam String validFrom,
+      Model model,
+      RedirectAttributes redirect) {
+    LeaseSummary lease = changeable(leaseId);
+    NewParty form = new NewParty("", null, PartyRole.CO_TENANT.name(), null);
+    LocalDate start = ConditionChangeForm.date(validFrom);
+    if (start == null) {
+      model.addAttribute("error", INVALID_DATE);
+      return render(model, lease, version, form);
+    }
+    return save(
+        model,
+        redirect,
+        lease,
+        version,
+        form,
+        () -> changes.removeParty(leaseId, version, personId, start),
+        "Die Vertragspartei ist entfernt.");
   }
 
   private interface Change {
@@ -167,6 +209,7 @@ class LeasePartyController {
 
   private String render(Model model, LeaseSummary lease, long version, NewParty form) {
     List<LeasePartySummary> parties = leases.partiesOf(lease.id());
+    EndInput input = (EndInput) model.getAttribute(END_INPUT);
     Map<Long, String> names =
         persons.findByIds(parties.stream().map(LeasePartySummary::personId).toList()).stream()
             .collect(Collectors.toMap(PersonSummary::id, PersonSummary::displayName));
@@ -175,20 +218,22 @@ class LeasePartyController {
     model.addAttribute("version", version);
     model.addAttribute("form", form);
     model.addAttribute("roles", LeaseDetailController.ROLE_LABELS);
-    model.addAttribute(
-        "parties",
-        parties.stream()
-            .map(p ->
-                new PartyRow(
-                    p.personId(),
-                    names.getOrDefault(p.personId(), "Person " + p.personId()),
-                    LeaseDetailController.ROLE_LABELS.get(p.role()),
-                    p.validFrom(),
-                    p.validFrom().format(GERMAN_DATE),
-                    p.validTo()))
-            .toList());
+    model.addAttribute("parties", parties.stream().map(p -> row(p, names, input)).toList());
     model.addAttribute("found", persons.search(form.q(), MAX_SEARCH_RESULTS));
     return VIEW;
+  }
+
+  private static PartyRow row(LeasePartySummary party, Map<Long, String> names, EndInput input) {
+    boolean rejected = input != null && input.isFor(party);
+    String storedEnd = party.validTo() == null ? null : party.validTo().toString();
+    return new PartyRow(
+        party.personId(),
+        names.getOrDefault(party.personId(), "Person " + party.personId()),
+        LeaseDetailController.ROLE_LABELS.get(party.role()),
+        party.validFrom(),
+        party.validFrom().format(GERMAN_DATE),
+        rejected ? input.validTo() : storedEnd,
+        rejected);
   }
 
   /** Drafts are changed in the wizard (F-10). */
