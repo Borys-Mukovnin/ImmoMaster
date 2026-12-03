@@ -1,0 +1,16 @@
+<!DOCTYPE html>
+<html lang="de" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layout/main :: page('Heizung &amp; Verbrauch', 'heating', ~{::crumbs}, ~{}, ~{::content})}">
+<body>
+<th:block th:fragment="crumbs">
+  <li class="breadcrumb-item active" aria-current="page">Heizung &amp; Verbrauch</li>
+</th:block>
+<th:block th:fragment="content">
+  <div th:replace="~{layout/fragments :: pageHeader('Heizung &amp; Verbrauch', null, ~{})}"></div>
+  <ul>
+    <li><a th:href="@{/costs/degree-days}">Gradtagtabelle</a></li>
+  </ul>
+  <p class="alert alert-info">Brennstoff, CO2-Kosten und Verbrauchswerte sind noch in Arbeit.</p>
+</th:block>
+</body>
+</html>

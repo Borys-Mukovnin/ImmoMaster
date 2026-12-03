@@ -1,0 +1,13 @@
+<!DOCTYPE html>
+<html lang="de" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layout/main :: page('Mietkonten', 'ledger', ~{::crumbs}, ~{}, ~{::content})}">
+<body>
+<th:block th:fragment="crumbs">
+  <li class="breadcrumb-item active" aria-current="page">Mietkonten</li>
+</th:block>
+<th:block th:fragment="content">
+  <div th:replace="~{layout/fragments :: pageHeader('Mietkonten', null, ~{})}"></div>
+  <p class="alert alert-info">Dieser Bereich ist noch in Arbeit.</p>
+</th:block>
+</body>
+</html>

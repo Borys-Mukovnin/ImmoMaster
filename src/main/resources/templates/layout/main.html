@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<!--/*
+  Shared layout of every page (spec 3.5, figures 7 to 9). Hotspot: change it only in a "shared:" PR.
+
+  Use it like this in a page of your module:
+
+    <!DOCTYPE html>
+    <html lang="de" xmlns:th="http://www.thymeleaf.org"
+          th:replace="~{layout/main :: page('Personen', 'persons', ~{::crumbs}, ~{}, ~{::content})}">
+    <body>
+    <th:block th:fragment="crumbs">
+      <li class="breadcrumb-item active" aria-current="page">Personen</li>
+    </th:block>
+    <th:block th:fragment="content">
+      <div th:replace="~{layout/fragments :: pageHeader('Personen', null, ~{})}"></div>
+      <div th:replace="~{layout/fragments :: messages}"></div>
+      ...
+    </th:block>
+    </body>
+    </html>
+
+  Parameters:
+    pageTitle    browser title, " – ImmoMaster" is added
+    navKey       marks the sidebar entry: dashboard, properties, units, persons, leases, ledger, costs,
+                 heating, settlements, reports, admin
+    pageCrumbs   the <li class="breadcrumb-item"> elements, or ~{}
+    pageHead     extra elements for <head>, e.g. a page-specific <style>, or ~{}
+    pageContent  the page itself
+
+  Building blocks (title row, messages, field errors, pagination): layout/fragments.html.
+  Confirmation before a form is sent: <form method="post" data-confirm="Person wirklich löschen?">
+*/-->
+<html lang="de" xmlns:th="http://www.thymeleaf.org"
+      xmlns:sec="http://www.thymeleaf.org/extras/spring-security"
+      th:fragment="page(pageTitle, navKey, pageCrumbs, pageHead, pageContent)">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title th:text="|${pageTitle} – ImmoMaster|">ImmoMaster</title>
+  <link rel="stylesheet" th:href="@{/webjars/bootstrap/css/bootstrap.min.css}">
+  <link rel="stylesheet" th:href="@{/css/app.css}">
+  <script th:src="@{/js/app.js}" defer></script>
+  <th:block th:replace="${pageHead}"></th:block>
+</head>
+<body>
+<a class="skip-link" href="#content">Zum Inhalt springen</a>
+
+<header class="app-header">
+  <a class="app-brand" th:href="@{/dashboard}">
+    <span class="app-logo" aria-hidden="true">
+      <svg viewBox="0 0 24 24"><path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/></svg>
+    </span>
+    ImmoMaster
+  </a>
+  <!--/* Place for the property selector and the global search (figure 7). Not assigned to a module yet. */-->
+  <div class="app-tools"></div>
+  <a class="app-icon" th:href="@{/dashboard}" aria-label="Hinweise auf dem Dashboard" title="Hinweise">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16V10a6 6 0 0 1 12 0v6l2 2H4zM10 21h4"/></svg>
+  </a>
+  <div class="app-user" th:if="${layoutUser != null}">
+    <span class="app-avatar" aria-hidden="true" th:text="${layoutUser.initials}">SM</span>
+    <span>
+      <span class="app-user-name" th:text="${layoutUser.name}">S. Muster</span>
+      <span class="app-user-role" th:text="${layoutUser.roleLabel}">Sachbearbeitung</span>
+    </span>
+  </div>
+  <form method="post" th:action="@{/logout}">
+    <button type="submit" class="app-icon" aria-label="Abmelden" title="Abmelden">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 4H5v16h5M10 12h10M16 8l4 4-4 4"/></svg>
+    </button>
+  </form>
+</header>
+
+<div class="app-body">
+  <nav class="app-sidebar" aria-label="Hauptmenü">
+    <h2>Übersicht</h2>
+    <ul>
+      <li th:replace="~{layout/fragments :: navItem('dashboard', '/dashboard', 'Dashboard')}"></li>
+    </ul>
+    <h2>Stammdaten</h2>
+    <ul>
+      <li th:replace="~{layout/fragments :: navItem('properties', '/properties', 'Liegenschaften')}"></li>
+      <li th:replace="~{layout/fragments :: navItem('units', '/units', 'Mieteinheiten')}"></li>
+      <li th:replace="~{layout/fragments :: navItem('persons', '/persons', 'Personen')}"></li>
+    </ul>
+    <h2>Vermietung</h2>
+    <ul>
+      <li th:replace="~{layout/fragments :: navItem('leases', '/leases', 'Mietverträge')}"></li>
+      <li th:replace="~{layout/fragments :: navItem('ledger', '/ledger', 'Mietkonten')}"></li>
+    </ul>
+    <h2>Betriebskosten</h2>
+    <ul>
+      <li th:replace="~{layout/fragments :: navItem('costs', '/costs', 'Kosten &amp; Belege')}"></li>
+      <li th:replace="~{layout/fragments :: navItem('heating', '/costs/heating', 'Heizung &amp; Verbrauch')}"></li>
+      <li th:replace="~{layout/fragments :: navItem('settlements', '/settlements', 'Abrechnung')}"></li>
+    </ul>
+    <h2>Auswertung</h2>
+    <ul>
+      <li th:replace="~{layout/fragments :: navItem('reports', '/reports', 'Berichte')}"></li>
+      <th:block sec:authorize="hasRole('ADMIN')">
+        <li th:replace="~{layout/fragments :: navItem('admin', '/admin', 'Administration')}"></li>
+      </th:block>
+    </ul>
+  </nav>
+
+  <main id="content" class="app-content" tabindex="-1">
+    <nav aria-label="Brotkrumen">
+      <ol class="breadcrumb">
+        <th:block th:replace="${pageCrumbs}"></th:block>
+      </ol>
+    </nav>
+    <th:block th:replace="${pageContent}"></th:block>
+  </main>
+</div>
+
+<dialog id="confirm-dialog" class="app-dialog" aria-labelledby="confirm-text">
+  <form method="dialog">
+    <p id="confirm-text"></p>
+    <div class="app-dialog-buttons">
+      <button type="submit" value="cancel" class="btn btn-outline-primary" autofocus>Abbrechen</button>
+      <button type="submit" value="confirm" class="btn btn-primary">Bestätigen</button>
+    </div>
+  </form>
+</dialog>
+</body>
+</html>

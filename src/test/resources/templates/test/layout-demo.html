@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="de" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layout/main :: page('Demo', 'persons', ~{::crumbs}, ~{::style}, ~{::content})}">
+<head>
+  <style>.demo { color: red }</style>
+</head>
+<body>
+<th:block th:fragment="crumbs">
+  <li class="breadcrumb-item"><a th:href="@{/persons}">Personen</a></li>
+  <li class="breadcrumb-item active" aria-current="page">Demo</li>
+</th:block>
+<th:block th:fragment="content">
+  <div th:replace="~{layout/fragments :: pageHeader('Demo-Seite', 'Untertitel', ~{::actions})}">
+    <th:block th:fragment="actions"><a class="btn btn-primary" href="/new">Neu</a></th:block>
+  </div>
+  <div th:replace="~{layout/fragments :: messages}"></div>
+  <form method="post" th:action="@{/test/layout}" th:object="${form}" data-confirm="Wirklich speichern?">
+    <label for="name">Name *</label>
+    <input id="name" th:field="*{name}" class="form-control" th:errorclass="is-invalid"
+           aria-describedby="name-error">
+    <div th:replace="~{layout/fragments :: fieldError('name')}"></div>
+    <button type="submit">Speichern</button>
+  </form>
+  <nav th:replace="~{layout/fragments :: pagination(${number}, 25, ${total}, @{/test/layout(q=${q})})}"></nav>
+</th:block>
+</body>
+</html>

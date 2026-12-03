@@ -1,0 +1,16 @@
+<!DOCTYPE html>
+<html lang="de" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layout/main :: page('Berichte', 'reports', ~{::crumbs}, ~{}, ~{::content})}">
+<body>
+<th:block th:fragment="crumbs">
+  <li class="breadcrumb-item active" aria-current="page">Berichte</li>
+</th:block>
+<th:block th:fragment="content">
+  <div th:replace="~{layout/fragments :: pageHeader('Berichte', null, ~{})}"></div>
+  <ul>
+    <li><a th:href="@{/reporting/arrears}">Rückstandsliste</a></li>
+    <li><a th:href="@{/reporting/cashflow}">Cashflow-Bericht</a></li>
+  </ul>
+</th:block>
+</body>
+</html>

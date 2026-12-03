@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="de" xmlns:th="http://www.thymeleaf.org">
+<body>
+<!--/*
+  Building blocks for pages that use layout/main.html. Hotspot: change them only in a "shared:" PR.
+*/-->
+
+<!--/*
+  Title row: heading, optional subtitle (null) and optional buttons on the right (~{}).
+    <div th:replace="~{layout/fragments :: pageHeader('Personen', '12 Personen', ~{::actions})}"></div>
+*/-->
+<div class="page-header" th:fragment="pageHeader(heading, subtitle, actions)">
+  <div>
+    <h1 th:text="${heading}">Überschrift</h1>
+    <p class="page-subtitle" th:if="${subtitle != null}" th:text="${subtitle}">Untertitel</p>
+  </div>
+  <div class="page-actions"><th:block th:replace="${actions}"></th:block></div>
+</div>
+
+<!--/*
+  Shows the model or flash attributes "success" and "error", if set.
+    <div th:replace="~{layout/fragments :: messages}"></div>
+*/-->
+<div th:fragment="messages">
+  <div class="alert alert-success" role="status" th:if="${success}" th:text="${success}">Gespeichert.</div>
+  <div class="alert alert-danger" role="alert" th:if="${error}" th:text="${error}">Fehler</div>
+</div>
+
+<!--/*
+  Validation messages of one field (BR-11). Only inside a form with th:object:
+    <input id="lastName" th:field="*{lastName}" class="form-control" th:errorclass="is-invalid"
+           aria-describedby="lastName-error">
+    <div th:replace="~{layout/fragments :: fieldError('lastName')}"></div>
+*/-->
+<div th:fragment="fieldError(field)" class="field-error" th:id="|${field}-error|">
+  <th:block th:if="${#fields.hasErrors(field)}">
+    <span th:each="message : ${#fields.errors(field)}" th:text="${message}">Bitte prüfen</span>
+  </th:block>
+</div>
+
+<!--/*
+  Page navigation of a list (spec 3.5: 25 entries per page).
+    page      current page, starting at 0; a page after the last one shows a hint and a link back
+    pageSize  entries per page
+    total     number of all entries
+    url       link of the list with all filters but without "page", e.g. @{/persons(q=${q})}
+
+    <nav th:replace="~{layout/fragments :: pagination(${page}, 25, ${total}, @{/persons(q=${q})})}"></nav>
+*/-->
+<nav class="app-pagination" aria-label="Seiten" th:fragment="pagination(page, pageSize, total, url)"
+     th:with="pageCount=${total == 0 ? 1 : (total - 1) / pageSize + 1},
+              pageUrl=${url + (#strings.contains(url, '?') ? '&amp;' : '?') + 'page='}">
+  <span th:text="${total == 0} ? 'Keine Einträge'
+      : (${page ge pageCount} ? |Keine Einträge auf dieser Seite, ${total} insgesamt|
+      : |Zeige ${page * pageSize + 1}–${total lt (page + 1) * pageSize ? total : (page + 1) * pageSize} von ${total}|)">Zeige 1–6 von 6</span>
+  <span class="app-pagination-links" th:if="${pageCount gt 1 or page gt 0}">
+    <a rel="prev" th:if="${page gt 0}" th:href="${pageUrl + ((page lt pageCount ? page : pageCount) - 1)}">‹ Zurück</a>
+    <span th:if="${page lt pageCount}" th:text="|Seite ${page + 1} von ${pageCount}|">Seite 1 von 2</span>
+    <a rel="next" th:if="${page + 1 lt pageCount}" th:href="${pageUrl + (page + 1)}">Weiter ›</a>
+  </span>
+  <span th:text="|${pageSize} je Seite|">25 je Seite</span>
+</nav>
+
+<!--/* Sidebar entry, only for layout/main.html. "navKey" comes from its parameters. */-->
+<ul>
+  <li th:fragment="navItem(key, url, label)">
+    <a th:href="@{${url}}" th:classappend="${key == navKey} ? 'active'"
+       th:attr="aria-current=${key == navKey} ? 'page'" th:text="${label}">Eintrag</a>
+  </li>
+</ul>
+</body>
+</html>
