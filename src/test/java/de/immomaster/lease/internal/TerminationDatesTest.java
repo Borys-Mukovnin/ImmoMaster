@@ -76,7 +76,9 @@ class TerminationDatesTest {
     "2021-03-02, 2026-03-02, 3, 2026-08-31", // exactly 5 years
     "2018-03-03, 2026-03-02, 3, 2026-08-31", // one day short of 8 years
     "2018-03-02, 2026-03-02, 6, 2026-11-30", // exactly 8 years
-    "2001-01-01, 2026-03-02, 6, 2026-11-30" // no further extension after 8 years
+    "2001-01-01, 2026-03-02, 6, 2026-11-30", // no further extension after 8 years
+    "2020-02-29, 2025-02-28, 0, 2025-05-31", // start on 29.02.: 28.02. five years later is short
+    "2020-02-29, 2025-03-01, 3, 2025-08-31" // 01.03. counts as 5 years
   })
   @DisplayName("F-13: landlord's notice is extended by 3 months after 5 and 6 months after 8 years")
   void landlordExtension(String start, String receivedOn, int months, String expected) {

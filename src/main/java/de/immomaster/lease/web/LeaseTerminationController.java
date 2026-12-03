@@ -89,13 +89,15 @@ class LeaseTerminationController {
     LeaseSummary lease = terminable(leaseId);
     LocalDate receivedOn = form.receivedOnDate(binding);
     TerminatingParty party = form.party(binding);
-    LocalDate endDate = form.endDateValue(binding);
+    boolean propose = "propose".equals(action);
+    // the end date is replaced by the proposal, so a wrong one must not block it
+    LocalDate endDate = propose ? null : form.endDateValue(binding);
     if (binding.hasErrors()) {
       model.addAttribute("error", "Bitte die markierten Felder prüfen.");
       return render(model, lease, form);
     }
     TerminationProposal proposal = terminations.proposeEndDate(leaseId, receivedOn, party);
-    if ("propose".equals(action)) {
+    if (propose) {
       form.setEndDate(proposal.endDate().toString());
       model.addAttribute("proposal", proposalText(proposal, receivedOn));
       return render(model, lease, form);

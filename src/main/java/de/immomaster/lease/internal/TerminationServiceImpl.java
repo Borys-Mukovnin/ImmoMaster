@@ -16,7 +16,9 @@ import de.immomaster.lease.TerminationData;
 import de.immomaster.lease.TerminationProposal;
 import de.immomaster.lease.TerminationService;
 import jakarta.persistence.EntityManager;
+import java.time.Clock;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
@@ -45,6 +47,7 @@ class TerminationServiceImpl implements TerminationService {
   private final ObjectProvider<SettlementLock> settlementLock;
   private final ApplicationEventPublisher events;
   private final EntityManager em;
+  private final Clock clock;
 
   TerminationServiceImpl(
       ActiveLeases activeLeases,
@@ -52,13 +55,15 @@ class TerminationServiceImpl implements TerminationService {
       OccupancyService occupancy,
       ObjectProvider<SettlementLock> settlementLock,
       ApplicationEventPublisher events,
-      EntityManager em) {
+      EntityManager em,
+      ObjectProvider<Clock> clock) {
     this.activeLeases = activeLeases;
     this.leaseQueries = leaseQueries;
     this.occupancy = occupancy;
     this.settlementLock = settlementLock;
     this.events = events;
     this.em = em;
+    this.clock = clock.getIfAvailable(() -> Clock.system(ZoneId.of("Europe/Berlin")));
   }
 
   @Override
@@ -80,6 +85,11 @@ class TerminationServiceImpl implements TerminationService {
     check(lease, data);
     LocalDate formerEnd = lease.getEndDate();
     LocalDate newEnd = data.endDate();
+    if (data.receivedOn().equals(lease.getTerminationReceivedOn())
+        && data.terminatedBy() == lease.getTerminatingParty()
+        && newEnd.equals(formerEnd)) {
+      throw new BusinessException("Die Kündigung ist unverändert. Es wurde nichts gespeichert.");
+    }
     Long propertyId = leaseQueries.findById(leaseId).orElseThrow().propertyId();
 
     DateRange changed = null;
@@ -198,17 +208,24 @@ class TerminationServiceImpl implements TerminationService {
         .toList();
   }
 
-  /** A warning if the end lies before the statutory end of the proposal. */
-  private static List<String> warnings(Lease lease, TerminationData data) {
+  /** Warnings for an end before the statutory end and for a receipt after today. */
+  private List<String> warnings(Lease lease, TerminationData data) {
+    List<String> warnings = new ArrayList<>();
     TerminationProposal proposal =
         TerminationDates.propose(
             lease.getStartDate(), lease.getLeaseType(), data.receivedOn(), data.terminatedBy());
     if (data.endDate().isBefore(proposal.endDate())) {
-      return List.of(
+      warnings.add(
           "Das Vertragsende liegt vor dem Ende nach § 573c BGB ("
               + proposal.endDate().format(GERMAN_DATE)
               + "). Bitte prüfen, ob eine Vereinbarung dafür vorliegt.");
     }
-    return List.of();
+    if (data.receivedOn().isAfter(LocalDate.now(clock))) {
+      warnings.add(
+          "Der Zugang der Kündigung liegt in der Zukunft. Bis zum "
+              + data.receivedOn().format(GERMAN_DATE)
+              + " bleibt der Vertrag „aktiv“.");
+    }
+    return warnings;
   }
 }

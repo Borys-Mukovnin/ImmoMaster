@@ -114,7 +114,11 @@ class TerminationServiceIntegrationTests {
     LeaseSaveResult result = terminate(OPEN_SINCE_2019, byTenant(END));
 
     assertThat(result.lease().endDate()).isEqualTo(END);
-    assertThat(result.warnings()).isEmpty();
+    assertThat(result.warnings())
+        .as("received after today")
+        .singleElement()
+        .asString()
+        .contains("bleibt der Vertrag");
     assertThat(terminations.terminationOf(OPEN_SINCE_2019))
         .contains(new TerminationData(RECEIVED, TerminatingParty.TENANT, END));
     assertThat(validTo("lease_unit")).containsExactly(END);
@@ -175,7 +179,7 @@ class TerminationServiceIntegrationTests {
     LeaseSaveResult result = terminate(OPEN_SINCE_2019, byTenant(earlier));
 
     assertThat(result.lease().endDate()).isEqualTo(earlier);
-    assertThat(result.warnings()).singleElement().asString().contains("31.07.2027");
+    assertThat(result.warnings()).first().asString().contains("31.07.2027");
   }
 
   @Test
@@ -191,6 +195,29 @@ class TerminationServiceIntegrationTests {
     assertThat(events.stream(LeaseChangedEvent.class))
         .last()
         .isEqualTo(new LeaseChangedEvent(OPEN_SINCE_2019, PROPERTY, END.plusDays(1)));
+  }
+
+  @Test
+  @DisplayName("F-13: saving the same termination again is rejected, no second event")
+  void unchanged() {
+    terminate(OPEN_SINCE_2019, byTenant(END));
+
+    assertThatThrownBy(() -> terminate(OPEN_SINCE_2019, byTenant(END)))
+        .isInstanceOf(BusinessException.class)
+        .hasMessageContaining("unverändert");
+    assertThat(events.stream(LeaseTerminatedEvent.class)).hasSize(1);
+  }
+
+  @Test
+  @DisplayName("F-13: a receipt in the past gives no warning")
+  void pastReceipt() {
+    LeaseSaveResult result =
+        terminate(
+            GARAGE,
+            new TerminationData(
+                LocalDate.of(2026, 3, 4), TerminatingParty.TENANT, LocalDate.of(2026, 5, 31)));
+
+    assertThat(result.warnings()).isEmpty();
   }
 
   @Test

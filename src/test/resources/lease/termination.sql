@@ -29,7 +29,7 @@ INSERT INTO condition_period (id, lease_id, valid_from, valid_to, household_size
 OVERRIDING SYSTEM VALUE VALUES
   (7961, 7931, '2019-01-01', '2027-05-31', 1, 'NEW_LEASE'),
   (7962, 7931, '2027-06-01', NULL, 1, 'RENT_INCREASE'),
-  (7963, 7932, '2026-01-01', NULL, 1, 'NEW_LEASE'),
+  (7963, 7932, '2026-01-01', '2026-12-31', 1, 'NEW_LEASE'),
   (7964, 7933, '2026-01-01', NULL, 1, 'NEW_LEASE'),
   (7965, 7934, '2027-01-01', NULL, 1, 'NEW_LEASE'),
   (7966, 7935, '2010-01-01', NULL, 0, 'NEW_LEASE');

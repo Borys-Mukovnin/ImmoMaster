@@ -30,17 +30,18 @@ public interface TerminationService {
 
   /**
    * Records or corrects the termination of an active lease. The end date may differ from the
-   * proposal; an earlier one gives a warning. The lease units, parties and condition periods that
-   * ran to the former end then end with the lease, so the units are free afterwards (F-03, F-16). A
-   * later end is checked against the occupancy (BR-03). No day of a released settlement period may
-   * change (BR-08). Publishes {@link LeaseTerminatedEvent} and, if the end changed, {@link
-   * LeaseChangedEvent} from the first changed day.
+   * proposal; an earlier one gives a warning, as does a receipt after today (the status stays
+   * active until then). The lease units, parties and condition periods that ran to the former end
+   * then end with the lease, so the units are free afterwards (F-03, F-16). A later end is checked
+   * against the occupancy (BR-03). No day of a released settlement period may change (BR-08).
+   * Publishes {@link LeaseTerminatedEvent} and, if the end changed, {@link LeaseChangedEvent} from
+   * the first changed day.
    *
    * @param leaseId the lease, not a draft and not anonymized
    * @param expectedVersion the version the form was loaded with
    * @param data the termination; the end date on or after the start and the receipt
    * @return the lease, its new version and warnings
-   * @throws BusinessException if a check fails
+   * @throws BusinessException if a check fails or nothing changes
    * @throws OccupancyConflictException if a later end overlaps another lease of a unit
    * @throws SettlementPeriodLockedException if a changed day lies in a released period
    * @throws org.springframework.dao.OptimisticLockingFailureException if the lease was changed in

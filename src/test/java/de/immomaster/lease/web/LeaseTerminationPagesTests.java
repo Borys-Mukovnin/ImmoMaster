@@ -111,7 +111,7 @@ class LeaseTerminationPagesTests {
   @Test
   @DisplayName("F-13: „Vertragsende vorschlagen“ fills in the end date by § 573c BGB")
   void propose() throws Exception {
-    mvc.perform(submit("action", "propose"))
+    mvc.perform(submit("action", "propose", "endDate", "kaputt"))
         .andExpect(status().isOk())
         .andExpect(
             content()
