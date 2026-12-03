@@ -228,6 +228,31 @@ class InvoiceServiceTests {
   }
 
   @Test
+  @DisplayName("E-09: an update without a settlement year keeps an overridden year")
+  void updateKeepsOverriddenYear() {
+    // service period ends in 2026, overridden to 2025
+    InvoiceData overridden = data("2026-02-01", "WD", "2025-11-01", "2026-01-31", "300.00", 2025);
+    long id = invoices.create(winter2025, overridden);
+    long version = invoice(id).version();
+    invoices.update(
+        id, data("2026-02-01", "WD", "2025-11-01", "2026-01-31", "310.00", null), version);
+    InvoiceDetails after = invoice(id);
+    assertThat(after.costItemId()).isEqualTo(winter2025);
+    assertThat(after.amount()).isEqualTo(Money.of("310.00"));
+  }
+
+  @Test
+  @DisplayName("E-09: an update to a year without a matching cost item is rejected")
+  void updateToYearWithoutItem() {
+    long id = invoices.create(winter2025, data2025("100.00"));
+    long version = invoice(id).version();
+    assertThatThrownBy(() -> invoices.update(id, data2025WithYear(2024), version))
+        .isInstanceOf(BusinessException.class)
+        .hasMessageContaining("Abrechnungsjahr 2024");
+    assertThat(invoice(id).costItemId()).isEqualTo(winter2025);
+  }
+
+  @Test
   @DisplayName("F-32: an invoice can be deleted")
   void delete() {
     long id = invoices.create(winter2025, data2025("100.00"));
@@ -238,6 +263,9 @@ class InvoiceServiceTests {
     assertThat(itemAmount(winter2025)).isEqualTo(Money.ZERO);
     assertThat(events.stream(CostDataChangedEvent.class))
         .containsExactly(new CostDataChangedEvent(propertyId, 2025));
+    assertThatThrownBy(() -> invoices.delete(id, version))
+        .isInstanceOf(BusinessException.class)
+        .hasMessageContaining("Beleg wurde nicht gefunden");
   }
 
   @Test
@@ -312,7 +340,7 @@ class InvoiceServiceTests {
             winter2026, data("2026-03-01", null, "2026-01-01", "2026-02-28", "5.00", null));
     long openVersion = invoice(open).version();
     events.clear();
-    assertThatThrownBy(() -> invoices.update(open, data2025("5.00"), openVersion))
+    assertThatThrownBy(() -> invoices.update(open, data2025WithYear(2025), openVersion))
         .isInstanceOf(SettlementPeriodLockedException.class);
     assertThat(events.stream(CostDataChangedEvent.class)).isEmpty();
   }

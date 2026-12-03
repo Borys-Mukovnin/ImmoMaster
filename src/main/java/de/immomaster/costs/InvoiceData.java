@@ -12,8 +12,8 @@ import java.time.LocalDate;
  * @param serviceFrom first day of the service period (Leistungszeitraum), required
  * @param serviceTo last day of the service period, required, not before {@code serviceFrom}
  * @param amount the amount in euros, required, ≥ 0 (BR-09), whole cents
- * @param settlementYear the settlement year the invoice belongs to; null means the year of {@code
- *     serviceTo}, the proposal of E-09
+ * @param settlementYear the settlement year the invoice belongs to; null keeps the stored year on
+ *     update and, on create, means the year of {@code serviceTo}, the proposal of E-09
  */
 public record InvoiceData(
     LocalDate invoiceDate,

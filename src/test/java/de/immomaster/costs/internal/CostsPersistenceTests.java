@@ -149,7 +149,7 @@ class CostsPersistenceTests {
         totals.stream().filter(t -> t.getCostItemId().equals(empty.getId())).findFirst().get();
     assertThat(emptyTotal.getInvoiceCount()).isZero();
     assertThat(emptyTotal.getTotal()).isEqualByComparingTo("0");
-    Invoice first = invoices.findByCostItemIdOrderByInvoiceDateAsc(loaded.getId()).getFirst();
+    Invoice first = invoices.findByCostItemIdOrderByInvoiceDateAscIdAsc(loaded.getId()).getFirst();
     assertThat(first.getServicePeriod())
         .isEqualTo(DateRange.of(LocalDate.of(2025, 1, 1), LocalDate.of(2025, 2, 28)));
     assertThat(first.getInvoiceNumber()).isEqualTo("R-1");

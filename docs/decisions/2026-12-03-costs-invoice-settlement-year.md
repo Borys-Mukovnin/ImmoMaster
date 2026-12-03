@@ -26,7 +26,8 @@ except correction bookings, and issue #70 asks to reject negative invoice amount
   that year of the same property. If there is no such item, the write is rejected with a German
   message asking the clerk to create it first or to change the settlement year. Items are not created
   automatically.
-- Changing an invoice's settlement year moves it to the matching item of the new year. Both years
+- Changing an invoice's settlement year moves it to the matching item of the new year. On update, a
+  missing settlement year keeps the stored year (no silent re-proposal). Both years
   must be unlocked (BR-08), and an event is published for both years.
 - **Invoice amounts must be ≥ 0** (BR-09), checked by `InvoiceService`. Credit notes are entered as
   a lower invoice amount. The entity still accepts negative amounts so a later correction booking

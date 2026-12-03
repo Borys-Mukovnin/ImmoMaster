@@ -62,7 +62,8 @@ public interface InvoiceService {
   long create(long costItemId, InvoiceData data);
 
   /**
-   * Changes an invoice. A changed settlement year moves it to the matching cost item of that year.
+   * Changes an invoice. A changed settlement year moves it to the matching cost item of that year;
+   * without a settlement year in {@code data} the invoice keeps its current year.
    *
    * @param id the invoice
    * @param data the new fields

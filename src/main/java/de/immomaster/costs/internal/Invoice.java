@@ -61,7 +61,8 @@ public class Invoice extends CostsEntity {
     this.invoiceDate = Objects.requireNonNull(invoiceDate, "invoiceDate");
     this.invoiceNumber = invoiceNumber;
     setServicePeriod(servicePeriod);
-    // Credit notes may be negative (baseline schema); only whole cents are enforced here.
+    // The entity allows negative amounts for later correction bookings; InvoiceService enforces
+    // amounts >= 0 (BR-09). Only whole cents are enforced here.
     this.amount = requireCents(amount, "amount");
   }
 

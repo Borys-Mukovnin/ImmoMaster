@@ -51,7 +51,7 @@ class InvoiceServiceImpl implements InvoiceService {
 
   @Override
   public List<InvoiceDetails> findByCostItem(long costItemId) {
-    return invoices.findByCostItemIdOrderByInvoiceDateAsc(costItemId).stream()
+    return invoices.findByCostItemIdOrderByInvoiceDateAscIdAsc(costItemId).stream()
         .map(InvoiceServiceImpl::toDetails)
         .toList();
   }
@@ -69,7 +69,7 @@ class InvoiceServiceImpl implements InvoiceService {
         costItems
             .findById(costItemId)
             .orElseThrow(() -> new BusinessException("Die Kostenposition wurde nicht gefunden."));
-    Valid valid = validate(data);
+    Valid valid = validate(data, null);
     CostItem target = itemOfYear(entered, valid.settlementYear());
     assertNotLocked(target);
     Invoice invoice =
@@ -91,7 +91,7 @@ class InvoiceServiceImpl implements InvoiceService {
     Invoice invoice = load(id, expectedVersion);
     CostItem previous = invoice.getCostItem();
     assertNotLocked(previous);
-    Valid valid = validate(data);
+    Valid valid = validate(data, previous.getYear());
     CostItem target = itemOfYear(previous, valid.settlementYear());
     if (!target.getId().equals(previous.getId())) {
       assertNotLocked(target);
@@ -154,7 +154,7 @@ class InvoiceServiceImpl implements InvoiceService {
         .assertNotLocked(item.getPropertyId(), DateRange.ofYear(item.getYear()));
   }
 
-  private static Valid validate(InvoiceData data) {
+  private static Valid validate(InvoiceData data, Integer currentYear) {
     if (data == null) {
       throw new BusinessException("Bitte die Angaben zum Beleg ausfüllen.");
     }
@@ -185,10 +185,15 @@ class InvoiceServiceImpl implements InvoiceService {
     if (amount.amount().compareTo(AMOUNT_LIMIT) >= 0) {
       throw new BusinessException("Der Betrag des Belegs ist zu groß.");
     }
-    int year =
-        data.settlementYear() != null
-            ? data.settlementYear()
-            : InvoiceService.proposedSettlementYear(data.serviceTo());
+    // explicit year > the stored year on update > the E-09 proposal
+    int year;
+    if (data.settlementYear() != null) {
+      year = data.settlementYear();
+    } else if (currentYear != null) {
+      year = currentYear;
+    } else {
+      year = InvoiceService.proposedSettlementYear(data.serviceTo());
+    }
     if (year < MIN_YEAR || year > MAX_YEAR) {
       throw new BusinessException(
           "Das Abrechnungsjahr muss zwischen " + MIN_YEAR + " und " + MAX_YEAR + " liegen.");
