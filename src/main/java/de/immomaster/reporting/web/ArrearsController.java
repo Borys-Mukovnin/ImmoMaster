@@ -19,7 +19,6 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.stream.Collectors;
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
@@ -44,17 +43,17 @@ class ArrearsController {
 
   private final ArrearsService arrears;
   private final PropertyService properties;
-  private final ApplicationEventPublisher events;
+  private final ExportAudit exportAudit;
   private final Clock clock;
 
   ArrearsController(
       ArrearsService arrears,
       PropertyService properties,
-      ApplicationEventPublisher events,
+      ExportAudit exportAudit,
       ObjectProvider<Clock> clock) {
     this.arrears = arrears;
     this.properties = properties;
-    this.events = events;
+    this.exportAudit = exportAudit;
     this.clock = clock.getIfAvailable(() -> Clock.system(BERLIN));
   }
 
@@ -112,15 +111,16 @@ class ArrearsController {
     List<ArrearsEntry> entries =
         ArrearsView.filterAndSort(
             arrears.arrears(scope.propertyId(), date), level, sortBy, ascending(sortBy, dir));
-    // F-81: exports of personal and financial data are logged with user and time.
-    events.publishEvent(
+    byte[] body = ArrearsView.csv(entries, scope.name(), date).getBytes(StandardCharsets.UTF_8);
+    // F-81: exports of personal and financial data are logged with user and time, once the CSV
+    // exists.
+    exportAudit.record(
         AuditEvent.of("EXPORT_CREATED", "ArrearsList", scope.propertyId(), principal.getName())
             .withDetails(
                 Map.of(
                     "referenceDate", date.toString(),
                     "level", level == null ? "ALL" : level.name(),
                     "rows", Integer.toString(entries.size()))));
-    byte[] body = ArrearsView.csv(entries, scope.name(), date).getBytes(StandardCharsets.UTF_8);
     byte[] withBom = new byte[UTF8_BOM.length + body.length];
     System.arraycopy(UTF8_BOM, 0, withBom, 0, UTF8_BOM.length);
     System.arraycopy(body, 0, withBom, UTF8_BOM.length, body.length);

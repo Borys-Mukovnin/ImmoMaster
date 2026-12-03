@@ -181,23 +181,37 @@ class CashflowPageTests {
   }
 
   @Test
-  @DisplayName("F-81: the cashflow export is logged with user, property and year")
+  @DisplayName(
+      "F-81: the cashflow export is logged with user, property and year; all properties without ID")
   void exportIsAudited() throws Exception {
     mvc.perform(
             get("/reporting/cashflow/export?propertyId=9001&year=2026")
                 .with(user("c").roles("CLERK")))
         .andExpect(status().isOk());
-    page("/reporting/cashflow?propertyId=9001&year=2026", "CLERK");
+    mvc.perform(get("/reporting/cashflow/export?year=2025").with(user("m").roles("MANAGEMENT")))
+        .andExpect(status().isOk());
 
     assertThat(events.stream(AuditEvent.class))
-        .singleElement()
-        .satisfies(event -> {
-          assertThat(event.action()).isEqualTo("EXPORT_CREATED");
-          assertThat(event.objectType()).isEqualTo("CashflowReport");
-          assertThat(event.objectId()).isEqualTo("9001");
-          assertThat(event.actor()).isEqualTo("c");
-          assertThat(event.details()).containsEntry("year", "2026");
-        });
+        .satisfiesExactly(
+            event -> {
+              assertThat(event.action()).isEqualTo("EXPORT_CREATED");
+              assertThat(event.objectType()).isEqualTo("CashflowReport");
+              assertThat(event.objectId()).isEqualTo("9001");
+              assertThat(event.actor()).isEqualTo("c");
+              assertThat(event.details()).containsEntry("year", "2026");
+            },
+            event -> {
+              assertThat(event.objectId()).isNull();
+              assertThat(event.actor()).isEqualTo("m");
+              assertThat(event.details()).containsEntry("year", "2025");
+            });
+  }
+
+  @Test
+  @DisplayName("F-81: showing the cashflow report is not an export and is not logged")
+  void pageIsNotAudited() throws Exception {
+    page("/reporting/cashflow?propertyId=9001&year=2026", "CLERK");
+    assertThat(events.stream(AuditEvent.class)).isEmpty();
   }
 
   @Test

@@ -15,7 +15,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
@@ -43,17 +42,17 @@ class CashflowController {
 
   private final CashflowService cashflow;
   private final PropertyService properties;
-  private final ApplicationEventPublisher events;
+  private final ExportAudit exportAudit;
   private final Clock clock;
 
   CashflowController(
       CashflowService cashflow,
       PropertyService properties,
-      ApplicationEventPublisher events,
+      ExportAudit exportAudit,
       ObjectProvider<Clock> clock) {
     this.cashflow = cashflow;
     this.properties = properties;
-    this.events = events;
+    this.exportAudit = exportAudit;
     this.clock = clock.getIfAvailable(() -> Clock.system(BERLIN));
   }
 
@@ -111,12 +110,12 @@ class CashflowController {
       Principal principal) {
     Year chosenYear = year(year);
     Scope scope = scope(propertyId);
-    // F-81: exports are logged with user and time.
-    events.publishEvent(
-        AuditEvent.of("EXPORT_CREATED", "CashflowReport", scope.propertyId(), principal.getName())
-            .withDetails(Map.of("year", chosenYear.toString())));
     CashflowReport report = cashflow.report(scope.propertyId(), chosenYear);
     byte[] body = CashflowView.csv(report, scope.name()).getBytes(StandardCharsets.UTF_8);
+    // F-81: exports are logged with user and time, once the CSV exists.
+    exportAudit.record(
+        AuditEvent.of("EXPORT_CREATED", "CashflowReport", scope.propertyId(), principal.getName())
+            .withDetails(Map.of("year", chosenYear.toString())));
     byte[] withBom = new byte[UTF8_BOM.length + body.length];
     System.arraycopy(UTF8_BOM, 0, withBom, 0, UTF8_BOM.length);
     System.arraycopy(body, 0, withBom, UTF8_BOM.length, body.length);

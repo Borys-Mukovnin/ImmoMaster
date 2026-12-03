@@ -25,7 +25,6 @@ import java.util.Optional;
 import java.util.function.LongFunction;
 import java.util.stream.Collectors;
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
@@ -57,7 +56,7 @@ class DashboardController {
   private final PropertyService properties;
   private final OccupancyOverviewService occupancy;
   private final SettlementDeadlineService deadlines;
-  private final ApplicationEventPublisher events;
+  private final ExportAudit exportAudit;
   private final Clock clock;
 
   DashboardController(
@@ -68,7 +67,7 @@ class DashboardController {
       PropertyService properties,
       OccupancyOverviewService occupancy,
       SettlementDeadlineService deadlines,
-      ApplicationEventPublisher events,
+      ExportAudit exportAudit,
       ObjectProvider<Clock> clock) {
     this.dashboard = dashboard;
     this.alerts = alerts;
@@ -77,7 +76,7 @@ class DashboardController {
     this.properties = properties;
     this.occupancy = occupancy;
     this.deadlines = deadlines;
-    this.events = events;
+    this.exportAudit = exportAudit;
     this.clock = clock.getIfAvailable(() -> Clock.system(BERLIN));
   }
 
@@ -133,13 +132,13 @@ class DashboardController {
       Principal principal) {
     LocalDate date = referenceDate != null ? referenceDate : LocalDate.now(clock);
     Scope scope = scope(propertyId);
-    // F-81: exports are logged with user and time.
-    events.publishEvent(
-        AuditEvent.of("EXPORT_CREATED", "DashboardFigures", scope.propertyId(), principal.getName())
-            .withDetails(Map.of("referenceDate", date.toString())));
     String csv =
         DashboardView.csv(dashboard.keyFigures(scope.propertyId(), date), scope.name(), date);
     byte[] body = csv.getBytes(StandardCharsets.UTF_8);
+    // F-81: exports are logged with user and time, once the CSV exists.
+    exportAudit.record(
+        AuditEvent.of("EXPORT_CREATED", "DashboardFigures", scope.propertyId(), principal.getName())
+            .withDetails(Map.of("referenceDate", date.toString())));
     byte[] withBom = new byte[UTF8_BOM.length + body.length];
     System.arraycopy(UTF8_BOM, 0, withBom, 0, UTF8_BOM.length);
     System.arraycopy(body, 0, withBom, UTF8_BOM.length, body.length);
