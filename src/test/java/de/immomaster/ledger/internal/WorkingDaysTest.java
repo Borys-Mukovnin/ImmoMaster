@@ -40,7 +40,8 @@ class WorkingDaysTest {
           LocalDate.of(2026, 4, 6),
           LocalDate.of(2026, 5, 14),
           LocalDate.of(2026, 5, 25),
-          LocalDate.of(2026, 10, 3),
+          LocalDate.of(2026, 5, 1),
+          LocalDate.of(2025, 10, 3),
           LocalDate.of(2026, 12, 25)
         }) {
       assertThat(WorkingDays.isWorkingDay(holiday)).as(holiday.toString()).isFalse();
