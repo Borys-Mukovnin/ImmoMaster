@@ -1,5 +1,10 @@
 # Module configuration for "document": keys under immomaster.document.*
 # Imported by application.yml (spring.config.import). Owned by the module; no shared PR needed.
+immomaster:
+  document:
+    # PdfStore: root of the PDF volume. Relative paths resolve against the working directory, which
+    # is /app in the container, so the default is the Docker volume /app/pdf-storage (spec 2.1).
+    storage-root: ${IMMOMASTER_DOCUMENT_STORAGE_ROOT:pdf-storage}
 logging:
   level:
     # Logs every layout step on INFO
