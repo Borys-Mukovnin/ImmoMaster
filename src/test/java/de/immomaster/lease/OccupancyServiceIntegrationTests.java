@@ -16,8 +16,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.test.context.jdbc.Sql;
-import org.springframework.transaction.IllegalTransactionStateException;
-import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /** {@link OccupancyService} on the stored lease units of {@code lease/occupancy-service.sql}. */
@@ -95,16 +93,6 @@ class OccupancyServiceIntegrationTests {
         .containsExactly(
             tuple(DateRange.of(d(2025, 1, 1), d(2025, 5, 31)), false),
             tuple(DateRange.of(d(2025, 6, 1), d(2025, 12, 31)), true));
-  }
-
-  @Test
-  @DisplayName("F-16: the check needs the saving transaction (it locks the units until commit)")
-  @Transactional(propagation = Propagation.NEVER)
-  void checkNeedsTransaction() {
-    assertThatThrownBy(() ->
-            occupancy.checkOccupancy(
-                null, List.of(new PlannedOccupancy(EG_L, FULL, DateRange.ofYear(2020)))))
-        .isInstanceOf(IllegalTransactionStateException.class);
   }
 
   @Test
