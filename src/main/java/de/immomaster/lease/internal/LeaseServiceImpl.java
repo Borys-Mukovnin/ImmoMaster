@@ -131,7 +131,9 @@ class LeaseServiceImpl implements LeaseService {
                       .map(valid ->
                           new ConditionPeriodSummary(
                               cp.getId(), lease.getId(), valid, cp.getHouseholdSize())))
-              .sorted(Comparator.comparing((ConditionPeriodSummary cp) -> cp.valid().start()))
+              .sorted(
+                  Comparator.comparing((ConditionPeriodSummary cp) -> cp.valid().start())
+                      .thenComparing(ConditionPeriodSummary::conditionPeriodId))
               .toList();
       result.add(
           new LeaseDetails(

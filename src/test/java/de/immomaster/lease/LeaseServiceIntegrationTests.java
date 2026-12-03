@@ -157,6 +157,7 @@ class LeaseServiceIntegrationTests {
                 9812L,
                 DateRange.of(LocalDate.of(2025, 1, 1), LocalDate.of(2025, 6, 30))));
     assertThat(rent.leaseUnits().get(0).share()).isEqualByComparingTo("1");
+    assertThat(rent.leaseUnits().get(1).share()).as("half garage").isEqualByComparingTo("0.5");
     assertThat(rent.conditionPeriods())
         .extracting(
             ConditionPeriodSummary::conditionPeriodId,
@@ -164,11 +165,14 @@ class LeaseServiceIntegrationTests {
             ConditionPeriodSummary::householdSize)
         .containsExactly(
             tuple(9841L, DateRange.of(LocalDate.of(2025, 1, 1), LocalDate.of(2025, 3, 15)), 2),
-            tuple(9842L, DateRange.from(LocalDate.of(2025, 3, 16)), 2));
+            tuple(9842L, DateRange.from(LocalDate.of(2025, 3, 16)), 3));
     assertThat(rent.parties())
         .as("F-45: all parties with validity, names come from masterdata")
-        .extracting(LeasePartySummary::personId, LeasePartySummary::validTo)
-        .containsExactly(tuple(PERSON_A, null), tuple(9822L, LocalDate.of(2025, 3, 31)));
+        .extracting(
+            LeasePartySummary::personId, LeasePartySummary::role, LeasePartySummary::validTo)
+        .containsExactly(
+            tuple(PERSON_A, PartyRole.MAIN_TENANT, null),
+            tuple(9822L, PartyRole.CO_TENANT, LocalDate.of(2025, 3, 31)));
   }
 
   @Test
@@ -194,6 +198,10 @@ class LeaseServiceIntegrationTests {
   void leaseDetailsEdges() {
     LeaseDetails old = leases.leaseDetailsOfProperty(9802, DateRange.ofYear(2024)).get(0);
     assertThat(old.lease().id()).isEqualTo(OLD);
+    assertThat(old.leaseUnits())
+        .as("open-ended lease unit of an ended lease ends with the lease")
+        .extracting(LeaseUnitSummary::active)
+        .containsExactly(DateRange.of(LocalDate.of(2024, 1, 1), LocalDate.of(2024, 12, 31)));
     assertThat(old.conditionPeriods())
         .as("open condition period of an ended lease ends with the lease")
         .extracting(ConditionPeriodSummary::valid, ConditionPeriodSummary::householdSize)
@@ -204,6 +212,17 @@ class LeaseServiceIntegrationTests {
         .as("only the draft V-L-DRAFT holds a unit there in 2025")
         .isEmpty();
     assertThat(leases.leaseDetailsOfProperty(-1, DateRange.ofYear(2025))).isEmpty();
+    assertThat(leases.leaseDetailsOfProperty(9801, DateRange.from(LocalDate.of(2030, 1, 1))))
+        .as("open-ended period: only parts still running then")
+        .singleElement()
+        .satisfies(d -> {
+          assertThat(d.leaseUnits())
+              .extracting(LeaseUnitSummary::leaseUnitId)
+              .containsExactly(9851L);
+          assertThat(d.conditionPeriods())
+              .extracting(ConditionPeriodSummary::conditionPeriodId)
+              .containsExactly(9842L);
+        });
   }
 
   private static List<Long> ours(List<LeaseSummary> found) {
