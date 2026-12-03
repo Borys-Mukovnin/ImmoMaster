@@ -6,6 +6,7 @@ import de.immomaster.costs.Co2CostService;
 import de.immomaster.costs.CostItemSummary;
 import de.immomaster.costs.CostService;
 import de.immomaster.costs.FuelService;
+import de.immomaster.costs.HeatingCostSplit;
 import de.immomaster.masterdata.PropertyService;
 import de.immomaster.masterdata.PropertySummary;
 import de.immomaster.settlement.SettlementDeadline;
@@ -105,20 +106,24 @@ class SettlementWizardController {
   @PreAuthorize("hasAnyRole('ADMIN', 'CLERK')")
   String create(
       @RequestParam long property,
-      @RequestParam(required = false) Integer year,
+      @RequestParam(required = false) String year,
       RedirectAttributes redirect) {
-    if (year == null) {
-      redirect.addFlashAttribute("error", "Bitte das Abrechnungsjahr angeben.");
+    // Text, so that a value that isn't a year gets a German message instead of a bare 400.
+    Integer settlementYear =
+        year == null || !year.strip().matches("\\d{4}") ? null : Integer.valueOf(year.strip());
+    if (settlementYear == null) {
+      redirect.addFlashAttribute(
+          "error", "Bitte das Abrechnungsjahr als Zahl angeben, z. B. 2025.");
       return "redirect:/settlements?property=" + property;
     }
     long periodId;
     try {
-      periodId = settlements.createPeriod(property, year);
+      periodId = settlements.createPeriod(property, settlementYear);
     } catch (BusinessException e) {
       redirect.addFlashAttribute("error", e.getMessage());
       return "redirect:/settlements?property=" + property;
     }
-    redirect.addFlashAttribute("success", "Abrechnungsperiode " + year + " angelegt.");
+    redirect.addFlashAttribute("success", "Abrechnungsperiode " + settlementYear + " angelegt.");
     return "redirect:/settlements/" + periodId + "/costs";
   }
 
@@ -133,13 +138,16 @@ class SettlementWizardController {
         Money.sum(
                 items.stream()
                     .filter(CostItemSummary::allocatable)
-                    .map(CostItemSummary::amount)
+                    .map(CostItemSummary::allocationAmount)
                     .toList())
             .format());
     model.addAttribute(
         "otherTotal",
         Money.sum(
-                items.stream().filter(i -> !i.allocatable()).map(CostItemSummary::amount).toList())
+                items.stream()
+                    .filter(i -> !i.allocatable())
+                    .map(CostItemSummary::allocationAmount)
+                    .toList())
             .format());
     return "settlement/costs";
   }
@@ -161,8 +169,20 @@ class SettlementWizardController {
     model.addAttribute("readings", List.copyOf(readings.values()));
     model.addAttribute("fuel", fuel.fuelCosts(propertyId, year).orElse(null));
     model.addAttribute("co2", co2.find(propertyId, year).orElse(null));
-    model.addAttribute("heating", costs.heatingCostSplit(propertyId, year).orElse(null));
+    HeatingCostSplit heating = costs.heatingCostSplit(propertyId, year).orElse(null);
+    model.addAttribute("heating", heating);
+    if (heating != null) {
+      model.addAttribute("consumptionShare", percent(heating.heatingConsumptionShare()));
+      model.addAttribute(
+          "baseShare",
+          percent(BigDecimal.valueOf(100).subtract(heating.heatingConsumptionShare())));
+    }
     return "settlement/consumption";
+  }
+
+  /** "70", "62,5": a share without trailing zeros. */
+  private static String percent(BigDecimal value) {
+    return value.stripTrailingZeros().toPlainString().replace('.', ',');
   }
 
   /**
@@ -205,8 +225,16 @@ class SettlementWizardController {
 
   /** A cost item in step 2. */
   record CostRow(
-      String costType, String name, String key, int invoices, String amount, boolean allocatable) {
+      String costType,
+      String name,
+      String key,
+      int invoices,
+      String amount,
+      String factor,
+      String allocationAmount,
+      boolean allocatable) {
 
+    /** The invoice sum, the factor and the allocation amount (R-06) that step 4 allocates. */
     static CostRow of(CostItemSummary i) {
       return new CostRow(
           i.costTypeName() == null ? "–" : i.costTypeName(),
@@ -214,6 +242,8 @@ class SettlementWizardController {
           i.allocationKeyCode() + " – " + i.allocationKeyName(),
           i.invoiceCount(),
           i.amount().format(),
+          percent(i.allocationFactor()),
+          i.allocationAmount().format(),
           i.allocatable());
     }
   }

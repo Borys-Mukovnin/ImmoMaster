@@ -14,7 +14,8 @@
     <caption class="visually-hidden">Kostenpositionen</caption>
     <thead><tr>
       <th scope="col">Kostenart</th><th scope="col">Bezeichnung</th><th scope="col">Umlageschlüssel</th>
-      <th scope="col" class="text-end">Belege</th><th scope="col" class="text-end">Betrag</th>
+      <th scope="col" class="text-end">Belege</th><th scope="col" class="text-end">Belegsumme</th>
+      <th scope="col" class="text-end">Faktor</th><th scope="col" class="text-end">Umlagebetrag</th>
     </tr></thead>
     <tbody>
     <tr th:each="i : ${items}">
@@ -24,12 +25,14 @@
       <td th:text="${i.key}">MSE – Wohnfläche</td>
       <td class="text-end" th:text="${i.invoices}">1</td>
       <td class="text-end" th:text="${i.amount}">1.234,56 €</td>
+      <td class="text-end" th:text="${i.factor}">1</td>
+      <td class="text-end" th:text="${i.allocationAmount}">1.234,56 €</td>
     </tr>
-    <tr th:if="${items.isEmpty()}"><td colspan="5">Für dieses Jahr sind keine Kostenpositionen erfasst.</td></tr>
+    <tr th:if="${items.isEmpty()}"><td colspan="7">Für dieses Jahr sind keine Kostenpositionen erfasst.</td></tr>
     </tbody>
     <tfoot>
-    <tr class="fw-semibold"><td colspan="4">Umlagefähige Kosten</td><td class="text-end" th:text="${allocatableTotal}">11.294,96 €</td></tr>
-    <tr><td colspan="4">Nicht umlagefähige Kosten</td><td class="text-end" th:text="${otherTotal}">0,00 €</td></tr>
+    <tr class="fw-semibold"><td colspan="6">Umlagefähige Kosten</td><td class="text-end" th:text="${allocatableTotal}">11.294,96 €</td></tr>
+    <tr><td colspan="6">Nicht umlagefähige Kosten</td><td class="text-end" th:text="${otherTotal}">0,00 €</td></tr>
     </tfoot>
   </table>
 

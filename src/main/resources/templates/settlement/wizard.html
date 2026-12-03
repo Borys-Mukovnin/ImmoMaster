@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <!--/*
   Frame of the settlement wizard (UC-10, figure 6): progress bar with the 6 steps and the § 556 deadline hint.
-  Needs period, step, propertyName and deadline in the model. Steps not built yet are shown without a link.
+  frame needs period, step, statusLabel, propertyName and deadline in the model. Steps not built yet have no link.
 */-->
 <html lang="de" xmlns:th="http://www.thymeleaf.org">
 <body>
@@ -11,26 +11,30 @@
   <li class="breadcrumb-item active" aria-current="page" th:text="|Schritt ${step} von 6|">Schritt 4 von 6</li>
 </th:block>
 
+<!--/* The 6 steps (figure 6). period is null on step 1 before a period is chosen. */-->
+<nav th:fragment="steps(current, period)" aria-label="Schritte der Abrechnung" class="mb-3">
+  <ol class="settlement-steps list-unstyled d-flex flex-wrap gap-2 mb-0">
+    <li th:each="s : ${ {1, 2, 3, 4, 5, 6} }"
+        th:with="label=${ {'Periode', 'Kosten', 'Verbrauch', 'Berechnen', 'Freigeben', 'Schreiben'}[s - 1] },
+                 url=${period == null} ? null
+                     : (${s == 1} ? @{/settlements(property=${period.propertyId})}
+                     : (${s == 2} ? @{/settlements/{id}/costs(id=${period.id})}
+                     : (${s == 3} ? @{/settlements/{id}/consumption(id=${period.id})} : null)))">
+      <span th:if="${s == current}" class="btn btn-primary" aria-current="step" th:text="|${s} ${label}|">4 Berechnen</span>
+      <a th:if="${s != current and url != null}" th:href="${url}"
+         th:class="${s < current} ? 'btn btn-outline-success' : 'btn btn-outline-primary'"
+         th:text="|${s} ${label}|">1 Periode</a>
+      <span th:if="${s != current and url == null}" class="btn btn-outline-secondary disabled" aria-disabled="true"
+            th:text="|${s} ${label}|">5 Freigeben</span>
+    </li>
+  </ol>
+</nav>
+
 <th:block th:fragment="frame(stepLabel)">
   <div th:replace="~{layout/fragments :: pageHeader(|Betriebskostenabrechnung ${period.year} – ${stepLabel}|,
        |${propertyName} · Status: ${statusLabel}|, ~{})}"></div>
 
-  <nav aria-label="Schritte der Abrechnung" class="mb-3">
-    <ol class="settlement-steps list-unstyled d-flex flex-wrap gap-2 mb-0">
-      <li th:each="s : ${ {1, 2, 3, 4, 5, 6} }"
-          th:with="label=${ {'Periode', 'Kosten', 'Verbrauch', 'Berechnen', 'Freigeben', 'Schreiben'}[s - 1] },
-                   url=${s == 1} ? @{/settlements(property=${period.propertyId})}
-                       : (${s == 2} ? @{/settlements/{id}/costs(id=${period.id})}
-                       : (${s == 3} ? @{/settlements/{id}/consumption(id=${period.id})} : null))">
-        <span th:if="${s == step}" class="btn btn-primary" aria-current="step" th:text="|${s} ${label}|">4 Berechnen</span>
-        <a th:if="${s != step and url != null}" th:href="${url}"
-           th:class="${s < step} ? 'btn btn-outline-success' : 'btn btn-outline-primary'"
-           th:text="|${s} ${label}|">1 Periode</a>
-        <span th:if="${s != step and url == null}" class="btn btn-outline-secondary disabled" aria-disabled="true"
-              th:text="|${s} ${label}|">5 Freigeben</span>
-      </li>
-    </ol>
-  </nav>
+  <nav th:replace="~{settlement/wizard :: steps(${step}, ${period})}"></nav>
 
   <div class="alert alert-warning" role="status" th:if="${deadline != null}"
        th:text="|Hinweis: Die Abrechnungsfrist nach § 556 Abs. 3 BGB endet am ${deadline}.|">

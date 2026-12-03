@@ -31,12 +31,23 @@
       <div class="card h-100"><div class="card-body">
         <h2 id="fuel-heading" class="h5">Brennstoff und CO2</h2>
         <p th:if="${fuel == null}">Kein Stichtagsbestand Brennstoff erfasst.</p>
-        <dl class="row mb-0" th:if="${fuel != null}">
-          <dt class="col-sm-7">Anfangsbestand</dt><dd class="col-sm-5 text-end" th:text="${fuel.openingValue.format()}">0,00 €</dd>
-          <dt class="col-sm-7">Lieferungen</dt><dd class="col-sm-5 text-end" th:text="${fuel.deliveredAmount.format()}">0,00 €</dd>
-          <dt class="col-sm-7">Endbestand (Stichtag)</dt><dd class="col-sm-5 text-end" th:text="${fuel.closingValue.format()}">0,00 €</dd>
-          <dt class="col-sm-7">Brennstoffkosten</dt><dd class="col-sm-5 text-end fw-semibold" th:text="${fuel.fuelCosts.format()}">0,00 €</dd>
-        </dl>
+        <table class="table table-sm mb-0" th:if="${fuel != null}">
+          <thead><tr><th scope="col"></th><th scope="col" class="text-end">Menge</th><th scope="col" class="text-end">Wert</th></tr></thead>
+          <tbody>
+          <tr><th scope="row">Anfangsbestand</th>
+            <td class="text-end" th:text="${#numbers.formatDecimal(fuel.openingQuantity, 1, 'POINT', 3, 'COMMA')}">1.000,000</td>
+            <td class="text-end" th:text="${fuel.openingValue.format()}">0,00 €</td></tr>
+          <tr><th scope="row">Lieferungen</th>
+            <td class="text-end" th:text="${#numbers.formatDecimal(fuel.deliveredQuantity, 1, 'POINT', 3, 'COMMA')}">0,000</td>
+            <td class="text-end" th:text="${fuel.deliveredAmount.format()}">0,00 €</td></tr>
+          <tr><th scope="row">Endbestand (Stichtag)</th>
+            <td class="text-end" th:text="${#numbers.formatDecimal(fuel.closingQuantity, 1, 'POINT', 3, 'COMMA')}">0,000</td>
+            <td class="text-end" th:text="${fuel.closingValue.format()}">0,00 €</td></tr>
+          <tr class="fw-semibold"><th scope="row">Verbrauch / Brennstoffkosten</th>
+            <td class="text-end" th:text="${#numbers.formatDecimal(fuel.consumption, 1, 'POINT', 3, 'COMMA')}">0,000</td>
+            <td class="text-end" th:text="${fuel.fuelCosts.format()}">0,00 €</td></tr>
+          </tbody>
+        </table>
         <p class="mt-3 mb-0" th:if="${co2 == null}">Keine CO2-Kosten erfasst.</p>
         <dl class="row mt-3 mb-0" th:if="${co2 != null}">
           <dt class="col-sm-7">CO2-Kosten</dt><dd class="col-sm-5 text-end" th:text="${co2.amount.format()}">0,00 €</dd>
@@ -53,9 +64,9 @@
       <p class="mb-0" th:if="${heating == null}">Die Heizkosten lassen sich noch nicht aufteilen. Bitte Brennstoff und Heizkostenanteil erfassen.</p>
       <dl class="row mb-0" th:if="${heating != null}">
         <dt class="col-sm-4">Heizkosten gesamt</dt><dd class="col-sm-8" th:text="${heating.heatingCosts.format()}">2.689,53 €</dd>
-        <dt class="col-sm-4" th:text="|Verbrauchsanteil (${#numbers.formatDecimal(heating.heatingConsumptionShare, 1, 'POINT', 0, 'COMMA')} %)|">Verbrauchsanteil (70 %)</dt>
+        <dt class="col-sm-4" th:text="|Verbrauchsanteil (${consumptionShare} %)|">Verbrauchsanteil (70 %)</dt>
         <dd class="col-sm-8" th:text="${heating.consumptionCosts.format()}">1.882,67 €</dd>
-        <dt class="col-sm-4" th:text="|Grundkosten (${heating.baseCostAllocationKey})|">Grundkosten (NHN)</dt>
+        <dt class="col-sm-4" th:text="|Grundkosten (${baseShare} %, Schlüssel ${heating.baseCostAllocationKey})|">Grundkosten (30 %, Schlüssel NHN)</dt>
         <dd class="col-sm-8" th:text="${heating.baseCosts.format()}">806,86 €</dd>
       </dl>
     </div>

@@ -5,7 +5,6 @@ import static org.hamcrest.Matchers.allOf;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.not;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
@@ -75,6 +74,11 @@ class SettlementWizardPagesTests {
   }
 
   private static CostItemSummary item(String name, String amount, boolean allocatable) {
+    return item(name, amount, allocatable, BigDecimal.ONE);
+  }
+
+  private static CostItemSummary item(
+      String name, String amount, boolean allocatable, BigDecimal factor) {
     return new CostItemSummary(
         1,
         PROPERTY,
@@ -91,7 +95,7 @@ class SettlementWizardPagesTests {
         "NHN",
         "Wohnfläche",
         AllocationMethod.NHN,
-        BigDecimal.ONE,
+        factor,
         2,
         Money.of(amount));
   }
@@ -108,7 +112,9 @@ class SettlementWizardPagesTests {
                         containsString("Assistentenhaus"),
                         containsString("Altbau (deaktiviert)"),
                         containsString("noch keine Abrechnungsperiode angelegt"),
-                        containsString("Periode anlegen (Kalenderjahr)"))));
+                        containsString("Periode anlegen (Kalenderjahr)"),
+                        containsString("aria-current=\"step\">1 Periode"),
+                        containsString("aria-disabled=\"true\">2 Kosten"))));
 
     mvc.perform(
             post("/settlements")
@@ -229,10 +235,11 @@ class SettlementWizardPagesTests {
                         containsString("WVZ_W"),
                         containsString("14,500"),
                         containsString("2.000,00 €"),
+                        containsString("2.500,000"),
                         containsString("120,00 €"),
                         containsString("Verbrauchsanteil (70 %)"),
                         containsString("2.689,53 €"),
-                        containsString("Grundkosten (NHN)"))));
+                        containsString("Grundkosten (30 %, Schlüssel NHN)"))));
   }
 
   @Test
@@ -247,6 +254,7 @@ class SettlementWizardPagesTests {
                         containsString("Keine Verbrauchswerte erfasst."),
                         containsString("Kein Stichtagsbestand Brennstoff erfasst."),
                         containsString("Keine CO2-Kosten erfasst."),
+                        containsString("Die Heizkosten lassen sich noch nicht aufteilen."),
                         not(containsString("Abrechnungsfrist")))));
   }
 
@@ -268,9 +276,65 @@ class SettlementWizardPagesTests {
   }
 
   @Test
+  @DisplayName("UC-10 step 2: the allocation amount (invoices × factor, R-06) makes up the total")
+  void allocationFactor() throws Exception {
+    long id = period();
+    when(costs.costItems(PROPERTY, YEAR))
+        .thenReturn(List.of(item("Hauswart", "1000", true, new BigDecimal("0.5"))));
+    mvc.perform(get("/settlements/{id}/costs", id).with(CLERK))
+        .andExpect(
+            content()
+                .string(
+                    allOf(
+                        containsString("1.000,00 €"),
+                        containsString(">0,5<"),
+                        containsString("500,00 €"))));
+  }
+
+  @Test
+  @DisplayName("UC-10: steps 4 to 6 are shown but not linked yet; steps 1 to 3 are")
+  void progressBar() throws Exception {
+    long id = period();
+    mvc.perform(get("/settlements/{id}/consumption", id).with(CLERK))
+        .andExpect(
+            content()
+                .string(
+                    allOf(
+                        containsString("href=\"/settlements/" + id + "/costs\""),
+                        containsString(">2 Kosten</a>"),
+                        containsString("aria-current=\"step\">3 Verbrauch"),
+                        containsString("aria-disabled=\"true\">4 Berechnen"),
+                        containsString("aria-disabled=\"true\">6 Schreiben"))));
+  }
+
+  @Test
+  @DisplayName("F-40: a missing or invalid year gets a German message; ADMIN may create a period")
+  void yearInput() throws Exception {
+    for (String year : new String[] {"", "abc", "20251"}) {
+      mvc.perform(
+              post("/settlements")
+                  .with(user("a").roles("ADMIN"))
+                  .with(csrf())
+                  .param("property", "7801")
+                  .param("year", year))
+          .andExpect(redirectedUrl("/settlements?property=7801"))
+          .andExpect(
+              flash()
+                  .attribute("error", "Bitte das Abrechnungsjahr als Zahl angeben, z. B. 2025."));
+    }
+    mvc.perform(
+            post("/settlements")
+                .with(user("a").roles("ADMIN"))
+                .with(csrf())
+                .param("property", "7801")
+                .param("year", "2024"))
+        .andExpect(status().is3xxRedirection());
+    assertThat(settlements.findPeriod(PROPERTY, 2024)).isPresent();
+  }
+
+  @Test
   @DisplayName("UC-10: an unknown period is not found")
   void unknownPeriod() throws Exception {
-    when(costs.costItems(anyLong(), org.mockito.ArgumentMatchers.anyInt())).thenReturn(List.of());
     mvc.perform(get("/settlements/{id}/costs", 999_999).with(CLERK))
         .andExpect(status().isNotFound());
   }

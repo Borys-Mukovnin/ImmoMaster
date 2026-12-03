@@ -11,6 +11,7 @@
   <th:block th:with="subtitle=${property != null} ? |${property.name} · Schritt 1 von 6: Periode wählen oder anlegen| : null">
     <div th:replace="~{layout/fragments :: pageHeader('Betriebskostenabrechnung', ${subtitle}, ~{})}"></div>
   </th:block>
+  <nav th:replace="~{settlement/wizard :: steps(1, null)}"></nav>
   <div th:replace="~{layout/fragments :: messages}"></div>
 
   <form method="get" th:action="@{/settlements}" class="row g-2 align-items-end mb-3" aria-label="Auswahl">
