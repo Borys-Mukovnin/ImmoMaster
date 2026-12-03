@@ -66,7 +66,7 @@ WVZ, FEST, BetrKV …) **stay as they are**.
 | Vertragsart (Wohnraum, Garage/Stellplatz) | `LeaseType` {`RESIDENTIAL`, `GARAGE_PARKING`} | |
 | Beginn / Ende | `startDate` / `endDate` | `endDate == null` → open-ended |
 | Kündigungsfrist (Monate) | `noticePeriodMonths` | |
-| Kündigung / Kündigungszugang / Kündigender | `Termination` / `receivedOn` / `terminatedBy` | |
+| Kündigung / Kündigungszugang / Kündigender | `Termination` / `receivedOn` / `terminatedBy` (`TerminatingParty` {`TENANT`, `LANDLORD`}) | |
 | Vertragspartei | `LeaseParty` / `lease_party` | |
 | Hauptmieter / Mitmieter | `PartyRole` {`MAIN_TENANT`, `CO_TENANT`} | |
 | Vertragsposition | `LeaseUnit` / `lease_unit` | links lease ↔ rental unit, `share` 0 < a ≤ 1 |

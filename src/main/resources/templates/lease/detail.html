@@ -12,6 +12,9 @@
 <th:block th:fragment="actions">
   <a class="btn btn-primary" sec:authorize="hasAnyRole('ADMIN','CLERK')" th:if="${!lease.draft and current != null}"
      th:href="@{/leases/{id}/conditions/new(id=${lease.id})}">Änderung ab Datum</a>
+  <a class="btn btn-outline-primary" sec:authorize="hasAnyRole('ADMIN','CLERK')" th:if="${terminable}"
+     th:href="@{/leases/{id}/termination(id=${lease.id})}"
+     th:text="${termination == null} ? 'Kündigung erfassen' : 'Kündigung ändern'">Kündigung erfassen</a>
 </th:block>
 <th:block th:fragment="content">
   <div th:replace="~{layout/fragments :: pageHeader(${'Mietvertrag ' + lease.leaseNumber},
@@ -27,6 +30,12 @@
       <div class="card h-100"><div class="card-body">
         <h2 id="parties-heading" class="h5">Vertrag</h2>
         <dl class="row mb-0">
+          <dt class="col-sm-4">Status</dt>
+          <dd class="col-sm-8"><span th:text="${status}">aktiv</span></dd>
+          <th:block th:if="${termination != null}">
+            <dt class="col-sm-4">Kündigung</dt>
+            <dd class="col-sm-8" th:text="${termination}">durch Mieter, Zugang am 05.04.2027, zum 31.07.2027</dd>
+          </th:block>
           <dt class="col-sm-4">Liegenschaft</dt>
           <dd class="col-sm-8" th:text="${propertyName ?: '–'}">Haus</dd>
           <dt class="col-sm-4">Mieter</dt>

@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="de" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layout/main :: page(${'Kündigung · ' + lease.leaseNumber}, 'leases', ~{::crumbs}, ~{}, ~{::content})}">
+<body>
+<th:block th:fragment="crumbs">
+  <li class="breadcrumb-item"><a th:href="@{/leases}">Mietverträge</a></li>
+  <li class="breadcrumb-item"><a th:href="@{/leases/{id}(id=${lease.id})}" th:text="${lease.leaseNumber}">V-2025-001</a></li>
+  <li class="breadcrumb-item active" aria-current="page">Kündigung</li>
+</th:block>
+<th:block th:fragment="content">
+  <div th:replace="~{layout/fragments :: pageHeader('Kündigung erfassen',
+       |${lease.leaseNumber} · ${leaseType} · ${term}|, ~{})}"></div>
+
+  <div th:if="${error}" class="alert alert-danger" role="alert">
+    <span th:text="${error}">Fehler</span>
+    <a th:if="${reload != null}" th:href="@{/leases/{id}/termination(id=${lease.id})}">Aktuellen Stand neu laden</a>
+  </div>
+  <div class="alert alert-info" role="status" th:if="${proposal}" th:text="${proposal}">Vorschlag</div>
+
+  <p class="text-body-secondary">Das System schlägt das Vertragsende nach § 573c Abs. 1 BGB vor: Zugang bis zum
+    3. Werktag eines Monats (Montag bis Samstag, ohne bundesweite Feiertage) beendet den Vertrag zum Ablauf des
+    übernächsten Monats, sonst einen Monat später. Kündigt der Vermieter eine Wohnung, verlängert sich die Frist nach
+    5 Jahren um 3 und nach 8 Jahren um 6 Monate. Das Vertragsende kann überschrieben werden; bleibt es leer, gilt
+    der Vorschlag. Ab dem Tag nach dem Vertragsende sind die Einheiten frei.</p>
+
+  <section class="card mb-4" aria-labelledby="termination-heading">
+    <div class="card-body">
+      <h2 id="termination-heading" class="h5">Kündigung</h2>
+      <form method="post" th:object="${form}" novalidate
+            th:action="@{/leases/{id}/termination(id=${lease.id})}">
+        <input type="hidden" th:field="*{version}">
+        <div class="row g-3">
+          <div class="col-md-4">
+            <label for="receivedOn" class="form-label">Zugang der Kündigung *</label>
+            <input type="date" id="receivedOn" th:field="*{receivedOn}" required class="form-control"
+                   th:errorclass="is-invalid" aria-describedby="receivedOn-error">
+            <div th:replace="~{layout/fragments :: fieldError('receivedOn')}"></div>
+          </div>
+          <div class="col-md-4">
+            <label for="terminatedBy" class="form-label">Kündigender *</label>
+            <select id="terminatedBy" th:field="*{terminatedBy}" required class="form-select"
+                    th:errorclass="is-invalid" aria-describedby="terminatedBy-error">
+              <option value="">Bitte wählen</option>
+              <option th:each="p : ${parties}" th:value="${p.key}" th:text="${p.value}">Mieter</option>
+            </select>
+            <div th:replace="~{layout/fragments :: fieldError('terminatedBy')}"></div>
+          </div>
+          <div class="col-md-4">
+            <label for="endDate" class="form-label">Vertragsende</label>
+            <input type="date" id="endDate" th:field="*{endDate}" class="form-control"
+                   th:errorclass="is-invalid" aria-describedby="endDate-error endDate-help">
+            <div id="endDate-help" class="form-text">Leer lassen, um den Vorschlag zu übernehmen.</div>
+            <div th:replace="~{layout/fragments :: fieldError('endDate')}"></div>
+          </div>
+        </div>
+        <div class="mt-4 d-flex gap-2">
+          <button type="submit" name="action" value="save" class="btn btn-primary">Kündigung speichern</button>
+          <button type="submit" name="action" value="propose" class="btn btn-outline-primary">Vertragsende vorschlagen</button>
+          <a class="btn btn-link" th:href="@{/leases/{id}(id=${lease.id})}">Abbrechen</a>
+        </div>
+      </form>
+    </div>
+  </section>
+</th:block>
+</body>
+</html>

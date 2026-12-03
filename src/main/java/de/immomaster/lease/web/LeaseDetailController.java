@@ -19,11 +19,13 @@ import de.immomaster.lease.LeaseDetails;
 import de.immomaster.lease.LeasePartySummary;
 import de.immomaster.lease.LeaseSaveResult;
 import de.immomaster.lease.LeaseService;
+import de.immomaster.lease.LeaseStatus;
 import de.immomaster.lease.LeaseSummary;
 import de.immomaster.lease.LeaseType;
 import de.immomaster.lease.LeaseUnitSummary;
 import de.immomaster.lease.PartyRole;
 import de.immomaster.lease.RentComponentType;
+import de.immomaster.lease.TerminationService;
 import de.immomaster.lease.internal.LeaseVersionQuery;
 import de.immomaster.masterdata.PersonService;
 import de.immomaster.masterdata.PersonSummary;
@@ -78,6 +80,14 @@ class LeaseDetailController {
           DepositType.CASH, "Barkaution",
           DepositType.DEPOSIT_ACCOUNT, "Kautionskonto",
           DepositType.GUARANTEE, "Bürgschaft");
+  static final Map<LeaseStatus, String> STATUS_LABELS =
+      Map.of(
+          LeaseStatus.DRAFT, "Entwurf",
+          LeaseStatus.FUTURE, "zukünftig",
+          LeaseStatus.ACTIVE, "aktiv",
+          LeaseStatus.TERMINATED, "gekündigt",
+          LeaseStatus.ENDED, "beendet",
+          LeaseStatus.ANONYMIZED, "anonymisiert");
   static final Map<PartyRole, String> ROLE_LABELS =
       Map.of(PartyRole.MAIN_TENANT, "Hauptmieter", PartyRole.CO_TENANT, "Mitmieter");
 
@@ -88,6 +98,7 @@ class LeaseDetailController {
   private final RentalUnitService rentalUnits;
   private final PersonService persons;
   private final LeaseVersionQuery versions;
+  private final TerminationService terminations;
   private final Clock clock;
 
   LeaseDetailController(
@@ -98,6 +109,7 @@ class LeaseDetailController {
       RentalUnitService rentalUnits,
       PersonService persons,
       LeaseVersionQuery versions,
+      TerminationService terminations,
       ObjectProvider<Clock> clock) {
     this.leases = leases;
     this.changes = changes;
@@ -106,6 +118,7 @@ class LeaseDetailController {
     this.rentalUnits = rentalUnits;
     this.persons = persons;
     this.versions = versions;
+    this.terminations = terminations;
     this.clock = clock.getIfAvailable(() -> Clock.system(BERLIN));
   }
 
@@ -120,7 +133,29 @@ class LeaseDetailController {
         "history", history.reversed().stream().map(p -> PeriodView.of(p, unitLabels)).toList());
     model.addAttribute("deposit", deposits.deposit(leaseId).map(DepositView::of).orElse(null));
     model.addAttribute("depositEditable", deposits.depositEditable(leaseId));
+    addStatus(model, leaseId);
     return "lease/detail";
+  }
+
+  /** The status today (spec 2.3.3) and the termination, if any (F-13). */
+  private void addStatus(Model model, long leaseId) {
+    LeaseStatus status =
+        terminations.statusOf(leaseId, LocalDate.now(clock)).orElse(LeaseStatus.DRAFT);
+    model.addAttribute("status", STATUS_LABELS.get(status));
+    model.addAttribute(
+        "terminable", status != LeaseStatus.DRAFT && status != LeaseStatus.ANONYMIZED);
+    model.addAttribute(
+        "termination",
+        terminations
+            .terminationOf(leaseId)
+            .map(t ->
+                "durch "
+                    + LeaseTerminationController.PARTY_LABELS.get(t.terminatedBy())
+                    + ", Zugang am "
+                    + t.receivedOn().format(GERMAN_DATE)
+                    + ", zum "
+                    + t.endDate().format(GERMAN_DATE))
+            .orElse(null));
   }
 
   @GetMapping("/leases/{leaseId}/deposit")
