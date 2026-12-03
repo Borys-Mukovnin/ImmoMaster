@@ -1,6 +1,6 @@
 ---
 name: implement-issue
-description: Implement one GitHub issue end to end following the team workflow (claim, worktree branch, spec lookup, implement inside the module, tests, verify, draft PR, self-review). Use when asked to work on / implement / pick up an issue number.
+description: Implement one GitHub issue end to end following the team workflow (claim, worktree branch, spec lookup, implement inside the module, tests, verify, draft PR, self-review, merge). Use when asked to work on / implement / pick up an issue number.
 argument-hint: <issue-number>
 ---
 
@@ -54,10 +54,11 @@ Fix failures at the cause. Never skip/disable tests or weaken `ModularityTests`/
 ## 7. Self-review
 Run the `spec-checker` subagent (issue number + diff) and the `pr-reviewer` subagent. Fix real findings.
 
-## 8. PR
+## 8. PR & merge
 - Push, open a **draft** PR with the template filled (`Closes #$ARGUMENTS`, IDs, how tested).
-- When CI is green: `gh pr ready <nr>`. Review is optional (workflow.md §6): ask the user whether to merge now
-  or to request a review first (then set issue label `status:review`, remove `status:in-progress`).
-- Report to the user: PR link, what was done, open points, anything that needs a human decision.
+- When CI is green: `gh pr ready <nr>`, then merge and check the merge as described in workflow.md §6 (PR merged,
+  issue closed, CI on `main` green). Don't ask first. Exceptions: the user said not to merge or wants a review
+  (then set issue label `status:review`, remove `status:in-progress`), or the PR needs the architecture owner's approval.
+- Report to the user: PR link, merge and CI result on `main`, what was done, open points, anything that needs a human decision.
 
 If you must stop before finishing, use the `handoff` skill.
