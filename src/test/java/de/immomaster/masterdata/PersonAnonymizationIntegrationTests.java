@@ -64,10 +64,24 @@ class PersonAnonymizationIntegrationTests {
     List<Map<String, Object>> history = history(id);
     assertThat(history).as("created, changed, anonymized").hasSize(3);
     assertThat(history).allSatisfy(revision -> assertNoPersonalData(revision, id));
-    assertThat(history)
-        .as("F-81: who changed the person stays traceable")
-        .extracting(revision -> revision.get("created_by"))
-        .containsOnly("admin");
+    assertThat(history.get(1).get("modified_by")).as("F-81: who changed it").isEqualTo("admin");
+    assertThat(history.get(1).get("modified_at")).as("F-81: and when").isNotNull();
+    assertThat(revisionUsers(id)).containsExactly("admin", "admin", "admin");
+  }
+
+  @Test
+  @DisplayName("F-82: changes earlier in the same transaction leave no personal data either")
+  void sameTransaction() {
+    long id = create("M-11", "Mieter11");
+    long version = version(id);
+
+    transaction.executeWithoutResult(status -> {
+      persons.update(id, tenant("M-11a", "Mieter11-Neu"), version);
+      persons.anonymize(id, RUN_DAY);
+    });
+
+    assertNoPersonalData(jdbc.queryForMap("SELECT * FROM person WHERE id = ?", id), id);
+    assertThat(history(id)).isNotEmpty().allSatisfy(revision -> assertNoPersonalData(revision, id));
   }
 
   @Test
@@ -163,6 +177,7 @@ class PersonAnonymizationIntegrationTests {
     assertThat(history).as("created, deleted").hasSize(2);
     assertThat(history.getFirst()).containsEntry("last_name", "Anonymisiert");
     assertThat(history).allSatisfy(revision -> assertNoPersonalData(revision, id));
+    assertThat(revisionUsers(id)).as("F-81: who deleted it").containsExactly("admin", "admin");
   }
 
   @Test
@@ -204,6 +219,14 @@ class PersonAnonymizationIntegrationTests {
 
   private List<Map<String, Object>> history(long id) {
     return jdbc.queryForList("SELECT * FROM person_aud WHERE id = ? ORDER BY rev", id);
+  }
+
+  private List<String> revisionUsers(long id) {
+    return jdbc.queryForList(
+        "SELECT r.username FROM person_aud p JOIN revinfo r ON r.rev = p.rev WHERE p.id = ?"
+            + " ORDER BY p.rev",
+        String.class,
+        id);
   }
 
   private long version(long id) {

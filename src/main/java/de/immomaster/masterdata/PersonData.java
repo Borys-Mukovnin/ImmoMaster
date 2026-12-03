@@ -18,7 +18,8 @@ import java.util.Locale;
  * number of an ID card, only who verified the identity and when (E-12).
  *
  * @param personNumber unique business key (Personennummer), ignoring case. {@code null} generates
- *     one for a new person and keeps the current one of an existing person
+ *     one for a new person and keeps the current one of an existing person. "ANONYM-" is reserved
+ *     for anonymized persons, so the deletion run never finds its placeholder taken (F-82)
  * @param salutation "Frau" or "Herr"; any other text, or {@code null}, leads to a neutral letter
  *     salutation
  * @param title academic title, e.g. "Dr.", optional
@@ -44,6 +45,9 @@ public record PersonData(
         @Pattern(
             regexp = "[^|;]*",
             message = "Die Personennummer darf kein „|“ und kein „;“ enthalten.")
+        @Pattern(
+            regexp = "(?i)(?!ANONYM-).*",
+            message = "Nummern mit „ANONYM-“ sind für anonymisierte Personen reserviert.")
         String personNumber,
     @Size(max = 30, message = "Die Anrede darf höchstens 30 Zeichen lang sein.") String salutation,
     @Size(max = 50, message = "Der Titel darf höchstens 50 Zeichen lang sein.") String title,

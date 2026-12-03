@@ -23,9 +23,13 @@ only as long as the data it belongs to, and that logins in it stay. Lease follow
 - **Deleting** a person without a lease clears the history in the same way and at once. The deletion run finds its
   candidates through ended leases, so it would never reach these persons.
 - **The person number** is replaced by `ANONYM-<id>`. The old number could lead back to the person, e.g. through import
-  files. No other table refers to it.
+  files. No other table refers to it. Nobody else can be given a number starting with `ANONYM-`.
 
 ## Consequences
-- After anonymizing or deleting, the old values can't be restored, except from a backup.
+- After anonymizing or deleting, the old values can't be restored, except from a backup. This also applies when a clerk
+  deletes a person without a lease.
+- The old person number is free again. Importing an old `personen.csv` once more would create the person anew, so old
+  import files must be deleted after the migration.
+- Not covered here: payer IBAN and remittance text of payments in `ledger` (see #182).
 - A new personal field in `person` must be added to `Person.anonymize` and `PersonRepository.anonymizeHistory`. A test
-  fails if it is forgotten.
+  fails if it is forgotten, provided its sample person has a value in the new field.

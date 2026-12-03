@@ -53,7 +53,8 @@ public interface PersonService {
   List<PersonSummary> search(String query, int limit);
 
   /**
-   * Finds a person by the business key (Personennummer), ignoring case, anonymized or not.
+   * Finds a person by the business key (Personennummer), ignoring case. Anonymized persons have
+   * lost their original number (F-82).
    *
    * @param personNumber the number; surrounding spaces are ignored
    * @return the person, or empty if no person has this number
