@@ -1,6 +1,7 @@
 package de.immomaster.reporting.web;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 
 import de.immomaster.common.Money;
 import de.immomaster.reporting.DashboardFigures;
@@ -41,7 +42,9 @@ class UpcomingDatesTest {
   }
 
   private static SettlementDeadline deadline(long property, int year, LocalDate date) {
-    return new SettlementDeadline(property, year, null, SettlementStatus.OPEN, date, false, false);
+    // As the service reports it on 28.02.2026.
+    return new SettlementDeadline(
+        property, year, null, SettlementStatus.OPEN, date, false, date.isBefore(FEB_28));
   }
 
   @Test
@@ -57,12 +60,9 @@ class UpcomingDatesTest {
     assertThat(entries)
         .extracting(Entry::dateText, Entry::title, Entry::detail)
         .containsExactly(
-            org.assertj.core.groups.Tuple.tuple(
-                "01.03.2026", "Automatische Sollstellung März", "6 Verträge · 4.160,00 €"),
-            org.assertj.core.groups.Tuple.tuple(
-                "01.03.2026", "Monatlicher Löschlauf", "Vorschlagsliste prüfen (3.7)"),
-            org.assertj.core.groups.Tuple.tuple(
-                "31.12.2026", "Frist Betriebskostenabrechnung 2025", "§ 556 Abs. 3 BGB"));
+            tuple("01.03.2026", "Automatische Sollstellung März", "6 Verträge · 4.160,00 €"),
+            tuple("01.03.2026", "Monatlicher Löschlauf", "Vorschlagsliste prüfen (3.7)"),
+            tuple("31.12.2026", "Frist Betriebskostenabrechnung 2025", "§ 556 Abs. 3 BGB"));
   }
 
   @Test
@@ -74,10 +74,8 @@ class UpcomingDatesTest {
     assertThat(entries)
         .extracting(Entry::dateText, Entry::title, Entry::detail)
         .containsExactly(
-            org.assertj.core.groups.Tuple.tuple(
-                "01.01.2027", "Automatische Sollstellung Januar", "1 Vertrag · 850,00 €"),
-            org.assertj.core.groups.Tuple.tuple(
-                "01.01.2027", "Monatlicher Löschlauf", "Vorschlagsliste prüfen (3.7)"));
+            tuple("01.01.2027", "Automatische Sollstellung Januar", "1 Vertrag · 850,00 €"),
+            tuple("01.01.2027", "Monatlicher Löschlauf", "Vorschlagsliste prüfen (3.7)"));
   }
 
   @Test

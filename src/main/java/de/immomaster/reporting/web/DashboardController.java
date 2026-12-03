@@ -170,7 +170,7 @@ class DashboardController {
    * its property.
    */
   private void addUpcomingDates(Long propertyId, LocalDate date, Model model) {
-    LocalDate nextCharge = date.withDayOfMonth(1).plusMonths(1);
+    LocalDate nextCharge = UpcomingDates.nextFirst(date);
     LongFunction<String> names = null;
     if (propertyId == null) {
       Map<Long, String> byId =

@@ -15,10 +15,11 @@ import java.util.function.LongFunction;
  * (F-20), the next monthly deletion run (3.7) and the settlement deadlines (F-47), at most {@link
  * #MAX} entries ordered by date.
  *
- * <p>Both jobs run on the 1st of a month (cron in {@code config/ledger.yml} and {@code
- * config/admin.yml}), so the next run is always the 1st of the month after the reference date.
- * Meter readings due from the metering service ("WVZ-Werte erfassen") are left out: no module
- * provides that date yet.
+ * <p>The dates follow the spec, not the cron expressions: the monthly charge is due on the 1st
+ * (F-20, 3.3.2; the job itself runs daily and catches up missing months) and figure 7 shows the
+ * monthly deletion run (3.7) on the same day. The deletion-run entry is a fixed reminder; the
+ * proposal list it refers to comes with F-82 (#43). Meter readings due from the metering service
+ * ("WVZ-Werte erfassen") are left out: no module provides that date yet.
  */
 final class UpcomingDates {
 
@@ -29,6 +30,11 @@ final class UpcomingDates {
 
   /** One line of the card. */
   record Entry(LocalDate date, String dateText, String title, String detail) {}
+
+  /** The day of the next monthly charge and deletion run: always the 1st of the next month. */
+  static LocalDate nextFirst(LocalDate referenceDate) {
+    return referenceDate.withDayOfMonth(1).plusMonths(1);
+  }
 
   /**
    * Builds the entries.
@@ -45,7 +51,7 @@ final class UpcomingDates {
       DashboardFigures nextCharge,
       List<SettlementDeadline> deadlines,
       LongFunction<String> propertyName) {
-    LocalDate firstOfNextMonth = referenceDate.withDayOfMonth(1).plusMonths(1);
+    LocalDate firstOfNextMonth = nextFirst(referenceDate);
     List<Entry> entries = new ArrayList<>();
     if (nextCharge.activeLeases() > 0) {
       entries.add(
@@ -60,7 +66,7 @@ final class UpcomingDates {
     }
     entries.add(entry(firstOfNextMonth, "Monatlicher Löschlauf", "Vorschlagsliste prüfen (3.7)"));
     deadlines.stream()
-        .filter(d -> !d.deadline().isBefore(referenceDate))
+        .filter(d -> !d.expired())
         .map(d -> {
           String name = propertyName == null ? null : propertyName.apply(d.propertyId());
           return entry(

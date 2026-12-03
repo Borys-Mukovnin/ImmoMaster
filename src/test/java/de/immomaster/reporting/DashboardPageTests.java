@@ -210,6 +210,31 @@ class DashboardPageTests {
   }
 
   @Test
+  @DisplayName(
+      "F-60: with all properties each deadline names its property; a deadline on the 1st"
+          + " follows charge and deletion run")
+  void upcomingDatesAllProperties() throws Exception {
+    PropertySummary other = new PropertySummary(9002L, "Parkweg 2", ADDRESS, true);
+    when(properties.findAll()).thenReturn(List.of(REFERENCE, other));
+    when(deadlines.deadlines(null, DATE))
+        .thenReturn(
+            List.of(
+                new SettlementDeadline(
+                    9002L, 2024, 77L, SettlementStatus.OPEN, LocalDate.of(2026, 3, 1), true, false),
+                new SettlementDeadline(
+                    9001L, 2025, null, null, LocalDate.of(2026, 12, 31), false, false)));
+
+    String html = page("/dashboard?referenceDate=2026-02-28", "MANAGEMENT");
+
+    assertThat(html)
+        .contains("§ 556 Abs. 3 BGB · Parkweg 2", "§ 556 Abs. 3 BGB · Fachinformatikerstraße 31");
+    assertThat(html.indexOf("Monatlicher Löschlauf"))
+        .isLessThan(html.indexOf("Frist Betriebskostenabrechnung 2024"));
+    assertThat(html.indexOf("Frist Betriebskostenabrechnung 2024"))
+        .isLessThan(html.indexOf("Frist Betriebskostenabrechnung 2025"));
+  }
+
+  @Test
   @DisplayName("F-60: reference date defaults to today; 'all properties' without a property ID")
   void defaultsToTodayAndAllProperties() throws Exception {
     String html = page("/dashboard", "MANAGEMENT");
