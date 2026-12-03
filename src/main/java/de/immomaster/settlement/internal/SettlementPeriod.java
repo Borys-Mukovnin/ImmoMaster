@@ -10,6 +10,9 @@ import jakarta.persistence.Table;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.Objects;
+import java.util.Set;
+import java.util.SortedSet;
+import java.util.TreeSet;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.envers.Audited;
 import org.hibernate.type.SqlTypes;
@@ -52,6 +55,16 @@ public class SettlementPeriod extends SettlementEntity {
 
   @Column(name = "control_totals_passed", nullable = false)
   private boolean controlTotalsPassed;
+
+  /** Confirmed pre-check warning keys (F-41), one per line, sorted; null if none. */
+  @Column(name = "precheck_confirmed_warnings")
+  private String precheckConfirmedWarnings;
+
+  @Column(name = "precheck_confirmed_by", length = 100)
+  private String precheckConfirmedBy;
+
+  @Column(name = "precheck_confirmed_at")
+  private Instant precheckConfirmedAt;
 
   protected SettlementPeriod() {}
 
@@ -177,5 +190,50 @@ public class SettlementPeriod extends SettlementEntity {
     this.releasedBy = Objects.requireNonNull(by, "by");
     this.releaseNumber++;
     return releaseNumber;
+  }
+
+  /**
+   * Returns the pre-check warnings the user confirmed (F-41).
+   *
+   * @return the confirmed warning keys, sorted; empty if none
+   */
+  public SortedSet<String> getPrecheckConfirmedWarnings() {
+    SortedSet<String> keys = new TreeSet<>();
+    if (precheckConfirmedWarnings != null) {
+      precheckConfirmedWarnings.lines().filter(k -> !k.isBlank()).forEach(keys::add);
+    }
+    return keys;
+  }
+
+  public String getPrecheckConfirmedBy() {
+    return precheckConfirmedBy;
+  }
+
+  public Instant getPrecheckConfirmedAt() {
+    return precheckConfirmedAt;
+  }
+
+  /**
+   * Replaces the confirmed pre-check warnings (F-41).
+   *
+   * @param warningKeys the confirmed warning keys; empty removes all confirmations
+   * @param at when the user confirmed
+   * @param by login of the user
+   * @throws IllegalStateException if the period is locked (F-46)
+   * @throws IllegalArgumentException if a key is blank or contains a line break
+   */
+  public void confirmPrecheckWarnings(Set<String> warningKeys, Instant at, String by) {
+    if (status.isLocked()) {
+      throw new IllegalStateException("period is locked, status " + status);
+    }
+    SortedSet<String> keys = new TreeSet<>(warningKeys);
+    for (String key : keys) {
+      if (key.isBlank() || key.lines().count() != 1) {
+        throw new IllegalArgumentException("invalid warning key: " + key);
+      }
+    }
+    this.precheckConfirmedWarnings = keys.isEmpty() ? null : String.join("\n", keys);
+    this.precheckConfirmedAt = Objects.requireNonNull(at, "at");
+    this.precheckConfirmedBy = Objects.requireNonNull(by, "by");
   }
 }
