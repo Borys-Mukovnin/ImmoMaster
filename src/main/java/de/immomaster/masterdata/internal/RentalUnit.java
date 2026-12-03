@@ -74,6 +74,24 @@ public class RentalUnit extends MasterdataEntity {
     return propertyId;
   }
 
+  UnitType getUnitType() {
+    return unitType;
+  }
+
+  /** The row of the list across properties. */
+  RentalUnitListRow toListRow(Property property) {
+    return new RentalUnitListRow(
+        getId(),
+        propertyId,
+        property.toSummary().name(),
+        code,
+        unitType,
+        location,
+        livingArea,
+        rentableFrom,
+        rentableUntil);
+  }
+
   RentalUnitSummary toSummary(List<UnitBlockSummary> blocks) {
     return new RentalUnitSummary(
         getId(),

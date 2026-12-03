@@ -119,6 +119,21 @@ public class Property extends MasterdataEntity {
         getId(), name, new Address(street, houseNumber, postalCode, city), active);
   }
 
+  /**
+   * The row of the property list; {@code statistics} is {@code null} for a property without units.
+   */
+  PropertyListRow toListRow(UnitStatistics statistics) {
+    UnitStatistics counted = statistics == null ? UnitStatistics.NONE : statistics;
+    return new PropertyListRow(
+        getId(),
+        code,
+        name,
+        String.join(", ", new Address(street, houseNumber, postalCode, city).lines()),
+        counted.units(),
+        counted.livingAreaOrZero(),
+        active);
+  }
+
   HeatingSettings toHeatingSettings() {
     return new HeatingSettings(
         getId(), heatingConsumptionShare, baseCostAllocationKey, heatingType, fuelType);

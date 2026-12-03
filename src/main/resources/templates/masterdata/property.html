@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="de" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layout/main :: page(${heading}, 'properties', ~{::crumbs}, ~{}, ~{::content})}">
+<body>
+<th:block th:fragment="crumbs">
+  <li class="breadcrumb-item"><a th:href="@{/properties}">Liegenschaften</a></li>
+  <li class="breadcrumb-item active" aria-current="page" th:text="${heading}">Haus Blumenweg</li>
+</th:block>
+<th:block th:fragment="actions">
+  <th:block th:if="${editable and property != null}">
+    <form method="post" th:if="${property.active}" th:action="@{/properties/{id}/deactivate(id=${property.id})}"
+          data-confirm="Liegenschaft deaktivieren? Sie bleibt erhalten, wird aber nicht mehr für neue Mietverträge angeboten.">
+      <input type="hidden" name="version" th:value="${property.version}">
+      <button type="submit" class="btn btn-outline-secondary">Deaktivieren</button>
+    </form>
+    <form method="post" th:unless="${property.active}" th:action="@{/properties/{id}/reactivate(id=${property.id})}"
+          data-confirm="Liegenschaft wieder aktivieren?">
+      <input type="hidden" name="version" th:value="${property.version}">
+      <button type="submit" class="btn btn-outline-secondary">Reaktivieren</button>
+    </form>
+    <form method="post" th:action="@{/properties/{id}/delete(id=${property.id})}"
+          data-confirm="Liegenschaft wirklich löschen? Das kann nicht rückgängig gemacht werden.">
+      <input type="hidden" name="version" th:value="${property.version}">
+      <button type="submit" class="btn btn-outline-danger">Löschen</button>
+    </form>
+  </th:block>
+</th:block>
+<th:block th:fragment="content">
+  <div th:replace="~{layout/fragments :: pageHeader(${heading}, ${property == null ? null : property.data.code}, ~{::actions})}"></div>
+  <div th:replace="~{layout/fragments :: messages}"></div>
+  <p th:if="${reload != null}"><a th:href="@{/properties/{id}(id=${property.id})}">Aktuellen Stand neu laden</a></p>
+  <p class="alert alert-info" th:if="${property != null and not property.active}">
+    Diese Liegenschaft ist deaktiviert und wird nicht mehr für neue Mietverträge angeboten.</p>
+
+  <!--/* No "novalidate": the browser checks the required fields first, the server checks again (3.5). */-->
+  <form method="post" th:if="${editable}" th:object="${form}"
+        th:action="${property == null} ? @{/properties} : @{/properties/{id}(id=${property?.id})}">
+    <input type="hidden" th:field="*{version}" th:if="${property != null}">
+    <section class="card mb-4" aria-labelledby="object-heading">
+      <div class="card-body">
+        <h2 id="object-heading" class="h5">Objekt</h2>
+        <div class="row g-3">
+          <div th:replace="~{masterdata/fields :: textField('code', 'Kürzel', 'col-md-3', 'text', true)}"></div>
+          <div th:replace="~{masterdata/fields :: textField('name', 'Bezeichnung', 'col-md-9', 'text', true)}"></div>
+          <div th:replace="~{masterdata/fields :: textField('street', 'Straße', 'col-md-5', 'text', true)}"></div>
+          <div th:replace="~{masterdata/fields :: textField('houseNumber', 'Hausnummer', 'col-md-2', 'text', true)}"></div>
+          <div th:replace="~{masterdata/fields :: textField('postalCode', 'Postleitzahl', 'col-md-2', 'text', true)}"></div>
+          <div th:replace="~{masterdata/fields :: textField('city', 'Ort', 'col-md-3', 'text', true)}"></div>
+          <div class="col-md-4" th:if="${property != null}">
+            <label for="totalLivingArea" class="form-label">Gesamtwohnfläche</label>
+            <input type="text" id="totalLivingArea" class="form-control" readonly aria-describedby="totalLivingArea-hint"
+                   th:value="|${#numbers.formatDecimal(totalLivingArea, 1, 'POINT', 2, 'COMMA')} m²|">
+            <div id="totalLivingArea-hint" class="form-text">Summe der Wohnflächen aller Mieteinheiten.</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="card mb-4" aria-labelledby="letter-heading">
+      <div class="card-body">
+        <h2 id="letter-heading" class="h5">Vermieter &amp; Schreiben</h2>
+        <div class="row g-3">
+          <div th:replace="~{masterdata/fields :: textField('landlord', 'Vermieter / Eigentümer', 'col-md-6', 'text', false)}"></div>
+          <div th:replace="~{masterdata/fields :: textField('signatory', 'Unterzeichner', 'col-md-6', 'text', false)}"></div>
+          <div class="col-12">
+            <label for="sender" class="form-label">Absender</label>
+            <textarea th:field="*{sender}" class="form-control" rows="3" th:errorclass="is-invalid"
+                      aria-describedby="sender-error sender-hint"></textarea>
+            <div th:replace="~{layout/fragments :: fieldError('sender')}"></div>
+            <div id="sender-hint" class="form-text">Erscheint als Absenderzeile in den Schreiben.</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="card mb-4" aria-labelledby="bank-heading">
+      <div class="card-body">
+        <h2 id="bank-heading" class="h5">Bankverbindung</h2>
+        <div class="row g-3">
+          <div class="col-md-5">
+            <label for="bankAccountIban" class="form-label">IBAN des Mietkontos</label>
+            <input type="text" th:field="*{bankAccountIban}" class="form-control" th:errorclass="is-invalid" autocomplete="off"
+                   aria-describedby="bankAccountIban-error">
+            <div th:replace="~{layout/fragments :: fieldError('bankAccountIban')}"></div>
+          </div>
+          <div class="col-md-3">
+            <label for="bankAccountBic" class="form-label">BIC</label>
+            <input type="text" th:field="*{bankAccountBic}" class="form-control" th:errorclass="is-invalid" autocomplete="off"
+                   aria-describedby="bankAccountBic-error">
+            <div th:replace="~{layout/fragments :: fieldError('bankAccountBic')}"></div>
+          </div>
+          <div th:replace="~{masterdata/fields :: textField('bankName', 'Bank', 'col-md-4', 'text', false)}"></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="card mb-4" aria-labelledby="heating-heading">
+      <div class="card-body">
+        <h2 id="heating-heading" class="h5">Heizung</h2>
+        <div class="row g-3">
+          <div th:replace="~{masterdata/fields :: textField('heatingType', 'Heizungsart', 'col-md-3', 'text', false)}"></div>
+          <div th:replace="~{masterdata/fields :: textField('fuelType', 'Brennstoff', 'col-md-3', 'text', false)}"></div>
+          <div th:replace="~{masterdata/fields :: decimalField('heatingConsumptionShare', 'Verbrauchsanteil Heizkosten', 'col-md-2', '%', true)}"></div>
+          <div class="col-md-4">
+            <label for="baseCostAllocationKey" class="form-label">Schlüssel für die Grundkosten *</label>
+            <select th:field="*{baseCostAllocationKey}" class="form-select" th:errorclass="is-invalid" required
+                    aria-describedby="baseCostAllocationKey-error">
+              <option th:each="k : ${allocationKeys}" th:value="${k.value}" th:text="${k.label}">AGT</option>
+            </select>
+            <div th:replace="~{layout/fragments :: fieldError('baseCostAllocationKey')}"></div>
+          </div>
+        </div>
+        <p class="form-text mb-0">Der Verbrauchsanteil liegt zwischen 50 und 70 %, üblich sind 70 %.</p>
+      </div>
+    </section>
+
+    <div class="d-flex gap-2 mb-4">
+      <button type="submit" class="btn btn-primary">Speichern</button>
+      <a class="btn btn-outline-secondary" th:href="@{/properties}">Abbrechen</a>
+    </div>
+  </form>
+
+  <section class="card mb-4" aria-labelledby="data-heading" th:if="${not editable}">
+    <div class="card-body">
+      <h2 id="data-heading" class="h5">Angaben</h2>
+      <dl class="row mb-0">
+        <th:block th:replace="~{masterdata/fields :: row('Kürzel', ${property.data.code})}"></th:block>
+        <th:block th:replace="~{masterdata/fields :: row('Bezeichnung', ${property.data.name})}"></th:block>
+        <th:block th:replace="~{masterdata/fields :: row('Anschrift', |${property.data.street} ${property.data.houseNumber}, ${property.data.postalCode} ${property.data.city}|)}"></th:block>
+        <th:block th:replace="~{masterdata/fields :: row('Gesamtwohnfläche', |${#numbers.formatDecimal(totalLivingArea, 1, 'POINT', 2, 'COMMA')} m²|)}"></th:block>
+        <th:block th:replace="~{masterdata/fields :: row('Vermieter / Eigentümer', ${property.data.landlord})}"></th:block>
+        <th:block th:replace="~{masterdata/fields :: row('Absender', ${property.data.sender})}"></th:block>
+        <th:block th:replace="~{masterdata/fields :: row('Unterzeichner', ${property.data.signatory})}"></th:block>
+        <th:block th:replace="~{masterdata/fields :: row('IBAN des Mietkontos', ${property.data.bankAccountIban})}"></th:block>
+        <th:block th:replace="~{masterdata/fields :: row('BIC', ${property.data.bankAccountBic})}"></th:block>
+        <th:block th:replace="~{masterdata/fields :: row('Bank', ${property.data.bankName})}"></th:block>
+        <th:block th:replace="~{masterdata/fields :: row('Heizungsart', ${property.data.heatingType})}"></th:block>
+        <th:block th:replace="~{masterdata/fields :: row('Brennstoff', ${property.data.fuelType})}"></th:block>
+        <th:block th:replace="~{masterdata/fields :: row('Verbrauchsanteil Heizkosten', |${#numbers.formatDecimal(property.data.heatingConsumptionShare, 1, 'POINT', 2, 'COMMA')} %|)}"></th:block>
+        <th:block th:replace="~{masterdata/fields :: row('Schlüssel für die Grundkosten', ${property.data.baseCostAllocationKey.name()})}"></th:block>
+        <th:block th:replace="~{masterdata/fields :: row('Status', ${property.active} ? 'aktiv' : 'deaktiviert')}"></th:block>
+      </dl>
+    </div>
+  </section>
+
+  <section class="card mb-4" aria-labelledby="units-heading" th:if="${property != null}">
+    <div class="card-body">
+      <div class="d-flex justify-content-between align-items-start">
+        <h2 id="units-heading" class="h5" th:text="|Mieteinheiten (${units.size()})|">Mieteinheiten (15)</h2>
+        <div class="d-flex gap-2">
+          <a class="btn btn-outline-secondary btn-sm" th:href="@{/properties/{id}/occupancy(id=${property.id})}">Belegung</a>
+          <a class="btn btn-primary btn-sm" th:if="${editable}" th:href="@{/properties/{id}/units/new(id=${property.id})}">Neue Mieteinheit</a>
+        </div>
+      </div>
+      <table class="table table-striped app-table mb-0" th:unless="${units.isEmpty()}">
+        <thead><tr>
+          <th scope="col">Kürzel</th><th scope="col">Typ</th><th scope="col">Lage</th>
+          <th scope="col" class="text-end">Wohnfläche</th><th scope="col">Vermietbar ab</th>
+          <th scope="col">Vermietbar bis</th><th scope="col">Sperren</th>
+        </tr></thead>
+        <tbody>
+        <tr th:each="u : ${units}">
+          <td><a th:href="@{/units/{id}(id=${u.id})}" th:text="${u.code}">EG_L</a></td>
+          <td th:text="${typeLabels[u.unitType.name()]}">Wohnung</td>
+          <td th:text="${u.location}">EG links</td>
+          <td class="text-end" th:text="${u.livingArea == null} ? '' : |${#numbers.formatDecimal(u.livingArea, 1, 'POINT', 2, 'COMMA')} m²|">65,50 m²</td>
+          <td th:text="${u.rentableFrom == null} ? '' : ${u.rentableFrom.format(dateFormat)}"></td>
+          <td th:text="${u.rentableUntil == null} ? '' : ${u.rentableUntil.format(dateFormat)}"></td>
+          <td th:text="${u.blocks.isEmpty()} ? '' : ${u.blocks.size()}"></td>
+        </tr>
+        </tbody>
+      </table>
+      <p class="mb-0" th:if="${units.isEmpty()}">Diese Liegenschaft hat noch keine Mieteinheiten.</p>
+    </div>
+  </section>
+</th:block>
+</body>
+</html>

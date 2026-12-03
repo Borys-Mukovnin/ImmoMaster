@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="de" xmlns:th="http://www.thymeleaf.org"
+      xmlns:sec="http://www.thymeleaf.org/extras/spring-security"
+      th:replace="~{layout/main :: page('Liegenschaften', 'properties', ~{::crumbs}, ~{}, ~{::content})}">
+<body>
+<th:block th:fragment="crumbs">
+  <li class="breadcrumb-item active" aria-current="page">Liegenschaften</li>
+</th:block>
+<th:block th:fragment="actions">
+  <a class="btn btn-primary" th:href="@{/properties/new}" sec:authorize="hasAnyRole('ADMIN', 'CLERK')">Neue Liegenschaft</a>
+</th:block>
+<th:block th:fragment="content">
+  <div th:replace="~{layout/fragments :: pageHeader('Liegenschaften', ${total == 1 ? '1 Liegenschaft' : total + ' Liegenschaften'}, ~{::actions})}"></div>
+  <div th:replace="~{layout/fragments :: messages}"></div>
+
+  <form class="row g-2 align-items-end mb-3" method="get" th:action="@{/properties}">
+    <div class="col-auto"><label class="form-label" for="q">Suche</label>
+      <input class="form-control" type="search" id="q" name="q" th:value="${q}" size="28" placeholder="Kürzel, Bezeichnung oder Anschrift"></div>
+    <div class="col-auto"><label class="form-label" for="status">Status</label>
+      <select class="form-select" id="status" name="status">
+        <option value="active" th:selected="${status == 'active'}">aktiv</option>
+        <option value="inactive" th:selected="${status == 'inactive'}">deaktiviert</option>
+        <option value="all" th:selected="${status == 'all'}">alle</option>
+      </select></div>
+    <input type="hidden" name="sort" th:value="${sort}">
+    <input type="hidden" name="dir" th:value="${dir}">
+    <div class="col-auto"><button class="btn btn-outline-primary" type="submit">Anzeigen</button></div>
+  </form>
+
+  <table class="table table-striped app-table">
+    <thead><tr>
+      <th scope="col" th:each="c : ${columns}" th:attr="aria-sort=${c.aria}"><a
+          th:href="@{/properties(q=${q},status=${status},sort=${c.sort},dir=${c.dir})}"
+          th:text="${c.label + c.mark}">Bezeichnung</a></th>
+    </tr></thead>
+    <tbody>
+    <tr th:each="r : ${rows}">
+      <td th:text="${r.code}">BL14</td>
+      <td><a th:href="@{/properties/{id}(id=${r.id})}" th:text="${r.name}">Haus Blumenweg</a></td>
+      <td th:text="${r.address}">Blumenweg 14, 42651 Solingen</td>
+      <td class="text-end" th:text="${r.units}">15</td>
+      <td class="text-end" th:text="|${#numbers.formatDecimal(r.totalLivingArea, 1, 'POINT', 2, 'COMMA')} m²|">512,40 m²</td>
+      <td><span th:class="${r.active} ? 'badge text-bg-success' : 'badge text-bg-secondary'"
+                th:text="${r.active} ? 'aktiv' : 'deaktiviert'">aktiv</span></td>
+    </tr>
+    <tr th:if="${total == 0}"><td colspan="6">Keine Liegenschaften für diese Auswahl.</td></tr>
+    </tbody>
+  </table>
+  <nav th:replace="~{layout/fragments :: pagination(${page}, ${pageSize}, ${total}, @{/properties(q=${q},status=${status},sort=${sort},dir=${dir})})}"></nav>
+</th:block>
+</body>
+</html>

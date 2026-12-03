@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="de" xmlns:th="http://www.thymeleaf.org">
+<body>
+<!--/*
+  Form fields of the master data pages, only inside a form with th:object. The label carries " *"
+  for required fields (3.5); messages come from the server (BR-11).
+    <div th:replace="~{masterdata/fields :: textField('name', 'Bezeichnung', 'col-md-6', 'text', true)}"></div>
+*/-->
+<div th:fragment="textField(field, label, col, type, required)" th:class="${col}">
+  <label th:for="${field}" class="form-label" th:text="${required} ? ${label + ' *'} : ${label}">Feld</label>
+  <input th:type="${type}" th:field="*{__${field}__}" class="form-control" th:errorclass="is-invalid"
+         th:required="${required}" th:attr="aria-describedby=|${field}-error|">
+  <div th:replace="~{layout/fragments :: fieldError(${field})}"></div>
+</div>
+
+<!--/* A text field with a decimal comma, e.g. living area or percentage. */-->
+<div th:fragment="decimalField(field, label, col, unit, required)" th:class="${col}">
+  <label th:for="${field}" class="form-label" th:text="${required} ? ${label + ' *'} : ${label}">Feld</label>
+  <div class="input-group has-validation">
+    <input type="text" inputmode="decimal" th:field="*{__${field}__}" class="form-control" th:errorclass="is-invalid"
+           th:required="${required}" th:attr="aria-describedby=|${field}-error|">
+    <span class="input-group-text" th:text="${unit}">m²</span>
+  </div>
+  <div th:replace="~{layout/fragments :: fieldError(${field})}"></div>
+</div>
+
+<!--/* One row of a read-only description list; "–" for an empty value. */-->
+<th:block th:fragment="row(label, value)">
+  <dt class="col-sm-4" th:text="${label}">Feld</dt>
+  <dd class="col-sm-8" th:text="${value == null or value == ''} ? '–' : ${value}">–</dd>
+</th:block>
+<!--/* The fields of one block form of a rental unit (F-02); "p" makes the IDs unique on the page. */-->
+<th:block th:fragment="blockFields(b, p)">
+  <div class="col-md-3">
+    <label class="form-label" th:for="|${p}validFrom|">Von *</label>
+    <input type="date" class="form-control" name="validFrom" th:id="|${p}validFrom|" th:value="${b.validFrom}" required
+           th:classappend="${b.errors.containsKey('validFrom')} ? 'is-invalid'" th:attr="aria-describedby=|${p}validFrom-error|">
+    <div class="field-error" th:id="|${p}validFrom-error|" th:text="${b.errors['validFrom']}"></div>
+  </div>
+  <div class="col-md-3">
+    <label class="form-label" th:for="|${p}validTo|">Bis</label>
+    <input type="date" class="form-control" name="validTo" th:id="|${p}validTo|" th:value="${b.validTo}"
+           th:classappend="${b.errors.containsKey('validTo')} ? 'is-invalid'" th:attr="aria-describedby=|${p}validTo-error|">
+    <div class="field-error" th:id="|${p}validTo-error|" th:text="${b.errors['validTo']}"></div>
+  </div>
+  <div class="col-md-3">
+    <label class="form-label" th:for="|${p}reason|">Grund *</label>
+    <input type="text" class="form-control" name="reason" th:id="|${p}reason|" th:value="${b.reason}" required maxlength="500"
+           th:classappend="${b.errors.containsKey('reason')} ? 'is-invalid'" th:attr="aria-describedby=|${p}reason-error|">
+    <div class="field-error" th:id="|${p}reason-error|" th:text="${b.errors['reason']}"></div>
+  </div>
+</th:block>
+</body>
+</html>
