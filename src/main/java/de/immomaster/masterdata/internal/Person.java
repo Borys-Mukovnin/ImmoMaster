@@ -80,6 +80,9 @@ public class Person extends MasterdataEntity {
   @Column(name = "anonymized_on")
   private LocalDate anonymizedOn;
 
+  /** Last name of an anonymized person; the column is NOT NULL. */
+  static final String ANONYMIZED_NAME = "Anonymisiert";
+
   protected Person() {}
 
   /** A new person; {@code personNumber} is used if the data has none. */
@@ -113,6 +116,37 @@ public class Person extends MasterdataEntity {
     directDebitMandate = data.directDebitMandate();
     identityVerifiedOn = data.identityVerifiedOn();
     identityVerifiedBy = data.identityVerifiedBy();
+  }
+
+  /**
+   * Removes all personal data (F-82). A new personal field must be added here and in {@link
+   * PersonRepository#anonymizeHistory}.
+   */
+  void anonymize(LocalDate date) {
+    personNumber = anonymizedNumber(getId());
+    salutation = null;
+    title = null;
+    firstName = null;
+    lastName = ANONYMIZED_NAME;
+    birthDate = null;
+    phone = null;
+    mobile = null;
+    email = null;
+    street = null;
+    houseNumber = null;
+    postalCode = null;
+    city = null;
+    iban = null;
+    bic = null;
+    directDebitMandate = false;
+    identityVerifiedOn = null;
+    identityVerifiedBy = null;
+    anonymizedOn = date;
+  }
+
+  /** The old number could lead back to the person, e.g. through import files. */
+  static String anonymizedNumber(long id) {
+    return "ANONYM-" + id;
   }
 
   String getPersonNumber() {

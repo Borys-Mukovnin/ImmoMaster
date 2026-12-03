@@ -1,10 +1,13 @@
 package de.immomaster.masterdata.internal;
 
+import jakarta.persistence.LockModeType;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.domain.Limit;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -13,6 +16,31 @@ interface PersonRepository extends JpaRepository<Person, Long> {
   /** By business key, ignoring case with the same rules as the unique index. */
   @Query("SELECT p FROM Person p WHERE lower(p.personNumber) = lower(:personNumber)")
   Optional<Person> findByPersonNumber(@Param("personNumber") String personNumber);
+
+  /** Locks the row, so a concurrent deletion run waits and then sees the person as anonymized. */
+  @Lock(LockModeType.PESSIMISTIC_WRITE)
+  @Query("SELECT p FROM Person p WHERE p.id = :id")
+  Optional<Person> findForAnonymization(@Param("id") long id);
+
+  /**
+   * Overwrites the personal data in all revisions of a person, like {@link Person#anonymize}. Who
+   * changed the person and when stays (F-81). Envers has no API for this.
+   */
+  @Modifying
+  @Query(
+      value =
+          """
+          UPDATE person_aud SET
+            person_number = :number, last_name = :name, salutation = NULL, title = NULL,
+            first_name = NULL, birth_date = NULL, phone = NULL, mobile = NULL, email = NULL,
+            street = NULL, house_number = NULL, postal_code = NULL, city = NULL, iban = NULL,
+            bic = NULL, direct_debit_mandate = FALSE, identity_verified_on = NULL,
+            identity_verified_by = NULL
+          WHERE id = :id
+          """,
+      nativeQuery = true)
+  void anonymizeHistory(
+      @Param("id") long id, @Param("number") String number, @Param("name") String name);
 
   /** The next generated person number; the same expression as the column default. */
   @Query(value = "SELECT 'P-' || nextval('person_number_seq')", nativeQuery = true)

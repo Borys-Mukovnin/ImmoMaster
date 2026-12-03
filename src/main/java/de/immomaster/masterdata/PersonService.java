@@ -2,6 +2,7 @@ package de.immomaster.masterdata;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
+import java.time.LocalDate;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -105,8 +106,9 @@ public interface PersonService {
   void update(long personId, @NotNull @Valid PersonData data, long expectedVersion);
 
   /**
-   * Deletes a person who is not a party of any lease (BR-10). Former tenants are anonymized by the
-   * deletion run instead (F-82).
+   * Deletes a person who is not a party of any lease (BR-10), including the personal data in the
+   * change history, because the deletion run can't find it later (3.7). Former tenants are
+   * anonymized by the deletion run instead ({@link #anonymize}).
    *
    * @param personId the person
    * @param expectedVersion the version the user started from (F-85)
@@ -116,4 +118,25 @@ public interface PersonService {
    *     person in the meantime
    */
   void delete(long personId, long expectedVersion);
+
+  /**
+   * Removes the personal data of a former tenant for good and records the day (F-82, E-11). The
+   * last name and the person number get placeholders, everything else is emptied, also in the
+   * change history. The ID stays, so leases, settlements and account statements remain linked.
+   * Administrators only (spec 3.3.1, deletion run).
+   *
+   * <p>Does not check whether the person is due; that is the caller's job, because masterdata
+   * doesn't know leases and settlements. Joins the caller's transaction, so the deletion run can
+   * anonymize all or none.
+   *
+   * @param personId the person
+   * @param anonymizedOn the day of the deletion run
+   * @return true if the person was anonymized now, false if they already were (the first day is
+   *     kept)
+   * @throws de.immomaster.common.error.BusinessException with a German message if the person does
+   *     not exist
+   * @throws org.springframework.dao.OptimisticLockingFailureException if someone else changed the
+   *     person in the meantime
+   */
+  boolean anonymize(long personId, LocalDate anonymizedOn);
 }

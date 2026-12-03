@@ -7,10 +7,12 @@ import de.immomaster.masterdata.PersonData;
 import de.immomaster.masterdata.PersonDetails;
 import de.immomaster.masterdata.PersonService;
 import de.immomaster.masterdata.PersonSummary;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -157,6 +159,27 @@ class PersonServiceImpl implements PersonService {
               + " ehemaliger Mieter werden nach Ablauf der Frist im Löschlauf anonymisiert.",
           e);
     }
+    clearHistory(personId);
+  }
+
+  @Override
+  @Transactional
+  @PreAuthorize("hasRole('ADMIN')")
+  public boolean anonymize(long personId, LocalDate anonymizedOn) {
+    Objects.requireNonNull(anonymizedOn, "anonymizedOn");
+    Person person = persons.findForAnonymization(personId).orElseThrow(PersonServiceImpl::notFound);
+    if (person.isAnonymized()) {
+      return false;
+    }
+    person.anonymize(anonymizedOn);
+    persons.saveAndFlush(person);
+    clearHistory(personId);
+    return true;
+  }
+
+  /** The revision of the current change is written at commit and has no personal data any more. */
+  private void clearHistory(long personId) {
+    persons.anonymizeHistory(personId, Person.anonymizedNumber(personId), Person.ANONYMIZED_NAME);
   }
 
   /** Prefers an address with street and city, because a letter with only a city can't arrive. */
