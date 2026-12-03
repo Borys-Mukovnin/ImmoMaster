@@ -40,7 +40,8 @@
     </dl>
   </div>
   <p class="mt-3">
-    <a class="btn btn-primary" th:href="@{/leases/new(propertyId=${created.lease.propertyId})}">Weiteren Mietvertrag anlegen</a>
+    <a class="btn btn-primary" th:href="@{/leases/{id}/deposit(id=${created.lease.id})}">Kaution erfassen (optional)</a>
+    <a class="btn btn-outline-primary" th:href="@{/leases/new(propertyId=${created.lease.propertyId})}">Weiteren Mietvertrag anlegen</a>
     <a class="btn btn-outline-primary" th:href="@{/leases}">Zur Übersicht</a>
   </p>
 </th:block>

@@ -45,6 +45,10 @@ public class Deposit extends LeaseEntity {
   @Column(name = "offset_note", length = 1000)
   private String offsetNote;
 
+  /** Why the deposit exceeds the limit of BR-05 / E-22, or null if it doesn't. */
+  @Column(name = "excess_reason", length = 500)
+  private String excessReason;
+
   @OneToMany(mappedBy = "deposit", cascade = CascadeType.ALL, orphanRemoval = true)
   @OrderBy("receivedOn, id")
   private List<DepositPayment> payments = new ArrayList<>();
@@ -63,9 +67,23 @@ public class Deposit extends LeaseEntity {
     this.offsetNote = offsetNote;
   }
 
-  /** Removes the offset note, which may name the tenant or their claims (F-82). */
+  /** Changes type, agreed amount and the reason for an amount above the limit (F-14, BR-05). */
+  public void change(DepositType depositType, Money amount, String excessReason) {
+    this.depositType = depositType;
+    this.amount = requireCents(amount);
+    this.excessReason = excessReason;
+  }
+
+  /** Replaces all payments, e.g. after the user edited the list of instalments. */
+  public void replacePayments(List<DepositPayment> newPayments) {
+    payments.clear();
+    newPayments.forEach(this::addPayment);
+  }
+
+  /** Removes the offset note and the excess reason, which may name the tenant (F-82). */
   void clearOffsetNote() {
     this.offsetNote = null;
+    this.excessReason = null;
   }
 
   void assignTo(Lease lease) {
@@ -100,6 +118,10 @@ public class Deposit extends LeaseEntity {
 
   public String getOffsetNote() {
     return offsetNote;
+  }
+
+  public String getExcessReason() {
+    return excessReason;
   }
 
   public List<DepositPayment> getPayments() {

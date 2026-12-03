@@ -110,9 +110,11 @@ class LeaseAnonymizationServiceImpl implements LeaseAnonymizationService {
     // Locking rule of the aggregate (F-85): a change raises the lease version.
     em.lock(lease, LockModeType.PESSIMISTIC_FORCE_INCREMENT);
     lease.anonymize(anonymizedOn);
-    // The Envers history keeps old offset notes; it is kept only as long as the data itself. Filter
-    // on the history's own lease_id, so revisions of deposits removed since are covered too.
-    em.createNativeQuery("UPDATE deposit_aud SET offset_note = NULL WHERE lease_id = :lease")
+    // The Envers history keeps old offset notes and excess reasons; it is kept only as long as the
+    // data itself. Filter on the history's own lease_id, so revisions of deposits removed since are
+    // covered too.
+    em.createNativeQuery(
+            "UPDATE deposit_aud SET offset_note = NULL, excess_reason = NULL WHERE lease_id = :lease")
         .setParameter("lease", leaseId)
         .executeUpdate();
     em.createNativeQuery("UPDATE lease_aud SET remark = NULL WHERE id = :lease")

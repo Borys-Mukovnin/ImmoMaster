@@ -108,6 +108,9 @@ class LeaseAnonymizationIntegrationTests {
           + " leases stay")
   void anonymizeLease() {
     jdbc.update("UPDATE lease SET remark = 'Übergabe an Frau Mieter11' WHERE id = ?", LEASE_11);
+    jdbc.update("UPDATE deposit SET excess_reason = 'Wunsch von Frau Mieter11' WHERE id = 9741");
+    jdbc.update(
+        "UPDATE deposit_aud SET excess_reason = 'Wunsch von Frau Mieter11' WHERE id = 9741");
     assertThat(anonymization.anonymizeLease(LEASE_11, RUN_DAY)).isTrue();
     em.flush();
 
@@ -129,6 +132,13 @@ class LeaseAnonymizationIntegrationTests {
     assertThat(
             jdbc.queryForList("SELECT offset_note FROM deposit_aud WHERE id = 9741", String.class))
         .as("history of the deposit")
+        .containsOnlyNulls();
+    assertThat(
+            jdbc.queryForList(
+                "SELECT excess_reason FROM deposit WHERE id = 9741 UNION ALL"
+                    + " SELECT excess_reason FROM deposit_aud WHERE id = 9741",
+                String.class))
+        .as("F-82: the excess reason may name the tenant")
         .containsOnlyNulls();
     assertThat(
             jdbc.queryForList("SELECT offset_note FROM deposit_aud WHERE id = 9742", String.class))
