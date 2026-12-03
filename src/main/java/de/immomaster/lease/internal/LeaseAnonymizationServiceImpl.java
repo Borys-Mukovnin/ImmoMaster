@@ -115,6 +115,9 @@ class LeaseAnonymizationServiceImpl implements LeaseAnonymizationService {
     em.createNativeQuery("UPDATE deposit_aud SET offset_note = NULL WHERE lease_id = :lease")
         .setParameter("lease", leaseId)
         .executeUpdate();
+    em.createNativeQuery("UPDATE lease_aud SET remark = NULL WHERE id = :lease")
+        .setParameter("lease", leaseId)
+        .executeUpdate();
     return true;
   }
 }

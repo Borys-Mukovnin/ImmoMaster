@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<!--/* Confirmation after "Mietvertrag anlegen" (UC-04 step 8): lease number, gross rent and €/m². */-->
+<html lang="de" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layout/main :: page(|Mietvertrag ${created.lease.leaseNumber}|, 'leases', ~{::crumbs}, ~{::head}, ~{::content})}">
+<head>
+<th:block th:fragment="head">
+<style>
+  .lease-created dl { display: grid; grid-template-columns: 14rem 1fr; gap: .35rem 1rem; }
+  .lease-created dt { font-weight: 600; }
+  .lease-created dd { margin: 0; }
+  .lease-created .total { font-weight: 600; }
+</style>
+</th:block>
+</head>
+<body>
+<th:block th:fragment="crumbs">
+  <li class="breadcrumb-item"><a th:href="@{/leases}">Mietverträge</a></li>
+  <li class="breadcrumb-item active" aria-current="page" th:text="${created.lease.leaseNumber}">V-2025-015</li>
+</th:block>
+<th:block th:fragment="content">
+  <div th:replace="~{layout/fragments :: pageHeader(|Mietvertrag ${created.lease.leaseNumber}|, ${created.property}, ~{})}"></div>
+  <div class="alert alert-success" role="status"
+       th:text="|Der Mietvertrag ${created.lease.leaseNumber} wurde angelegt. Die Sollstellungen beginnen im Monat des Mietbeginns.|">
+    Der Mietvertrag wurde angelegt.</div>
+  <div class="lease-created">
+    <dl>
+      <dt>Vertragsnummer</dt><dd th:text="${created.lease.leaseNumber}">V-2025-015</dd>
+      <dt>Vertragsart</dt>
+      <dd th:text="${created.lease.leaseType.name() == 'RESIDENTIAL'} ? 'Wohnraum' : 'Stellplatz / Garage'">Wohnraum</dd>
+      <dt>Zeitraum</dt>
+      <dd th:text="|${#temporals.format(created.lease.startDate, 'dd.MM.yyyy')} bis ${created.lease.endDate == null ? 'unbefristet' : #temporals.format(created.lease.endDate, 'dd.MM.yyyy')}|">01.12.2025 bis unbefristet</dd>
+      <dt>Mieteinheiten</dt>
+      <dd><th:block th:each="u : ${created.units}"><span th:text="${u}">EG_L</span><br></th:block></dd>
+      <dt>Vertragsparteien</dt>
+      <dd><th:block th:each="p : ${created.parties}"><span th:text="${p}">Mieter15</span><br></th:block></dd>
+      <dt>Kaltmiete</dt><dd th:text="${created.baseRent != null} ? ${created.baseRent.format()} : '–'">650,00 €</dd>
+      <dt>Vorauszahlungen gesamt</dt><dd th:text="${created.figures.prepayments.format()}">150,00 €</dd>
+      <dt class="total">Warmmiete</dt><dd class="total" th:text="${created.figures.grossRent.format()}">800,00 €</dd>
+      <dt>Kaltmiete je m²</dt><dd th:text="${created.figures.rentPerSquareMetre} ?: '–'">11,21 €/m²</dd>
+    </dl>
+  </div>
+  <p class="mt-3">
+    <a class="btn btn-primary" th:href="@{/leases/new(propertyId=${created.lease.propertyId})}">Weiteren Mietvertrag anlegen</a>
+    <a class="btn btn-outline-primary" th:href="@{/leases}">Zur Übersicht</a>
+  </p>
+</th:block>
+</body>
+</html>

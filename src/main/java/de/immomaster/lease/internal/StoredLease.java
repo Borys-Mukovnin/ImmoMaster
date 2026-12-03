@@ -45,7 +45,8 @@ final class StoredLease {
             .map(p -> new LeasePartyData(p.getPersonId(), p.getPartyRole()))
             .toList(),
         units,
-        conditions);
+        conditions,
+        lease.getRemark());
   }
 
   private static Money additionalRent(ConditionPeriod period, LeaseUnit unit) {

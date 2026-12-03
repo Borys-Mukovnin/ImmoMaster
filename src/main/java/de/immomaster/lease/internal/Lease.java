@@ -66,6 +66,9 @@ public class Lease extends LeaseEntity {
   @Column(name = "anonymized_on")
   private LocalDate anonymizedOn;
 
+  @Column(length = 1000)
+  private String remark;
+
   @OneToMany(mappedBy = "lease", cascade = CascadeType.ALL, orphanRemoval = true)
   @OrderBy("validFrom, id")
   private List<LeaseParty> parties = new ArrayList<>();
@@ -142,6 +145,16 @@ public class Lease extends LeaseEntity {
     return noticePeriodMonths;
   }
 
+  public String getRemark() {
+    return remark;
+  }
+
+  /** Sets the remark of a draft; {@code null} for none. */
+  void changeRemark(String remark) {
+    requireDraft();
+    this.remark = remark;
+  }
+
   public LocalDate getTerminationReceivedOn() {
     return terminationReceivedOn;
   }
@@ -203,13 +216,15 @@ public class Lease extends LeaseEntity {
   }
 
   /**
-   * Removes the personal free text held by the lease and marks it anonymized (F-82, E-11). Amounts,
-   * periods, units and party links stay; the persons themselves are anonymized in masterdata.
+   * Removes the personal free text held by the lease (remark, offset notes) and marks it anonymized
+   * (F-82, E-11). Amounts, periods, units and party links stay; the persons themselves are
+   * anonymized in masterdata.
    *
    * @param anonymizedOn the day of the deletion run
    */
   void anonymize(LocalDate anonymizedOn) {
     deposits.forEach(Deposit::clearOffsetNote);
+    this.remark = null;
     this.anonymizedOn = anonymizedOn;
   }
 

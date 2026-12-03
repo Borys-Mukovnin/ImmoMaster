@@ -1,18 +1,29 @@
 <!DOCTYPE html>
 <html lang="de" xmlns:th="http://www.thymeleaf.org"
+      xmlns:sec="http://www.thymeleaf.org/extras/spring-security"
       th:replace="~{layout/main :: page('Mietverträge', 'leases', ~{::crumbs}, ~{}, ~{::content})}">
 <body>
 <th:block th:fragment="crumbs">
   <li class="breadcrumb-item active" aria-current="page">Mietverträge</li>
 </th:block>
+<th:block th:fragment="actions">
+  <a class="btn btn-primary" th:href="@{/leases/new}" sec:authorize="hasAnyRole('ADMIN', 'CLERK')">Neuer Mietvertrag</a>
+</th:block>
 <th:block th:fragment="content">
-  <div th:replace="~{layout/fragments :: pageHeader('Mietverträge', 'Belegung je Liegenschaft', ~{})}"></div>
+  <div th:replace="~{layout/fragments :: pageHeader('Mietverträge', 'Belegung je Liegenschaft', ~{::actions})}"></div>
+  <div th:replace="~{layout/fragments :: messages}"></div>
   <table class="table table-striped app-table">
     <thead><tr><th scope="col">Liegenschaft</th><th scope="col"></th></tr></thead>
     <tbody>
     <tr th:each="p : ${properties}">
       <td th:text="${p.name}">Fachinformatikerstraße 31</td>
-      <td class="text-end"><a th:href="@{/properties/{id}/occupancy(id=${p.id})}">Belegung</a></td>
+      <td class="text-end">
+        <a th:href="@{/properties/{id}/occupancy(id=${p.id})}">Belegung</a>
+        <th:block sec:authorize="hasAnyRole('ADMIN', 'CLERK')"> ·
+          <a th:href="@{/leases/new(propertyId=${p.id})}"
+             th:attr="aria-label=|Neuer Mietvertrag in ${p.name}|">Neuer Mietvertrag</a>
+        </th:block>
+      </td>
     </tr>
     <tr th:if="${#lists.isEmpty(properties)}"><td colspan="2">Noch keine Liegenschaften angelegt.</td></tr>
     </tbody>
