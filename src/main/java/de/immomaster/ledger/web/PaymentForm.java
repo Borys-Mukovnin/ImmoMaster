@@ -29,6 +29,11 @@ public class PaymentForm extends PaymentChoiceForm {
 
   private static final int MAX_INTEGER_DIGITS = 12;
 
+  /** Catches two-digit years: browsers send 06.10.25 as year 0025. */
+  private static final int MIN_YEAR = 1900;
+
+  private static final int MAX_YEAR = 2099;
+
   private String paymentDate;
   private String amount;
   private String payerIban;
@@ -69,19 +74,25 @@ public class PaymentForm extends PaymentChoiceForm {
     }
     String text = paymentDate.strip();
     try {
-      return text.contains(".") ? LocalDate.parse(text, GERMAN_INPUT) : LocalDate.parse(text);
+      LocalDate date =
+          text.contains(".") ? LocalDate.parse(text, GERMAN_INPUT) : LocalDate.parse(text);
+      if (date.getYear() >= MIN_YEAR && date.getYear() <= MAX_YEAR) {
+        return date;
+      }
     } catch (DateTimeParseException e) {
-      binding.rejectValue(
-          "paymentDate", "invalid", "Bitte ein gültiges Datum angeben, z. B. 06.10.2025.");
-      return null;
+      // same message as for an implausible year
     }
+    binding.rejectValue(
+        "paymentDate", "invalid", "Bitte ein gültiges Datum angeben, z. B. 06.10.2025.");
+    return null;
   }
 
   private BigDecimal parseAmount(BindingResult binding) {
     if (amount == null || amount.isBlank()) {
       return null;
     }
-    String text = amount.replace("€", "").strip();
+    String text =
+        amount.replace((char) 0xA0, ' ') /* no-break space, when pasted */.replace("€", "").strip();
     if (!GERMAN_AMOUNT.matcher(text).matches()) {
       binding.rejectValue(
           "amount", "invalid", "Bitte einen Betrag als Zahl angeben, z. B. 1.234,56.");

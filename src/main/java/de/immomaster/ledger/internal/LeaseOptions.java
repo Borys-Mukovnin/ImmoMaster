@@ -95,7 +95,8 @@ public class LeaseOptions {
   }
 
   /**
-   * Balance and arrears of a lease, to show the effect of a saved payment (UC-07 step 5).
+   * Balance and arrears of a lease, to show the effect of a saved payment (UC-07 step 5). Before
+   * the lease starts they are as of its first day (the first rent is often paid earlier).
    *
    * @return the balance, empty if the lease has no account at that date
    */
@@ -104,7 +105,11 @@ public class LeaseOptions {
         .findById(leaseId)
         .filter(lease -> lease.propertyId() != null)
         .flatMap(lease ->
-            ledger.balancesFor(lease.propertyId(), referenceDate).stream()
+            ledger
+                .balancesFor(
+                    lease.propertyId(),
+                    lease.startDate().isAfter(referenceDate) ? lease.startDate() : referenceDate)
+                .stream()
                 .filter(b -> b.leaseId() == leaseId)
                 .findFirst());
   }
@@ -124,6 +129,13 @@ public class LeaseOptions {
             .flatMap(properties::findById)
             .map(PropertySummary::name)
             .orElse("");
-    return new LeaseOption(lease.id(), lease.leaseNumber(), tenants, property, reason);
+    return new LeaseOption(
+        lease.id(),
+        lease.leaseNumber(),
+        tenants,
+        property,
+        lease.startDate(),
+        lease.endDate(),
+        reason);
   }
 }

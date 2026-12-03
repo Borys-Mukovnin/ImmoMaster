@@ -129,6 +129,7 @@ class OpenPaymentsController {
   private Proposal propose(PaymentChoiceForm form, PaymentView payment) {
     Facts facts =
         new Facts(
+            payment.id(),
             payment.paymentDate(),
             payment.amount(),
             payment.payerIban(),

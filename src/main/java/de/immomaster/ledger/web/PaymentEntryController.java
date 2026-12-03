@@ -107,6 +107,7 @@ class PaymentEntryController {
   private Proposal propose(PaymentForm form, PaymentInput input) {
     Facts facts =
         new Facts(
+            null,
             input.paymentDate(),
             Money.of(input.amount()),
             input.payerIban(),

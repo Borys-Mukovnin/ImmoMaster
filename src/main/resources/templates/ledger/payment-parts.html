@@ -57,7 +57,10 @@
              th:checked="${proposal.choice == #strings.toString(o.leaseId)}">
       <span><strong th:text="${o.leaseNumber}">V-2019-002</strong>
         <span th:text="${o.tenants}">Mieter4</span>
-        <span class="muted" th:text="${o.property}">Fachinformatikerstraße 31</span></span>
+        <span class="muted"><span th:text="${o.property}">Fachinformatikerstraße 31</span>,
+          ab <span th:text="${#temporals.format(o.startDate, 'dd.MM.yyyy')}">01.01.2019</span>
+          <th:block th:if="${o.endDate != null}"
+                    th:text="'bis ' + ${#temporals.format(o.endDate, 'dd.MM.yyyy')}"></th:block></span></span>
       <span class="badge" th:if="${o.reason != null}"
             th:text="${o.reason.name() == 'LEASE_NUMBER'} ? 'Vertragsnummer erkannt' : 'IBAN erkannt'">IBAN erkannt</span>
     </label>
@@ -110,6 +113,7 @@
     form.addEventListener('submit', function (event) {
       if (form.dataset.sent) { event.preventDefault(); }
       form.dataset.sent = 'true';
+      setTimeout(function () { delete form.dataset.sent; }, 5000); // e.g. loading was stopped
     });
     window.addEventListener('pageshow', function () { delete form.dataset.sent; });
   })();

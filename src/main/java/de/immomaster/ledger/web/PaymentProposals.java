@@ -32,9 +32,18 @@ class PaymentProposals {
     this.allocation = allocation;
   }
 
-  /** The payment the proposal is for, already validated. */
+  /**
+   * The payment the proposal is for, already validated.
+   *
+   * @param openPaymentId the open payment to assign, {@code null} for a new payment
+   */
   record Facts(
-      LocalDate date, Money amount, String iban, String remittance, ChargeType designation) {}
+      Long openPaymentId,
+      LocalDate date,
+      Money amount,
+      String iban,
+      String remittance,
+      ChargeType designation) {}
 
   /**
    * What the page shows.
@@ -90,7 +99,7 @@ class PaymentProposals {
     AllocationPreview preview = null;
     if (leaseId != null) {
       options.find(leaseId, facts.date()).ifPresent(o -> addIfMissing(shown, o));
-      preview = allocation.preview(leaseId, facts.date(), facts.amount(), facts.designation());
+      preview = preview(leaseId, facts);
     }
     boolean searched = form.getLeaseQuery() != null && !form.getLeaseQuery().isBlank();
     return new Proposal(
@@ -98,7 +107,7 @@ class PaymentProposals {
         choice,
         suggested,
         preview,
-        choice == null ? null : fingerprint(choice, facts, preview),
+        choice == null ? null : fingerprint(choice, form.getLeaseQuery(), facts, preview),
         searched && found.isEmpty());
   }
 
@@ -115,11 +124,21 @@ class PaymentProposals {
     return leaseId != null && options.find(leaseId, date).isPresent() ? leaseId.toString() : null;
   }
 
-  private static String fingerprint(String choice, Facts facts, AllocationPreview preview) {
+  private AllocationPreview preview(long leaseId, Facts facts) {
+    return facts.openPaymentId() == null
+        ? allocation.preview(leaseId, facts.date(), facts.amount(), facts.designation())
+        : allocation.previewAssignment(
+            facts.openPaymentId(), leaseId, facts.date(), facts.amount(), facts.designation());
+  }
+
+  /** The search text is part of it: a search that was typed but not run must not be ignored. */
+  private static String fingerprint(
+      String choice, String leaseQuery, Facts facts, AllocationPreview preview) {
     String seen =
         String.join(
             "|",
             choice,
+            leaseQuery == null ? "" : leaseQuery.strip(),
             facts.date().toString(),
             facts.amount().format(),
             String.valueOf(facts.designation()),

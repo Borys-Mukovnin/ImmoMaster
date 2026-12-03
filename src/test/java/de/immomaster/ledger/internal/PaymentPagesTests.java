@@ -152,8 +152,8 @@ class PaymentPagesTests {
   @Test
   @DisplayName("F-22, UC-07 3a: the preview shows an overpayment as credit")
   void credit() throws Exception {
-    assertThat(html(mvc.perform(entry("700", IBAN, "")).andReturn()))
-        .contains("Guthaben", "50,00 €");
+    assertThat(html(mvc.perform(entry("727", IBAN, "")).andReturn()))
+        .contains("Guthaben", "77,00 €");
   }
 
   @Test
@@ -172,6 +172,74 @@ class PaymentPagesTests {
 
     assertThat(again).contains("Noch nicht gespeichert", "500,00 €");
     assertThat(repository.count()).isZero();
+  }
+
+  @Test
+  @DisplayName("F-22: a payment recorded meanwhile changes the allocation: previewed again first")
+  void otherPaymentMeanwhile() throws Exception {
+    String page = html(mvc.perform(entry("600", IBAN, "")).andReturn());
+    repository.saveAndFlush(
+        new Payment(LocalDate.of(2025, 10, 6), Money.of("100"), null, null, LEASE, null));
+
+    String again =
+        html(
+            mvc.perform(
+                    save(entry("600", IBAN, ""), page)
+                        .param("choice", "8121")
+                        .param("suggested", "8121"))
+                .andExpect(status().isOk())
+                .andReturn());
+
+    assertThat(again).contains("Noch nicht gespeichert", "Guthaben");
+    assertThat(repository.count()).isEqualTo(1);
+  }
+
+  @Test
+  @DisplayName("F-21: a search that was typed but not run is not ignored when saving")
+  void searchTypedBeforeSaving() throws Exception {
+    String page = html(mvc.perform(entry("600", IBAN, "")).andReturn());
+
+    String again =
+        html(
+            mvc.perform(
+                    save(entry("600", IBAN, ""), page)
+                        .param("choice", "8121")
+                        .param("suggested", "8121")
+                        .param("leaseQuery", "V-P-001"))
+                .andExpect(status().isOk())
+                .andReturn());
+
+    assertThat(again).contains("Noch nicht gespeichert", "V-P-001");
+    assertThat(repository.count()).isZero();
+  }
+
+  @Test
+  @DisplayName("F-21, UC-07 step 2: a lease number in the remittance information is recognised")
+  void leaseNumberRecognised() throws Exception {
+    String page = html(mvc.perform(entry("600", IBAN, "Miete V-P-003")).andReturn());
+
+    assertThat(page).contains("Vertragsnummer erkannt", "V-P-003").doesNotContain("V-A-T20");
+    assertThat(checkedChoice(page)).isEqualTo("8033");
+  }
+
+  @Test
+  @DisplayName("UC-07 step 5: first rent before the lease starts: balance as of the first day")
+  void paidBeforeLeaseStart() throws Exception {
+    jdbc.update("UPDATE lease_unit SET valid_from = '2025-12-01' WHERE lease_id = 8031");
+    jdbc.update("UPDATE lease_party SET valid_from = '2025-12-01' WHERE lease_id = 8031");
+    jdbc.update("UPDATE lease SET start_date = '2025-12-01' WHERE id = 8031");
+    String page = html(mvc.perform(entry("600", "", "V-P-001")).andReturn());
+
+    MvcResult saved =
+        mvc.perform(
+                save(entry("600", "", "V-P-001"), page)
+                    .param("choice", "8031")
+                    .param("suggested", "8031"))
+            .andExpect(redirectedUrl(NEW))
+            .andReturn();
+
+    assertThat(saved.getFlashMap().get("success").toString())
+        .contains("Stand zum 01.12.2025: Saldo 600,00 €, Rückstand 0,00 €");
   }
 
   @Test
@@ -271,6 +339,38 @@ class PaymentPagesTests {
   }
 
   @Test
+  @DisplayName("F-22: the assignment preview keeps designation and order of the open payment")
+  void assignPreviewMatchesSaved() throws Exception {
+    long open =
+        payments.record(
+            new PaymentInput(
+                LocalDate.of(2025, 10, 6),
+                new BigDecimal("550"),
+                IBAN,
+                null,
+                null,
+                ChargeType.BASE_RENT));
+    payments.record( // same day, recorded later, already assigned
+        new PaymentInput(LocalDate.of(2025, 10, 6), new BigDecimal("120"), null, null, LEASE));
+    String url = "/ledger/payments/" + open + "/assign";
+
+    String page = html(mvc.perform(get(url).with(clerk())).andReturn());
+
+    // The open payment comes first: base rent 500 by designation, then 50 of the prepayment.
+    assertThat(page).contains("500,00 €", ">50,00 €").doesNotContain("Guthaben");
+    mvc.perform(
+            save(post(url).with(csrf()).with(clerk()), page)
+                .param("choice", "8121")
+                .param("suggested", "8121")
+                .param("version", "0"))
+        .andExpect(redirectedUrl(OPEN));
+    assertThat(allocations.findByLease(LEASE))
+        .filteredOn(a -> a.getPaymentId() == open)
+        .extracting(PaymentAllocation::getAmount)
+        .containsExactlyInAnyOrder(Money.of("500"), Money.of("50"));
+  }
+
+  @Test
   @DisplayName("F-85: assigning with an outdated version is rejected with a German message")
   void assignConflict() throws Exception {
     long id = openPayment();
@@ -297,6 +397,8 @@ class PaymentPagesTests {
       delimiter = '|',
       value = {
         "paymentDate   | 2025-02-30   | Bitte ein gültiges Datum angeben",
+        "paymentDate   | 0025-10-06   | Bitte ein gültiges Datum angeben",
+        "paymentDate   | +999999999-12-31 | Bitte ein gültiges Datum angeben",
         "paymentDate   | ''           | Bitte das Zahlungsdatum angeben.",
         "amount        | abc          | Bitte einen Betrag als Zahl angeben",
         "amount        | 600.50       | Bitte einen Betrag als Zahl angeben",
@@ -334,8 +436,14 @@ class PaymentPagesTests {
   @DisplayName("BR-11: amounts in German notation, dates as ISO or German")
   @CsvSource(
       delimiter = '|',
-      value = {"1.234,56 € | 1.234,56 €", "1234,5 | 1.234,50 €", "1.234 | 1.234,00 €"})
-  void germanAmounts(String entered, String shown) throws Exception {
+      value = {
+        "1.234,56 € | 1.234,56 €",
+        "1234,5 | 1.234,50 €",
+        "1.234 | 1.234,00 €",
+        "1.234,56<nbsp>€ | 1.234,56 €"
+      })
+  void germanAmounts(String text, String shown) throws Exception {
+    String entered = text.replace("<nbsp>", String.valueOf((char) 0xA0));
     MockHttpServletRequestBuilder request =
         post(NEW)
             .with(csrf())
@@ -354,7 +462,9 @@ class PaymentPagesTests {
                     page)
                 .param("choice", "open"))
         .andExpect(redirectedUrl(NEW));
-    assertThat(repository.findAll().getFirst().getAmount().format()).isEqualTo(shown);
+    Payment payment = repository.findAll().getFirst();
+    assertThat(payment.getAmount().format()).isEqualTo(shown);
+    assertThat(payment.getPaymentDate()).isEqualTo(LocalDate.of(2025, 10, 6));
   }
 
   @Test
