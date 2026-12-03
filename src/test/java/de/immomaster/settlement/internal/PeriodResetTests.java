@@ -90,6 +90,7 @@ class PeriodResetTests {
               party, costItemId, BigDecimal.ONE, new BigDecimal("4"), new BigDecimal("25")));
     }
     if (status == SettlementStatus.RELEASED || status == SettlementStatus.CLOSED) {
+      period.recordControlTotals(true);
       period.markReleased(Instant.now(), "clerk");
     }
     if (status == SettlementStatus.CLOSED) {

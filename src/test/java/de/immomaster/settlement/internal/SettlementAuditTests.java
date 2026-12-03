@@ -106,6 +106,7 @@ class SettlementAuditTests {
     tx.executeWithoutResult(status -> {
       SettlementPeriod period = periods.findById(periodId).orElseThrow();
       period.setStatus(SettlementStatus.CALCULATED);
+      period.recordControlTotals(true);
       period.markReleased(Instant.now(), "clerk");
     });
 

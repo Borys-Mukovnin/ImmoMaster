@@ -58,9 +58,9 @@ public abstract class SettlementEntity {
     modifiedBy = currentUser();
   }
 
-  // Same rules as the Envers revision user (admin AuditRevisionListener), so created_by/modified_by
-  // and revinfo.username always agree.
-  private static String currentUser() {
+  // Same rules as the Envers revision user (admin AuditRevisionListener), so that created_by,
+  // modified_by, revinfo.username and the actor of settlement audit events always agree.
+  static String currentUser() {
     Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
     if (authentication == null
         || !authentication.isAuthenticated()

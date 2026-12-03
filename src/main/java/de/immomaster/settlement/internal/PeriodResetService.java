@@ -12,10 +12,12 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * Resets CALCULATED settlement periods to OPEN when their input data changes, and discards their
  * results (spec 2.3.3: "jede Datenänderung setzt zurück auf OFFEN"). OPEN periods stay OPEN;
- * RELEASED and CLOSED periods are locked (F-46) and never touched here. Because only CALCULATED
- * periods are reset, handling the same change twice has no further effect (idempotent).
+ * RELEASED and CLOSED periods are locked (F-46) and never touched by input changes; only an
+ * administrator's reopen ({@link #resetToOpen}) brings them back. Because only CALCULATED periods
+ * are reset on input changes, handling the same change twice has no further effect (idempotent).
  *
- * <p>Runs without a user (called from event listeners), so it has no {@code @PreAuthorize}.
+ * <p>Runs without a user (called from event listeners), so it has no {@code @PreAuthorize}; the
+ * reopen checks the administrator role in {@link SettlementReleaseServiceImpl}.
  */
 @Service
 @Transactional
@@ -90,14 +92,24 @@ class PeriodResetService {
             leaseId, SettlementStatus.CALCULATED, month.atDay(1), month.atEndOfMonth()));
   }
 
+  /**
+   * Sets a period back to OPEN and discards its results: after an input data change (CALCULATED) or
+   * when an administrator reopens it (RELEASED or CLOSED, F-46). The transition is checked.
+   *
+   * @param period the period
+   * @throws de.immomaster.common.error.BusinessException if the period may not go back to OPEN
+   */
+  void resetToOpen(SettlementPeriod period) {
+    PeriodStatusTransitions.require(period.getStatus(), SettlementStatus.OPEN);
+    // entity deletes (not bulk queries), so Envers records them (F-81); lines first (FK)
+    lines.deleteAll(lines.findByPeriodId(period.getId()));
+    partySettlements.deleteAll(
+        partySettlements.findBySettlementPeriodIdOrderByLeaseIdAsc(period.getId()));
+    PeriodStatusTransitions.change(period, SettlementStatus.OPEN);
+  }
+
   private int reset(List<SettlementPeriod> affected) {
-    for (SettlementPeriod period : affected) {
-      // entity deletes (not bulk queries), so Envers records them (F-81); lines first (FK)
-      lines.deleteAll(lines.findByPeriodId(period.getId()));
-      partySettlements.deleteAll(
-          partySettlements.findBySettlementPeriodIdOrderByLeaseIdAsc(period.getId()));
-      PeriodStatusTransitions.change(period, SettlementStatus.OPEN);
-    }
+    affected.forEach(this::resetToOpen);
     return affected.size();
   }
 }

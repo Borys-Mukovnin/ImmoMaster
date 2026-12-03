@@ -47,6 +47,8 @@ public class SettlementLine extends SettlementEntity {
    * @param totalUnits the total units G_k (R-05)
    * @param shareAmount the unrounded share in euros (R-06, R-12)
    * @throws IllegalArgumentException if units are negative or the party units exceed the total
+   * @throws IllegalStateException if the period is released or closed: its results are frozen
+   *     (F-46)
    */
   public SettlementLine(
       PartySettlement partySettlement,
@@ -55,6 +57,9 @@ public class SettlementLine extends SettlementEntity {
       BigDecimal totalUnits,
       BigDecimal shareAmount) {
     this.partySettlement = Objects.requireNonNull(partySettlement, "partySettlement");
+    if (partySettlement.getSettlementPeriod().getStatus().isLocked()) {
+      throw new IllegalStateException("the results of a released period are frozen (F-46)");
+    }
     this.costItemId = costItemId;
     Objects.requireNonNull(partyUnits, "partyUnits");
     Objects.requireNonNull(totalUnits, "totalUnits");

@@ -29,4 +29,17 @@ public interface PartySettlementRepository extends JpaRepository<PartySettlement
           + " and p.status in (de.immomaster.settlement.SettlementStatus.RELEASED,"
           + " de.immomaster.settlement.SettlementStatus.CLOSED) order by p.periodEnd desc")
   List<PartySettlement> findReleasedByLeaseIdNewestFirst(@Param("leaseId") long leaseId);
+
+  /**
+   * Every lease that ever had a settlement in the period, including results discarded by a reset or
+   * reopen, from the Envers history (F-81). On a re-release, the leases among them that are no
+   * longer settled get their earlier ledger booking reversed (F-25); the ledger ignores leases it
+   * never booked. Delete revisions keep only the ID, so insert and update revisions are read.
+   */
+  @Query(
+      nativeQuery = true,
+      value =
+          "SELECT DISTINCT lease_id FROM party_settlement_aud"
+              + " WHERE settlement_period_id = :settlementPeriodId AND lease_id IS NOT NULL")
+  List<Long> findLeaseIdsEverSettled(@Param("settlementPeriodId") long settlementPeriodId);
 }

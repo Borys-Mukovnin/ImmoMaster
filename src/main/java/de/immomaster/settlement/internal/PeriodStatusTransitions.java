@@ -11,8 +11,9 @@ import java.util.Set;
  * SettlementPeriod#markReleased}, after {@link #require} has checked the transition.
  *
  * <p>Allowed: OPEN → CALCULATED (engine ran), CALCULATED → OPEN (input data changed), CALCULATED →
- * RELEASED, RELEASED → CLOSED (letters sent). Reopening RELEASED → OPEN by an administrator (F-46)
- * is added with the release workflow (#93).
+ * RELEASED, RELEASED → CLOSED (letters sent), and the reopening RELEASED → OPEN or CLOSED → OPEN by
+ * an administrator with a reason (F-46, UC-10 5a; decision
+ * 2026-12-03-settlement-release-and-reopen).
  */
 final class PeriodStatusTransitions {
 
@@ -20,8 +21,8 @@ final class PeriodStatusTransitions {
       Map.of(
           SettlementStatus.OPEN, Set.of(SettlementStatus.CALCULATED),
           SettlementStatus.CALCULATED, Set.of(SettlementStatus.OPEN, SettlementStatus.RELEASED),
-          SettlementStatus.RELEASED, Set.of(SettlementStatus.CLOSED),
-          SettlementStatus.CLOSED, Set.of());
+          SettlementStatus.RELEASED, Set.of(SettlementStatus.CLOSED, SettlementStatus.OPEN),
+          SettlementStatus.CLOSED, Set.of(SettlementStatus.OPEN));
 
   private PeriodStatusTransitions() {}
 

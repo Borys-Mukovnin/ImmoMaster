@@ -15,6 +15,8 @@ import java.util.Objects;
  * @param releaseNumber how often the period was released (0 = never)
  * @param releasedAt when it was last released, null if never
  * @param releasedBy who last released it, null if never
+ * @param controlTotalsPassed whether the control totals (R-13) of the current calculation are met;
+ *     only then can the period be released (UC-10 4b)
  * @param version the version for optimistic locking (F-85)
  */
 public record SettlementPeriodSummary(
@@ -26,6 +28,7 @@ public record SettlementPeriodSummary(
     int releaseNumber,
     Instant releasedAt,
     String releasedBy,
+    boolean controlTotalsPassed,
     long version) {
 
   /**

@@ -18,10 +18,17 @@ import org.junit.jupiter.api.Test;
 class PeriodStatusTransitionsTests {
 
   @Test
-  @DisplayName("F-40: only OPEN → CALCULATED → RELEASED → CLOSED and the reset to OPEN are allowed")
+  @DisplayName(
+      "F-40/F-46: only OPEN → CALCULATED → RELEASED → CLOSED, the reset and the reopen are allowed")
   void allowedTransitions() {
     Set<String> allowed =
-        Set.of("OPEN>CALCULATED", "CALCULATED>OPEN", "CALCULATED>RELEASED", "RELEASED>CLOSED");
+        Set.of(
+            "OPEN>CALCULATED",
+            "CALCULATED>OPEN",
+            "CALCULATED>RELEASED",
+            "RELEASED>CLOSED",
+            "RELEASED>OPEN",
+            "CLOSED>OPEN");
     for (SettlementStatus from : SettlementStatus.values()) {
       for (SettlementStatus to : SettlementStatus.values()) {
         assertThat(PeriodStatusTransitions.isAllowed(from, to))
@@ -38,7 +45,8 @@ class PeriodStatusTransitionsTests {
         .isInstanceOf(BusinessException.class)
         .hasMessageContaining("„Offen“")
         .hasMessageContaining("„Freigegeben“");
-    for (SettlementStatus to : EnumSet.allOf(SettlementStatus.class)) {
+    // a closed period can only be reopened
+    for (SettlementStatus to : EnumSet.of(CALCULATED, RELEASED, CLOSED)) {
       assertThatThrownBy(() -> PeriodStatusTransitions.require(CLOSED, to))
           .isInstanceOf(BusinessException.class);
     }

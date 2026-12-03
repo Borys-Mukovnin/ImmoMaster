@@ -77,6 +77,7 @@ class SettlementPersistenceTests {
 
   private static int release(SettlementPeriod period) {
     period.setStatus(SettlementStatus.CALCULATED);
+    period.recordControlTotals(true);
     return period.markReleased(Instant.now(), "clerk");
   }
 
@@ -134,6 +135,10 @@ class SettlementPersistenceTests {
     assertThatThrownBy(() -> period.setStatus(SettlementStatus.RELEASED))
         .isInstanceOf(IllegalArgumentException.class);
     period.setStatus(SettlementStatus.CALCULATED);
+    // R-13 / UC-10 4b: violated control totals block the release
+    assertThatThrownBy(() -> period.markReleased(now, "clerk"))
+        .isInstanceOf(IllegalStateException.class);
+    period.recordControlTotals(true);
     assertThat(period.markReleased(now, "clerk")).isEqualTo(1);
     // a second release without reopen and recalculation would create a second booking key
     assertThatThrownBy(() -> period.markReleased(now, "clerk"))
@@ -146,8 +151,11 @@ class SettlementPersistenceTests {
     assertThat(loaded.getReleasedBy()).isEqualTo("clerk");
     assertThat(loaded.getReleaseNumber()).isEqualTo(1);
 
+    assertThat(loaded.isControlTotalsPassed()).isTrue();
     loaded.setStatus(SettlementStatus.OPEN); // reopened by the admin
+    assertThat(loaded.isControlTotalsPassed()).isFalse();
     loaded.setStatus(SettlementStatus.CALCULATED); // recalculated
+    loaded.recordControlTotals(true);
     assertThat(loaded.markReleased(now.plusSeconds(60), "admin")).isEqualTo(2);
   }
 

@@ -50,6 +50,9 @@ public class SettlementPeriod extends SettlementEntity {
   @Column(name = "release_number", nullable = false)
   private int releaseNumber;
 
+  @Column(name = "control_totals_passed", nullable = false)
+  private boolean controlTotalsPassed;
+
   protected SettlementPeriod() {}
 
   /**
@@ -94,7 +97,8 @@ public class SettlementPeriod extends SettlementEntity {
 
   /**
    * Sets the status. Allowed transitions are checked by the settlement services; a release must go
-   * through {@link #markReleased} so the release number moves with it.
+   * through {@link #markReleased} so the release number moves with it. Back to OPEN, the control
+   * totals of the discarded calculation no longer apply.
    *
    * @param status the new status, not RELEASED
    * @throws IllegalArgumentException for RELEASED
@@ -104,7 +108,33 @@ public class SettlementPeriod extends SettlementEntity {
     if (status == SettlementStatus.RELEASED) {
       throw new IllegalArgumentException("use markReleased to release a period");
     }
+    if (status == SettlementStatus.OPEN) {
+      controlTotalsPassed = false;
+    }
     this.status = status;
+  }
+
+  /**
+   * Returns whether the control totals (R-13) of the current calculation are met. Only then can the
+   * period be released (UC-10 4b).
+   *
+   * @return false while the period is OPEN or the last calculation violated a control total
+   */
+  public boolean isControlTotalsPassed() {
+    return controlTotalsPassed;
+  }
+
+  /**
+   * Records the outcome of the control totals (R-13) of a calculation.
+   *
+   * @param passed whether all control totals are met
+   * @throws IllegalStateException unless the period is CALCULATED
+   */
+  public void recordControlTotals(boolean passed) {
+    if (status != SettlementStatus.CALCULATED) {
+      throw new IllegalStateException("control totals belong to a calculation, status " + status);
+    }
+    this.controlTotalsPassed = passed;
   }
 
   public Instant getReleasedAt() {
@@ -131,12 +161,16 @@ public class SettlementPeriod extends SettlementEntity {
    * @param at when the period was released
    * @param by login of the releasing user
    * @return the new release number
-   * @throws IllegalStateException unless the period is CALCULATED, so a period can never get a
-   *     second release number (idempotency key, letter version) without being recalculated
+   * @throws IllegalStateException unless the period is CALCULATED with passed control totals, so a
+   *     period can never get a second release number (idempotency key, letter version) without
+   *     being recalculated
    */
   public int markReleased(Instant at, String by) {
     if (status != SettlementStatus.CALCULATED) {
       throw new IllegalStateException("only a CALCULATED period can be released, not " + status);
+    }
+    if (!controlTotalsPassed) {
+      throw new IllegalStateException("control totals (R-13) are not met");
     }
     this.status = SettlementStatus.RELEASED;
     this.releasedAt = Objects.requireNonNull(at, "at");
