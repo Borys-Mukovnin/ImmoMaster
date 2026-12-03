@@ -6,6 +6,9 @@
   --im-border: #d5dbe3;
   --im-muted: #4b5563;
   --im-text: #1f2937;
+  /* WCAG 2.1 AA, 1.4.11: at least 3:1 against every background it is used on */
+  --im-focus: #12395f;
+  --im-field-border: #6b7280;
   --bs-primary: var(--im-primary);
   --bs-primary-rgb: 31, 95, 158;
   --bs-link-color: var(--im-primary);
@@ -20,8 +23,14 @@ body {
   color: var(--im-text);
 }
 
-:focus-visible {
-  outline: 3px solid #f59e0b;
+/* The Bootstrap classes are repeated because Bootstrap removes their outline. */
+:focus-visible,
+.btn:focus-visible,
+.form-control:focus-visible,
+.form-select:focus-visible,
+.form-check-input:focus-visible,
+.nav-link:focus-visible {
+  outline: 3px solid var(--im-focus);
   outline-offset: 2px;
 }
 
@@ -40,6 +49,10 @@ body {
 
 /* Header */
 .app-header {
+  --im-focus: #fff;
+  position: sticky;
+  top: 0;
+  z-index: 5;
   display: flex;
   align-items: center;
   gap: 1rem;
@@ -182,6 +195,7 @@ body {
 }
 
 .app-content {
+  scroll-margin-top: 3.25rem;
   flex: 1;
   min-width: 0;
   padding: 1.1rem 1.5rem 2rem;
@@ -230,6 +244,12 @@ body {
   font-size: 0.9rem;
 }
 
+.form-control,
+.form-select,
+.form-check-input {
+  --bs-border-color: var(--im-field-border);
+}
+
 .alert-info {
   --bs-alert-bg: #e8f0fa;
   --bs-alert-border-color: #a9c6e8;
@@ -261,6 +281,15 @@ body {
   background: var(--im-primary);
   color: #fff;
   font-weight: 600;
+}
+
+/* Sort links */
+.app-table > thead a {
+  color: inherit;
+}
+
+.app-table > thead a:focus-visible {
+  --im-focus: #fff;
 }
 
 .field-error {

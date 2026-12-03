@@ -114,6 +114,7 @@ class LayoutTests {
     mvc.perform(get("/persons").with(user("mmuster").roles("CLERK")))
         .andExpect(content().string(containsString("mmuster")))
         .andExpect(content().string(containsString("Sachbearbeitung")))
+        .andExpect(content().string(containsString("class=\"app-icon\" href=\"/dashboard\"")))
         .andExpect(content().string(containsString("action=\"/logout\"")))
         .andExpect(content().string(containsString("name=\"_csrf\"")));
   }
@@ -155,6 +156,7 @@ class LayoutTests {
   void showsErrors() throws Exception {
     mvc.perform(get("/test/layout").with(user("test").roles("CLERK")))
         .andExpect(content().string(not(containsString("alert-danger"))))
+        .andExpect(content().string(not(containsString("alert-success"))))
         .andExpect(content().string(not(containsString("is-invalid"))));
 
     mvc.perform(
@@ -184,6 +186,27 @@ class LayoutTests {
         .isEqualTo(previous);
     assertThat(html.contains("href=\"/test/layout?q=a%26b&amp;page=" + (page + 1) + "\""))
         .isEqualTo(next);
+  }
+
+  @Test
+  @DisplayName("3.5: a page after the last one says so and links back to the last page")
+  void pageAfterTheLast() throws Exception {
+    String html = html("/test/layout?q=&page=5&total=60", Role.CLERK);
+
+    assertThat(html)
+        .contains("Keine Einträge auf dieser Seite, 60 insgesamt")
+        .contains("page=2\"")
+        .doesNotContain("Seite 6 von 3")
+        .doesNotContain("rel=\"next\"");
+  }
+
+  @Test
+  @DisplayName("3.5: a success message is shown after saving")
+  void showsSuccess() throws Exception {
+    mvc.perform(
+            get("/test/layout").flashAttr("success", "Gespeichert.").with(user("t").roles("CLERK")))
+        .andExpect(content().string(containsString("alert-success")))
+        .andExpect(content().string(containsString(">Gespeichert.<")));
   }
 
   private List<MatchResult> sidebarLinks(Role role) throws Exception {

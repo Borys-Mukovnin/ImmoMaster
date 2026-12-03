@@ -6,7 +6,7 @@ document.addEventListener("submit", (event) => {
   const form = event.target;
   const submitter = event.submitter;
   const question = submitter?.dataset.confirm ?? form.dataset.confirm;
-  if (!question || form.dataset.confirmed) {
+  if (event.defaultPrevented || !question || form.dataset.confirmed) {
     return;
   }
   event.preventDefault();

@@ -40,7 +40,7 @@
 
 <!--/*
   Page navigation of a list (spec 3.5: 25 entries per page).
-    page      current page, starting at 0
+    page      current page, starting at 0; a page after the last one shows a hint and a link back
     pageSize  entries per page
     total     number of all entries
     url       link of the list with all filters but without "page", e.g. @{/persons(q=${q})}
@@ -51,10 +51,11 @@
      th:with="pageCount=${total == 0 ? 1 : (total - 1) / pageSize + 1},
               pageUrl=${url + (#strings.contains(url, '?') ? '&amp;' : '?') + 'page='}">
   <span th:text="${total == 0} ? 'Keine Einträge'
-      : |Zeige ${page * pageSize + 1}–${total lt (page + 1) * pageSize ? total : (page + 1) * pageSize} von ${total}|">Zeige 1–6 von 6</span>
-  <span class="app-pagination-links" th:if="${pageCount gt 1}">
-    <a rel="prev" th:if="${page gt 0}" th:href="${pageUrl + (page - 1)}">‹ Zurück</a>
-    <span th:text="|Seite ${page + 1} von ${pageCount}|">Seite 1 von 2</span>
+      : (${page ge pageCount} ? |Keine Einträge auf dieser Seite, ${total} insgesamt|
+      : |Zeige ${page * pageSize + 1}–${total lt (page + 1) * pageSize ? total : (page + 1) * pageSize} von ${total}|)">Zeige 1–6 von 6</span>
+  <span class="app-pagination-links" th:if="${pageCount gt 1 or page gt 0}">
+    <a rel="prev" th:if="${page gt 0}" th:href="${pageUrl + ((page lt pageCount ? page : pageCount) - 1)}">‹ Zurück</a>
+    <span th:if="${page lt pageCount}" th:text="|Seite ${page + 1} von ${pageCount}|">Seite 1 von 2</span>
     <a rel="next" th:if="${page + 1 lt pageCount}" th:href="${pageUrl + (page + 1)}">Weiter ›</a>
   </span>
   <span th:text="|${pageSize} je Seite|">25 je Seite</span>
