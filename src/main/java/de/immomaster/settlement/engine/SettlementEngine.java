@@ -18,7 +18,9 @@ import java.util.stream.Collectors;
  *
  * <p>Implemented so far: settlement period days (R-01), usage segments including vacancy (R-02,
  * E-04), key units per segment (R-03) with degree days (R-04) and total units (R-05), cost shares
- * per cost item, heating and CO2 allocation and control totals (R-06, R-07, R-09, R-13).
+ * per cost item, heating and CO2 allocation and control totals (R-06, R-07, R-09, R-13), cost
+ * share, prepayments and balance per party with the totals and key figures (R-11, R-12, R-15,
+ * E-02). Use {@link #settle} for the complete result.
  */
 public final class SettlementEngine {
 
@@ -28,10 +30,29 @@ public final class SettlementEngine {
           .thenComparing(s -> s.leaseId() == null ? Long.MAX_VALUE : s.leaseId());
 
   /**
-   * Runs the engine.
+   * Runs the whole engine: usage segments and key units ({@link #calculate}), cost allocation
+   * ({@link #allocateCosts}), then cost share, prepayments and balance per party and the totals.
+   *
+   * <p>Per party: cost share = Σ unrounded shares rounded HALF_UP to cents (R-12); balance = VZ_IST
+   * − cost share (R-11), VZ_SOLL is informative (E-02); effective prepayment per month = cost share
+   * / usage days × Tage_P / 12 (R-15). Parties are the leases with usage in the period and the
+   * leases with prepayments. Allocation problems do not stop the calculation; they are in {@link
+   * SettlementCalculation#allocation()} and block the release.
+   *
+   * @param input the data of one settlement period, including the prepayments (F-43)
+   * @return the complete calculation
+   * @throws IllegalArgumentException as {@link #calculate}
+   */
+  public SettlementCalculation settle(SettlementInput input) {
+    SettlementResult result = calculate(input);
+    return new PartyBalancer(input, result, allocateCosts(input, result)).settle();
+  }
+
+  /**
+   * Runs the first engine steps: usage segments and key units.
    *
    * @param input the data of one settlement period
-   * @return the result
+   * @return the segments and key units
    * @throws IllegalArgumentException if the input is inconsistent (see {@link
    *     #usageSegments(SettlementInput)}), a WVZ value has no matching usage, or a degree-day table
    *     is missing for a year of the period
