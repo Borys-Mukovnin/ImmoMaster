@@ -14,6 +14,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.jdbc.Sql;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -33,6 +34,7 @@ class LeaseServiceIntegrationTests {
   private static final long GARAGE_LEASE_UNIT = 9852;
 
   @Autowired LeaseService leases;
+  @Autowired JdbcTemplate jdbc;
 
   @Test
   @DisplayName("F-21: a lease is found by ID and by number, ignoring case and spaces")
@@ -293,6 +295,32 @@ class LeaseServiceIntegrationTests {
         .isEqualTo(DateRange.ofYear(2024));
     assertThat(leases.findLeaseUnit(9853L)).as("lease unit of a draft").isEmpty();
     assertThat(leases.findLeaseUnit(-1L)).isEmpty();
+  }
+
+  @Test
+  @DisplayName("F-36: rows are ordered by rental unit, then start, not by lease unit ID")
+  void leaseUnitsOfPropertyOrder() {
+    // Lower lease unit ID than 9851/9852, on the garage after V-L-RENT's half gave it back.
+    jdbc.update(
+        "INSERT INTO lease_unit (id, lease_id, rental_unit_id, share, valid_from)"
+            + " OVERRIDING SYSTEM VALUE VALUES (9849, ?, 9812, 1, '2025-07-01')",
+        RENT);
+
+    assertThat(leases.leaseUnitsOfProperty(9801, DateRange.ofYear(2025)))
+        .extracting(u -> u.leaseUnit().leaseUnitId())
+        .containsExactly(9851L, GARAGE_LEASE_UNIT, 9849L);
+  }
+
+  @Test
+  @DisplayName("F-36: a lease unit never in force within its lease's term is not found")
+  void findLeaseUnitOutsideTerm() {
+    // V-L-OLD ran in 2024; this lease unit lies entirely in 2023.
+    jdbc.update(
+        "INSERT INTO lease_unit (id, lease_id, rental_unit_id, share, valid_from, valid_to)"
+            + " OVERRIDING SYSTEM VALUE VALUES (9848, ?, 9812, 0.5, '2023-01-01', '2023-12-31')",
+        OLD);
+
+    assertThat(leases.findLeaseUnit(9848L)).isEmpty();
   }
 
   private static List<Long> ours(List<LeaseSummary> found) {
