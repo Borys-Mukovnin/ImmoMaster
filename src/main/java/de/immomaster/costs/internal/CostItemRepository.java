@@ -1,6 +1,7 @@
 package de.immomaster.costs.internal;
 
 import java.util.List;
+import java.util.Optional;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
@@ -29,6 +30,19 @@ public interface CostItemRepository extends JpaRepository<CostItem, Long> {
       @Param("costTypeId") long costTypeId,
       @Param("name") String name,
       @Param("exceptId") long exceptId);
+
+  /**
+   * The item of a property and year with this cost type and name, ignoring case (F-31 identity),
+   * e.g. the item an invoice of another settlement year belongs to (E-09).
+   */
+  @Query(
+      "select c from CostItem c where c.propertyId = :propertyId and c.year = :year"
+          + " and c.costType.id = :costTypeId and lower(c.name) = lower(:name)")
+  Optional<CostItem> findIdentity(
+      @Param("propertyId") long propertyId,
+      @Param("year") int year,
+      @Param("costTypeId") long costTypeId,
+      @Param("name") String name);
 
   /**
    * The (property, settlement year) pairs that have cost items of a cost type, e.g. to lock and

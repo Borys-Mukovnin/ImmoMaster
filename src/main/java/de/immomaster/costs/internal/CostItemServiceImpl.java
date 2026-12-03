@@ -1,6 +1,7 @@
 package de.immomaster.costs.internal;
 
 import de.immomaster.common.DateRange;
+import de.immomaster.common.Money;
 import de.immomaster.common.error.BusinessException;
 import de.immomaster.common.period.SettlementLock;
 import de.immomaster.costs.CostItemData;
@@ -67,14 +68,16 @@ class CostItemServiceImpl implements CostItemService {
 
   @Override
   public List<CostItemDetails> findByPropertyAndYear(long propertyId, int year) {
-    Map<Long, Long> invoiceCounts =
+    Map<Long, InvoiceRepository.InvoiceTotal> totals =
         invoices.totalsPerCostItem(propertyId, year).stream()
-            .collect(
-                Collectors.toMap(
-                    InvoiceRepository.InvoiceTotal::getCostItemId,
-                    InvoiceRepository.InvoiceTotal::getInvoiceCount));
+            .collect(Collectors.toMap(InvoiceRepository.InvoiceTotal::getCostItemId, t -> t));
     return costItems.findByPropertyIdAndYearOrderByNameAsc(propertyId, year).stream()
-        .map(item -> toDetails(item, invoiceCounts.getOrDefault(item.getId(), 0L) > 0))
+        .map(item -> {
+          InvoiceRepository.InvoiceTotal total = totals.get(item.getId());
+          return total == null
+              ? toDetails(item, false, Money.ZERO)
+              : toDetails(item, total.getInvoiceCount() > 0, Money.of(total.getTotal()));
+        })
         .toList();
   }
 
@@ -82,7 +85,11 @@ class CostItemServiceImpl implements CostItemService {
   public Optional<CostItemDetails> findById(long id) {
     return costItems
         .findById(id)
-        .map(item -> toDetails(item, invoices.existsByCostItemId(item.getId())));
+        .map(item ->
+            toDetails(
+                item,
+                invoices.existsByCostItemId(item.getId()),
+                Money.of(invoices.sumByCostItemId(item.getId()))));
   }
 
   @Override
@@ -311,7 +318,7 @@ class CostItemServiceImpl implements CostItemService {
         "Für " + year + " gibt es schon eine Kostenposition „" + name + "“ dieser Kostenart.");
   }
 
-  private static CostItemDetails toDetails(CostItem item, boolean hasInvoices) {
+  private static CostItemDetails toDetails(CostItem item, boolean hasInvoices, Money amount) {
     return new CostItemDetails(
         item.getId(),
         item.getPropertyId(),
@@ -326,6 +333,7 @@ class CostItemServiceImpl implements CostItemService {
             item.getAllocationFactor()),
         item.isEnded(),
         hasInvoices,
+        amount,
         item.getVersion());
   }
 

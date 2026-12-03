@@ -16,6 +16,12 @@ public interface InvoiceRepository extends JpaRepository<Invoice, Long> {
   /** The invoices of a cost item by invoice date. */
   List<Invoice> findByCostItemIdOrderByInvoiceDateAsc(long costItemId);
 
+  /** Sum of the invoice amounts of a cost item, 0 if it has none (F-32). */
+  @Query(
+      nativeQuery = true,
+      value = "SELECT COALESCE(SUM(amount), 0) FROM invoice WHERE cost_item_id = :costItemId")
+  BigDecimal sumByCostItemId(@Param("costItemId") long costItemId);
+
   /** The invoices of all cost items of a property and settlement year. */
   @Query(
       "select i from Invoice i join fetch i.costItem c"
