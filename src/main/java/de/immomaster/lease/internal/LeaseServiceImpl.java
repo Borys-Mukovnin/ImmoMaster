@@ -15,6 +15,7 @@ import de.immomaster.lease.MonthlyRentComponent;
 import de.immomaster.lease.RentComponentType;
 import de.immomaster.masterdata.RentalUnitService;
 import de.immomaster.masterdata.RentalUnitSummary;
+import de.immomaster.masterdata.UnitType;
 import jakarta.persistence.EntityManager;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -239,7 +240,8 @@ class LeaseServiceImpl implements LeaseService {
     rentalUnits
         .findByIds(units.stream().map(LeaseUnit::getRentalUnitId).toList())
         .forEach(u -> {
-          if (u.livingArea() != null) {
+          // Rent per m² of living space: apartments only (garages, parking spaces have none).
+          if (u.unitType() == UnitType.APARTMENT && u.livingArea() != null) {
             livingAreas.put(u.id(), u.livingArea());
           }
         });
@@ -262,19 +264,30 @@ class LeaseServiceImpl implements LeaseService {
     Money baseRent = Money.ZERO;
     Map<Long, Money> additionalRents = new HashMap<>();
     Map<RentComponentType, Money> prepayments = new EnumMap<>(RentComponentType.class);
+    Money unassignedAdditionalRent = Money.ZERO;
     for (RentComponent component : period.getRentComponents()) {
       RentComponentType type = component.getComponentType();
       Money amount = component.getMonthlyAmount();
       if (type == RentComponentType.BASE_RENT) {
         baseRent = baseRent.plus(amount);
       } else if (type == RentComponentType.ADDITIONAL_RENT) {
-        additionalRents.merge(component.getLeaseUnit().getId(), amount, Money::plus);
+        // The column allows NULL; such a row still counts towards the gross rent.
+        LeaseUnit unit = component.getLeaseUnit();
+        if (unit == null) {
+          unassignedAdditionalRent = unassignedAdditionalRent.plus(amount);
+        } else {
+          additionalRents.merge(unit.getId(), amount, Money::plus);
+        }
       } else {
         prepayments.merge(type, amount, Money::plus);
       }
     }
     Money totalPrepayment = Money.sum(prepayments.values());
-    Money grossRent = baseRent.plus(Money.sum(additionalRents.values())).plus(totalPrepayment);
+    Money grossRent =
+        baseRent
+            .plus(Money.sum(additionalRents.values()))
+            .plus(unassignedAdditionalRent)
+            .plus(totalPrepayment);
     BigDecimal area =
         units.stream()
             .filter(u -> valid.overlaps(new DateRange(u.getValidFrom(), u.getValidTo())))

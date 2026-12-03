@@ -19,10 +19,12 @@ import jakarta.persistence.LockModeType;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
@@ -38,6 +40,12 @@ import org.springframework.transaction.annotation.Transactional;
  */
 @Service
 class ConditionChangeServiceImpl implements ConditionChangeService {
+
+  private static final Set<RentComponentType> PREPAYMENT_TYPES =
+      EnumSet.of(
+          RentComponentType.PREPAYMENT_OPERATING,
+          RentComponentType.PREPAYMENT_HEATING,
+          RentComponentType.PREPAYMENT_UTILITIES);
 
   private static final DateTimeFormatter GERMAN_DATE = DateTimeFormatter.ofPattern("dd.MM.yyyy");
 
@@ -90,11 +98,12 @@ class ConditionChangeServiceImpl implements ConditionChangeService {
     List<String> warnings = check(lease, data);
 
     ConditionPeriod current = periodOn(lease, data.validFrom());
+    DateRange affected = new DateRange(data.validFrom(), current.getValidTo());
+    checkAdditionalRentUnits(lease, data, affected);
     if (!changes(current, data)) {
       throw new BusinessException("Die Konditionen sind unverändert. Es wurde nichts gespeichert.");
     }
     LeaseSummary summary = leaseQueries.findById(leaseId).orElseThrow();
-    DateRange affected = new DateRange(data.validFrom(), current.getValidTo());
     if (summary.propertyId() != null) {
       settlementLock
           .getIfAvailable(SettlementLock::none)
@@ -151,7 +160,7 @@ class ConditionChangeServiceImpl implements ConditionChangeService {
     }
     checkAmount(data.baseRent(), "Die Kaltmiete");
     for (Map.Entry<RentComponentType, Money> prepayment : data.prepayments().entrySet()) {
-      if (!prepayment.getKey().name().startsWith("PREPAYMENT_")) {
+      if (!PREPAYMENT_TYPES.contains(prepayment.getKey())) {
         throw new BusinessException("Als Vorauszahlung sind nur Vorauszahlungsarten erlaubt.");
       }
       checkAmount(prepayment.getValue(), "Eine Vorauszahlung");
@@ -176,6 +185,19 @@ class ConditionChangeServiceImpl implements ConditionChangeService {
               + " prüfen, ob das korrekt ist.");
     }
     return List.of();
+  }
+
+  /** Additional rent only for lease units the tenant rents during the new period. */
+  private static void checkAdditionalRentUnits(
+      Lease lease, ConditionChangeData data, DateRange newPeriod) {
+    for (Long leaseUnitId : data.additionalRents().keySet()) {
+      LeaseUnit unit = unitOf(lease, leaseUnitId);
+      if (!newPeriod.overlaps(new DateRange(unit.getValidFrom(), unit.getValidTo()))) {
+        throw new BusinessException(
+            "Die Zusatzmiete ist für eine Mieteinheit angegeben, die in der neuen Periode nicht"
+                + " mehr zum Vertrag gehört.");
+      }
+    }
   }
 
   private static ConditionPeriod periodOn(Lease lease, LocalDate day) {
