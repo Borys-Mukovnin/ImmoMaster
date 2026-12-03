@@ -28,12 +28,17 @@ class OccupancyOverviewServiceImpl implements OccupancyOverviewService {
   private final RentalUnitService rentalUnits;
   private final LeaseService leases;
   private final PersonService persons;
+  private final LeaseRepository leaseRepository;
 
   OccupancyOverviewServiceImpl(
-      RentalUnitService rentalUnits, LeaseService leases, PersonService persons) {
+      RentalUnitService rentalUnits,
+      LeaseService leases,
+      PersonService persons,
+      LeaseRepository leaseRepository) {
     this.rentalUnits = rentalUnits;
     this.leases = leases;
     this.persons = persons;
+    this.leaseRepository = leaseRepository;
   }
 
   @Override
@@ -55,6 +60,14 @@ class OccupancyOverviewServiceImpl implements OccupancyOverviewService {
     for (PersonSummary person : persons.findByIds(personIds)) {
       names.put(person.id(), person.displayName());
     }
-    return OccupancyOverviewBuilder.build(units, details, names, referenceDate);
+    // the termination date is not part of the public LeaseSummary; read it inside the module
+    Map<Long, LocalDate> terminations = new HashMap<>();
+    for (Lease lease :
+        leaseRepository.findAllById(details.stream().map(d -> d.lease().id()).toList())) {
+      if (lease.getTerminationReceivedOn() != null) {
+        terminations.put(lease.getId(), lease.getTerminationReceivedOn());
+      }
+    }
+    return OccupancyOverviewBuilder.build(units, details, names, terminations, referenceDate);
   }
 }

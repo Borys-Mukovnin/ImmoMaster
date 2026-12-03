@@ -43,8 +43,8 @@ public record UnitOccupancy(
   }
 
   /**
-   * Returns whether the row matches a search text: unit code, lease number or a current tenant,
-   * ignoring case.
+   * Returns whether the row matches a search text: unit code, or lease number or tenant of any
+   * lease in the history (so a vacant unit can be found by its former tenant), ignoring case.
    *
    * @param query the search text; blank matches every row
    * @return true if the row matches
@@ -55,7 +55,7 @@ public record UnitOccupancy(
     }
     String q = query.strip().toLowerCase(Locale.GERMAN);
     return contains(code, q)
-        || current.stream()
+        || history.stream()
             .anyMatch(lease ->
                 contains(lease.leaseNumber(), q)
                     || lease.tenants().stream().anyMatch(t -> contains(t, q)));

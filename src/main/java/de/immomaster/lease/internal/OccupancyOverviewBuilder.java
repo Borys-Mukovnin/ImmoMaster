@@ -31,6 +31,7 @@ final class OccupancyOverviewBuilder {
    * @param units the rental units of the property
    * @param leases the leases of the property over all time (not drafts)
    * @param personNames display names by person ID
+   * @param terminations the day the termination was received, by lease ID (only terminated leases)
    * @param referenceDate the reference date
    * @return ordered by unit code
    */
@@ -38,9 +39,10 @@ final class OccupancyOverviewBuilder {
       List<RentalUnitSummary> units,
       List<LeaseDetails> leases,
       Map<Long, String> personNames,
+      Map<Long, LocalDate> terminations,
       LocalDate referenceDate) {
     return units.stream()
-        .map(unit -> row(unit, leases, personNames, referenceDate))
+        .map(unit -> row(unit, leases, personNames, terminations, referenceDate))
         .sorted(Comparator.comparing(UnitOccupancy::code, String.CASE_INSENSITIVE_ORDER))
         .toList();
   }
@@ -49,6 +51,7 @@ final class OccupancyOverviewBuilder {
       RentalUnitSummary unit,
       List<LeaseDetails> leases,
       Map<Long, String> personNames,
+      Map<Long, LocalDate> terminations,
       LocalDate referenceDate) {
     List<OccupancyLease> history = new ArrayList<>();
     List<OccupancyLease> current = new ArrayList<>();
@@ -57,9 +60,9 @@ final class OccupancyOverviewBuilder {
         if (leaseUnit.rentalUnitId() != unit.id()) {
           continue;
         }
-        history.add(entry(lease, leaseUnit, personNames, null));
+        history.add(entry(lease, leaseUnit, personNames, terminations, null));
         if (leaseUnit.active().contains(referenceDate)) {
-          current.add(entry(lease, leaseUnit, personNames, referenceDate));
+          current.add(entry(lease, leaseUnit, personNames, terminations, referenceDate));
         }
       }
     }
@@ -93,6 +96,7 @@ final class OccupancyOverviewBuilder {
       LeaseDetails lease,
       LeaseUnitSummary leaseUnit,
       Map<Long, String> personNames,
+      Map<Long, LocalDate> terminations,
       LocalDate tenantsOn) {
     return new OccupancyLease(
         lease.lease().id(),
@@ -100,17 +104,19 @@ final class OccupancyOverviewBuilder {
         leaseUnit.share(),
         leaseUnit.active(),
         lease.lease().endDate(),
+        terminations.get(lease.lease().id()),
         tenants(lease.parties(), personNames, tenantsOn));
   }
 
   /**
    * The status at the reference date (2.3.3). A lease holding the unit wins over a block, so the
-   * overview never hides a tenant.
+   * overview never hides a tenant. Terminated only if every holding lease's termination was
+   * received by the reference date.
    */
   static UnitStatus status(
       RentalUnitSummary unit, List<OccupancyLease> current, LocalDate referenceDate) {
     if (!current.isEmpty()) {
-      return current.stream().allMatch(lease -> lease.leaseEnd() != null)
+      return current.stream().allMatch(lease -> terminated(lease, referenceDate))
           ? UnitStatus.TERMINATED
           : UnitStatus.RENTED;
     }
@@ -118,6 +124,12 @@ final class OccupancyOverviewBuilder {
       return UnitStatus.BLOCKED;
     }
     return UnitStatus.VACANT;
+  }
+
+  private static boolean terminated(OccupancyLease lease, LocalDate referenceDate) {
+    return lease.terminationReceivedOn() != null
+        && !lease.terminationReceivedOn().isAfter(referenceDate)
+        && lease.leaseEnd() != null;
   }
 
   /**

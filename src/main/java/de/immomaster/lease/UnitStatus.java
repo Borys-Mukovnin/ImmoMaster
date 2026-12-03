@@ -5,9 +5,13 @@ package de.immomaster.lease;
  * leases and the unit's master data, never stored.
  */
 public enum UnitStatus {
-  /** At least one lease without an end date holds the unit. */
+  /** Held by at least one lease that was not terminated by the reference date. */
   RENTED,
-  /** Every lease holding the unit has an end date on or after the reference date. */
+  /**
+   * Every lease holding the unit was terminated: its termination was received on or before the
+   * reference date and it ends on or after it (spec 2.3.3 GEKÜNDIGT). A fixed-term lease without a
+   * termination counts as rented.
+   */
   TERMINATED,
   /** No lease holds the unit (E-10) and it can be rented. */
   VACANT,

@@ -28,6 +28,18 @@ class OccupancyOverviewBuilderTest {
   private static final LocalDate REF = LocalDate.of(2026, 3, 1);
   private static final Map<Long, String> NAMES = Map.of(1L, "Anna Muster", 2L, "Ben Beispiel");
 
+  /** Leases 100–109 got their termination on 15.01.2026, lease 110 only on 10.04.2026. */
+  private static final Map<Long, LocalDate> TERMINATIONS = terminations();
+
+  private static Map<Long, LocalDate> terminations() {
+    Map<Long, LocalDate> map = new java.util.HashMap<>();
+    for (long id = 100; id < 110; id++) {
+      map.put(id, LocalDate.of(2026, 1, 15));
+    }
+    map.put(110L, LocalDate.of(2026, 4, 10));
+    return Map.copyOf(map);
+  }
+
   @Test
   @DisplayName("F-03: a unit held by an open-ended lease is rented, with its current tenant")
   void rented() {
@@ -151,7 +163,8 @@ class OccupancyOverviewBuilderTest {
                 new LeasePartySummary(3L, PartyRole.CO_TENANT, d(2025, 1, 1), d(2025, 12, 31))));
 
     UnitOccupancy row =
-        OccupancyOverviewBuilder.build(List.of(unit(10, null, null)), List.of(details), NAMES, REF)
+        OccupancyOverviewBuilder.build(
+                List.of(unit(10, null, null)), List.of(details), NAMES, TERMINATIONS, REF)
             .getFirst();
     assertThat(row.current().getFirst().tenants()).containsExactly("Anna Muster", "Ben Beispiel");
     assertThat(row.history().getFirst().tenants())
@@ -159,13 +172,72 @@ class OccupancyOverviewBuilderTest {
   }
 
   @Test
-  @DisplayName("F-03: rows are sorted by unit code; search matches code, lease number and tenant")
+  @DisplayName("F-03, 2.3.3: a fixed-term lease without a termination is rented, not terminated")
+  void fixedTermWithoutTermination() {
+    assertThat(
+            single(
+                    unit(10, null, null),
+                    lease(200, "V-F", d(2025, 1, 1), d(2026, 12, 31), 10, BigDecimal.ONE))
+                .status())
+        .isEqualTo(UnitStatus.RENTED);
+  }
+
+  @Test
+  @DisplayName("F-03, 2.3.3: before the termination is received the unit is still rented")
+  void terminationReceivedLater() {
+    LeaseDetails lease = lease(110, "V-T", d(2025, 1, 1), d(2026, 6, 30), 10, BigDecimal.ONE);
+    assertThat(single(unit(10, null, null), lease).status()).isEqualTo(UnitStatus.RENTED);
+    assertThat(
+            OccupancyOverviewBuilder.build(
+                    List.of(unit(10, null, null)),
+                    List.of(lease),
+                    NAMES,
+                    TERMINATIONS,
+                    d(2026, 4, 10))
+                .getFirst()
+                .status())
+        .isEqualTo(UnitStatus.TERMINATED);
+  }
+
+  @Test
+  @DisplayName(
+      "F-03: terminated on the last day of the lease, vacant the day after (31.12./01.01.)")
+  void yearBoundary() {
+    LeaseDetails lease = lease(100, "V-1", d(2020, 1, 1), d(2026, 12, 31), 10, BigDecimal.ONE);
+    List<RentalUnitSummary> units = List.of(unit(10, null, null));
+    assertThat(
+            OccupancyOverviewBuilder.build(
+                    units, List.of(lease), NAMES, TERMINATIONS, d(2026, 12, 31))
+                .getFirst()
+                .status())
+        .isEqualTo(UnitStatus.TERMINATED);
+    assertThat(
+            OccupancyOverviewBuilder.build(
+                    units, List.of(lease), NAMES, TERMINATIONS, d(2027, 1, 1))
+                .getFirst()
+                .status())
+        .isEqualTo(UnitStatus.VACANT);
+  }
+
+  @Test
+  @DisplayName("F-03, E-10: a lease starting after the reference date leaves the unit vacant")
+  void futureLease() {
+    UnitOccupancy row =
+        single(unit(10, null, null), lease(201, "V-N", d(2026, 4, 1), null, 10, BigDecimal.ONE));
+    assertThat(row.status()).isEqualTo(UnitStatus.VACANT);
+    assertThat(row.history()).extracting(OccupancyLease::leaseNumber).containsExactly("V-N");
+  }
+
+  @Test
+  @DisplayName(
+      "F-03: rows are sorted by unit code; search matches code, lease number and (former) tenant")
   void orderAndSearch() {
     List<UnitOccupancy> rows =
         OccupancyOverviewBuilder.build(
             List.of(unitCode(11, "OG_R"), unitCode(10, "eg_l")),
             List.of(lease(100, "V-2019-001", d(2025, 1, 1), null, 11, BigDecimal.ONE)),
             NAMES,
+            TERMINATIONS,
             REF);
 
     assertThat(rows).extracting(UnitOccupancy::code).containsExactly("eg_l", "OG_R");
@@ -182,10 +254,21 @@ class OccupancyOverviewBuilderTest {
         .extracting(UnitOccupancy::code)
         .containsExactly("OG_R");
     assertThat(rows).filteredOn(r -> r.matches(" ")).hasSize(2);
+
+    List<UnitOccupancy> former =
+        OccupancyOverviewBuilder.build(
+            List.of(unitCode(10, "C_FREE")),
+            List.of(lease(100, "V-0", d(2020, 1, 1), d(2025, 12, 31), 10, BigDecimal.ONE)),
+            NAMES,
+            TERMINATIONS,
+            REF);
+    assertThat(former.getFirst().status()).isEqualTo(UnitStatus.VACANT);
+    assertThat(former.getFirst().matches("anna")).isTrue();
   }
 
   private static UnitOccupancy single(RentalUnitSummary unit, LeaseDetails... leases) {
-    return OccupancyOverviewBuilder.build(List.of(unit), List.of(leases), NAMES, REF).getFirst();
+    return OccupancyOverviewBuilder.build(List.of(unit), List.of(leases), NAMES, TERMINATIONS, REF)
+        .getFirst();
   }
 
   private static RentalUnitSummary unit(long id, LocalDate rentableFrom, LocalDate rentableUntil) {

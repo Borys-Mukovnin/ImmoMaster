@@ -1,7 +1,7 @@
 -- Occupancy overview (#34, F-03, E-10). Fixed IDs in the 87xx range so the data can't clash with other test data.
 -- Reference date in the tests: 01.03.2026.
 -- A_RENT: V-OV-1 open-ended, tenant Anna Muster  -> vermietet
--- B_TERM: V-OV-2 ends 30.06.2026, tenant Ben Beispiel -> gekündigt
+-- B_TERM: V-OV-2 terminated on 20.01.2026, ends 30.06.2026, tenant Ben Beispiel -> gekündigt
 -- C_FREE: V-OV-0 ended 31.12.2025 -> frei, history 1
 -- D_BLOCK: unit block 01.02.-30.04.2026 "Wasserschaden" -> gesperrt
 -- E_DRAFT: only the draft V-OV-D -> frei
@@ -23,9 +23,11 @@ INSERT INTO person (id, first_name, last_name) OVERRIDING SYSTEM VALUE VALUES
 
 INSERT INTO lease (id, lease_number, lease_type, start_date, end_date, draft) OVERRIDING SYSTEM VALUE VALUES
   (8731, 'V-OV-1', 'RESIDENTIAL', '2024-01-01', NULL, FALSE),
-  (8732, 'V-OV-2', 'RESIDENTIAL', '2024-01-01', '2026-06-30', FALSE),
   (8733, 'V-OV-0', 'RESIDENTIAL', '2023-01-01', '2025-12-31', FALSE),
   (8734, 'V-OV-D', 'RESIDENTIAL', '2026-01-01', NULL, TRUE);
+
+INSERT INTO lease (id, lease_number, lease_type, start_date, end_date, termination_received_on, terminated_by, draft)
+  OVERRIDING SYSTEM VALUE VALUES (8732, 'V-OV-2', 'RESIDENTIAL', '2024-01-01', '2026-06-30', '2026-01-20', 'TENANT', FALSE);
 
 INSERT INTO lease_unit (id, lease_id, rental_unit_id, share, valid_from, valid_to) OVERRIDING SYSTEM VALUE VALUES
   (8751, 8731, 8711, 1, '2024-01-01', NULL),

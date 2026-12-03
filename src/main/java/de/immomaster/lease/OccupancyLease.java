@@ -15,6 +15,7 @@ import java.util.Objects;
  * @param share the share of the rental unit
  * @param period the days the lease held the unit, limited to the lease term; may be open-ended
  * @param leaseEnd the end of the lease, null if it runs for an indefinite period
+ * @param terminationReceivedOn the day the termination was received (F-13), null if none
  * @param tenants the display names of the tenants (main tenant first)
  */
 public record OccupancyLease(
@@ -23,6 +24,7 @@ public record OccupancyLease(
     BigDecimal share,
     DateRange period,
     LocalDate leaseEnd,
+    LocalDate terminationReceivedOn,
     List<String> tenants) {
 
   /** Copies the tenants. */

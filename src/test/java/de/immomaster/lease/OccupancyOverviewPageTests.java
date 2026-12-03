@@ -2,6 +2,8 @@ package de.immomaster.lease;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
+import static org.hamcrest.Matchers.containsString;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
@@ -45,12 +47,12 @@ class OccupancyOverviewPageTests {
     assertThat(overview.overview(PROPERTY, REF))
         .extracting(UnitOccupancy::code, UnitOccupancy::status)
         .containsExactly(
-            org.assertj.core.groups.Tuple.tuple("A_RENT", UnitStatus.RENTED),
-            org.assertj.core.groups.Tuple.tuple("B_TERM", UnitStatus.TERMINATED),
-            org.assertj.core.groups.Tuple.tuple("C_FREE", UnitStatus.VACANT),
-            org.assertj.core.groups.Tuple.tuple("D_BLOCK", UnitStatus.BLOCKED),
-            org.assertj.core.groups.Tuple.tuple("E_DRAFT", UnitStatus.VACANT),
-            org.assertj.core.groups.Tuple.tuple("G_1", UnitStatus.VACANT));
+            tuple("A_RENT", UnitStatus.RENTED),
+            tuple("B_TERM", UnitStatus.TERMINATED),
+            tuple("C_FREE", UnitStatus.VACANT),
+            tuple("D_BLOCK", UnitStatus.BLOCKED),
+            tuple("E_DRAFT", UnitStatus.VACANT),
+            tuple("G_1", UnitStatus.VACANT));
   }
 
   @Test
@@ -84,8 +86,7 @@ class OccupancyOverviewPageTests {
       mvc.perform(get(URL).with(user("u").roles(role))).andExpect(status().isOk());
       mvc.perform(get("/leases").with(user("u").roles(role)))
           .andExpect(status().isOk())
-          .andExpect(
-              content().string(org.hamcrest.Matchers.containsString("/properties/8701/occupancy")));
+          .andExpect(content().string(containsString("/properties/8701/occupancy")));
     }
     mvc.perform(get(URL)).andExpect(status().is3xxRedirection()).andExpect(redirectedUrl("/login"));
     mvc.perform(get("/properties/999999/occupancy").with(user("u").roles("CLERK")))
