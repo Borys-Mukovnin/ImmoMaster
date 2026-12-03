@@ -1,18 +1,35 @@
 package de.immomaster.masterdata.internal;
 
+import de.immomaster.common.error.BusinessException;
 import de.immomaster.common.iban.Iban;
+import de.immomaster.masterdata.LetterRecipient;
+import de.immomaster.masterdata.PersonData;
+import de.immomaster.masterdata.PersonDetails;
 import de.immomaster.masterdata.PersonService;
 import de.immomaster.masterdata.PersonSummary;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.data.domain.Limit;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.validation.annotation.Validated;
 
+/** Person lookups and maintenance (F-04). See {@link PersonService} for the rules. */
 @Service
+@Validated
 @Transactional(readOnly = true)
 class PersonServiceImpl implements PersonService {
+
+  private static final String READ_ROLES = "hasAnyRole('ADMIN', 'CLERK', 'MANAGEMENT')";
+  private static final String WRITE_ROLES = "hasAnyRole('ADMIN', 'CLERK')";
 
   private final PersonRepository persons;
 
@@ -58,6 +75,140 @@ class PersonServiceImpl implements PersonService {
         .filter(p -> wanted.equals(Iban.normalize(p.getIban())))
         .map(Person::toSummary)
         .toList();
+  }
+
+  @Override
+  public Optional<PersonSummary> findByPersonNumber(String personNumber) {
+    if (personNumber == null || personNumber.isBlank()) {
+      return Optional.empty();
+    }
+    return persons.findByPersonNumber(personNumber.strip()).map(Person::toSummary);
+  }
+
+  @Override
+  @PreAuthorize(READ_ROLES)
+  public Optional<PersonDetails> findDetails(long personId) {
+    Optional<PersonDetails> details = persons.findById(personId).map(Person::toDetails);
+    return IbanPermission.granted()
+        ? details
+        : details.map(d ->
+            new PersonDetails(d.id(), d.data().withMaskedIban(), d.anonymizedOn(), d.version()));
+  }
+
+  @Override
+  public LetterRecipient letterRecipient(List<Long> personIds) {
+    if (personIds.isEmpty()) {
+      throw new IllegalArgumentException("a letter needs at least one recipient");
+    }
+    Map<Long, Person> found =
+        persons.findAllById(personIds).stream()
+            .collect(Collectors.toMap(Person::getId, Function.identity()));
+    List<Person> recipients = personIds.stream().distinct().map(found::get).toList();
+    if (recipients.contains(null)) {
+      throw notFound();
+    }
+    List<String> addressBlock = new ArrayList<>();
+    addressBlock.add(recipients.stream().map(Person::nameLine).collect(Collectors.joining(", ")));
+    recipients.stream()
+        .map(p -> p.address().lines())
+        .filter(lines -> !lines.isEmpty())
+        .findFirst()
+        .ifPresent(addressBlock::addAll);
+    return new LetterRecipient(addressBlock, LetterSalutation.of(recipients));
+  }
+
+  @Override
+  @Transactional
+  @PreAuthorize(WRITE_ROLES)
+  public long create(PersonData data) {
+    if (data.personNumber() != null) {
+      requireFreeNumber(data.personNumber(), null);
+    }
+    Person person =
+        new Person(data, data.personNumber() == null ? generateNumber() : data.personNumber());
+    save(person);
+    return person.getId();
+  }
+
+  @Override
+  @Transactional
+  @PreAuthorize(WRITE_ROLES)
+  public void update(long personId, PersonData data, long expectedVersion) {
+    Person person = load(personId, expectedVersion);
+    if (person.isAnonymized()) {
+      throw new BusinessException(
+          "Die Person wurde anonymisiert und kann nicht mehr geändert werden.");
+    }
+    if (data.personNumber() != null) {
+      requireFreeNumber(data.personNumber(), personId);
+    }
+    person.apply(data);
+    save(person);
+  }
+
+  @Override
+  @Transactional
+  @PreAuthorize(WRITE_ROLES)
+  public void delete(long personId, long expectedVersion) {
+    Person person = load(personId, expectedVersion);
+    try {
+      persons.delete(person);
+      persons.flush();
+    } catch (DataIntegrityViolationException e) {
+      // Lease is a higher module, so its foreign key answers the question instead of a call.
+      throw new BusinessException(
+          "Die Person ist Partei eines Mietvertrags und kann nicht gelöscht werden. Die Daten"
+              + " ehemaliger Mieter werden nach Ablauf der Frist im Löschlauf anonymisiert.",
+          e);
+    }
+  }
+
+  private Person load(long personId, long expectedVersion) {
+    Person person = persons.findById(personId).orElseThrow(PersonServiceImpl::notFound);
+    if (person.getVersion() != expectedVersion) {
+      throw new OptimisticLockingFailureException("person " + personId + " was changed meanwhile");
+    }
+    return person;
+  }
+
+  /** Skips numbers that the import or a user has already given to someone. */
+  private String generateNumber() {
+    String number;
+    do {
+      number = persons.nextPersonNumber();
+    } while (persons.findByPersonNumber(number).isPresent());
+    return number;
+  }
+
+  private void requireFreeNumber(String personNumber, Long ownId) {
+    persons
+        .findByPersonNumber(personNumber)
+        .filter(other -> !other.getId().equals(ownId))
+        .ifPresent(other -> {
+          throw numberTaken(personNumber, null);
+        });
+  }
+
+  private void save(Person person) {
+    try {
+      persons.saveAndFlush(person);
+    } catch (DataIntegrityViolationException e) {
+      if (String.valueOf(e.getMostSpecificCause().getMessage()).contains("uq_person_number")) {
+        // someone else took the number since the check
+        throw numberTaken(person.getPersonNumber(), e);
+      }
+      throw e;
+    }
+  }
+
+  private static BusinessException numberTaken(String personNumber, Throwable cause) {
+    return new BusinessException(
+        "Die Personennummer „" + personNumber + "“ ist schon an eine andere Person vergeben.",
+        cause);
+  }
+
+  private static BusinessException notFound() {
+    return new BusinessException("Die Person wurde nicht gefunden.");
   }
 
   /** User input must not act as LIKE wildcards ("%" or "_" in a name search). */

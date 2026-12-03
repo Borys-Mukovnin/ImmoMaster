@@ -2,35 +2,27 @@ package de.immomaster.masterdata.internal;
 
 import de.immomaster.common.iban.IbanEncryptionConverter;
 import de.immomaster.masterdata.Address;
+import de.immomaster.masterdata.PersonData;
+import de.immomaster.masterdata.PersonDetails;
 import de.immomaster.masterdata.PersonSummary;
 import jakarta.persistence.Column;
 import jakarta.persistence.Convert;
 import jakarta.persistence.Entity;
-import jakarta.persistence.GeneratedValue;
-import jakarta.persistence.GenerationType;
-import jakarta.persistence.Id;
 import jakarta.persistence.Table;
-import jakarta.persistence.Version;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import org.hibernate.envers.Audited;
 
-/**
- * Person (F-04) on table {@code person}.
- *
- * <p>So far only name, address and anonymization state are mapped (lookup API, #25). Contact data,
- * IBAN (encrypted via common's converter, B-5) and identity check follow with the person
- * maintenance.
- */
+/** Person (F-04) on table {@code person}. */
 @Entity
 @Table(name = "person")
 @Audited
-public class Person {
+public class Person extends MasterdataEntity {
 
-  @Id
-  @GeneratedValue(strategy = GenerationType.IDENTITY)
-  private Long id;
+  /** Business key, unique ignoring case. */
+  @Column(name = "person_number", nullable = false, length = 30)
+  private String personNumber;
 
   @Column(length = 30)
   private String salutation;
@@ -43,6 +35,18 @@ public class Person {
 
   @Column(name = "last_name", nullable = false, length = 200)
   private String lastName;
+
+  @Column(name = "birth_date")
+  private LocalDate birthDate;
+
+  @Column(length = 50)
+  private String phone;
+
+  @Column(length = 50)
+  private String mobile;
+
+  @Column(length = 254)
+  private String email;
 
   @Column(length = 200)
   private String street;
@@ -61,27 +65,126 @@ public class Person {
   @Column(columnDefinition = "TEXT")
   private String iban;
 
+  @Column(length = 11)
+  private String bic;
+
+  @Column(name = "direct_debit_mandate", nullable = false)
+  private boolean directDebitMandate;
+
+  @Column(name = "identity_verified_on")
+  private LocalDate identityVerifiedOn;
+
+  @Column(name = "identity_verified_by", length = 100)
+  private String identityVerifiedBy;
+
   @Column(name = "anonymized_on")
   private LocalDate anonymizedOn;
 
-  @Version private long version;
-
   protected Person() {}
+
+  /** A new person; {@code personNumber} is used if the data has none. */
+  Person(PersonData data, String personNumber) {
+    this.personNumber = personNumber;
+    apply(data);
+  }
+
+  /**
+   * Takes over all editable fields; the caller has validated them. Without a person number in the
+   * data, the current one stays.
+   */
+  final void apply(PersonData data) {
+    if (data.personNumber() != null) {
+      personNumber = data.personNumber();
+    }
+    salutation = data.salutation();
+    title = data.title();
+    firstName = data.firstName();
+    lastName = data.lastName();
+    birthDate = data.birthDate();
+    phone = data.phone();
+    mobile = data.mobile();
+    email = data.email();
+    street = data.street();
+    houseNumber = data.houseNumber();
+    postalCode = data.postalCode();
+    city = data.city();
+    iban = data.iban();
+    bic = data.bic();
+    directDebitMandate = data.directDebitMandate();
+    identityVerifiedOn = data.identityVerifiedOn();
+    identityVerifiedBy = data.identityVerifiedBy();
+  }
+
+  String getPersonNumber() {
+    return personNumber;
+  }
+
+  String getSalutation() {
+    return salutation;
+  }
 
   /** The decrypted IBAN in clear text, or null; masked display (3.3.1) is the caller's job. */
   String getIban() {
     return iban;
   }
 
+  boolean isAnonymized() {
+    return anonymizedOn != null;
+  }
+
+  /** Title, first and last name, e.g. "Dr. Cécile Mieter14a". */
+  String displayName() {
+    return joinNonBlank(title, firstName, lastName);
+  }
+
+  /** Salutation and display name for an address block, e.g. "Frau Cécile Mieter14a". */
+  String nameLine() {
+    return joinNonBlank(salutation, displayName());
+  }
+
+  /** Title and last name for a letter salutation, e.g. "Dr. Mieter14a". */
+  String titleAndLastName() {
+    return joinNonBlank(title, lastName);
+  }
+
+  Address address() {
+    return new Address(street, houseNumber, postalCode, city);
+  }
+
   PersonSummary toSummary() {
-    String displayName = joinNonBlank(title, firstName, lastName);
-    String nameLine = joinNonBlank(salutation, displayName);
-    Address address = new Address(street, houseNumber, postalCode, city);
+    Address address = address();
     List<String> addressBlock = new ArrayList<>();
-    addressBlock.add(nameLine);
+    addressBlock.add(nameLine());
     addressBlock.addAll(address.lines());
     return new PersonSummary(
-        id, displayName, nameLine, address, addressBlock, anonymizedOn != null);
+        getId(), displayName(), nameLine(), address, addressBlock, isAnonymized());
+  }
+
+  /** All fields with the IBAN in clear text; masking it is the caller's job (3.3.1). */
+  PersonDetails toDetails() {
+    return new PersonDetails(
+        getId(),
+        new PersonData(
+            personNumber,
+            salutation,
+            title,
+            firstName,
+            lastName,
+            birthDate,
+            phone,
+            mobile,
+            email,
+            street,
+            houseNumber,
+            postalCode,
+            city,
+            iban,
+            bic,
+            directDebitMandate,
+            identityVerifiedOn,
+            identityVerifiedBy),
+        anonymizedOn,
+        getVersion());
   }
 
   private static String joinNonBlank(String... parts) {

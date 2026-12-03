@@ -1,7 +1,6 @@
 package de.immomaster.masterdata.internal;
 
 import de.immomaster.common.error.BusinessException;
-import de.immomaster.common.security.Role;
 import de.immomaster.masterdata.HeatingSettings;
 import de.immomaster.masterdata.PropertyChangedEvent;
 import de.immomaster.masterdata.PropertyData;
@@ -13,13 +12,10 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.security.access.prepost.PreAuthorize;
-import org.springframework.security.core.Authentication;
-import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.validation.annotation.Validated;
@@ -31,10 +27,6 @@ import org.springframework.validation.annotation.Validated;
 class PropertyServiceImpl implements PropertyService {
 
   private static final String WRITE_ROLES = "hasAnyRole('ADMIN', 'CLERK')";
-
-  /** Who may see the IBAN in clear text (3.3.1). */
-  private static final Set<String> IBAN_AUTHORITIES =
-      Set.of(Role.ADMIN.authority(), Role.CLERK.authority());
 
   private final PropertyRepository properties;
   private final RentalUnitRepository units;
@@ -63,7 +55,7 @@ class PropertyServiceImpl implements PropertyService {
   @Override
   public Optional<PropertyDetails> findDetails(long propertyId) {
     Optional<PropertyDetails> details = properties.findById(propertyId).map(Property::toDetails);
-    return maySeeIban()
+    return IbanPermission.granted()
         ? details
         : details.map(
             d -> new PropertyDetails(d.id(), d.data().withMaskedIban(), d.active(), d.version()));
@@ -187,12 +179,5 @@ class PropertyServiceImpl implements PropertyService {
   private static BusinessException codeTaken(String code, Throwable cause) {
     return new BusinessException(
         "Das Kürzel „" + code + "“ ist schon an eine andere Liegenschaft vergeben.", cause);
-  }
-
-  private static boolean maySeeIban() {
-    Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
-    return authentication != null
-        && authentication.getAuthorities().stream()
-            .anyMatch(a -> IBAN_AUTHORITIES.contains(a.getAuthority()));
   }
 }
