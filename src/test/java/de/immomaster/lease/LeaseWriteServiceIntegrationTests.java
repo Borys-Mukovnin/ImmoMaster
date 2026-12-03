@@ -92,6 +92,18 @@ class LeaseWriteServiceIntegrationTests {
         new ConditionData(Money.of("0"), Map.of(), 0));
   }
 
+  private static LeaseData changed(LeaseData data, List<LeasePartyData> parties, String remark) {
+    return new LeaseData(
+        data.leaseType(),
+        data.startDate(),
+        data.endDate(),
+        data.noticePeriodMonths(),
+        parties,
+        data.leaseUnits(),
+        data.conditions(),
+        remark);
+  }
+
   /** A complete residential lease on EG_L that ends before V-2025-013 starts. */
   private static LeaseData flatLease(ConditionData conditions) {
     return new LeaseData(
@@ -557,5 +569,78 @@ class LeaseWriteServiceIntegrationTests {
     assertThatThrownBy(() -> writes.saveDraft(null, null, garageLease()))
         .isInstanceOf(AccessDeniedException.class);
     assertThatThrownBy(() -> writes.activate(-1, 0)).isInstanceOf(AccessDeniedException.class);
+    assertThatThrownBy(() -> writes.check(null, garageLease(), false))
+        .isInstanceOf(AccessDeniedException.class);
+    assertThatThrownBy(() -> writes.findDraft(-1)).isInstanceOf(AccessDeniedException.class);
+  }
+
+  @Test
+  @DisplayName("F-16, UC-17: check runs the save checks without saving anything")
+  void checkSavesNothing() {
+    LeaseData occupied =
+        new LeaseData(
+            LeaseType.RESIDENTIAL,
+            LocalDate.of(2025, 12, 1),
+            null,
+            null,
+            List.of(),
+            List.of(new LeaseUnitData(EG_L, null, null)),
+            null);
+    int before = jdbc.queryForObject("SELECT count(*) FROM lease", Integer.class);
+
+    assertThatThrownBy(() -> writes.check(null, occupied, false))
+        .isInstanceOf(OccupancyConflictException.class)
+        .hasMessageContaining("V-2025-013");
+    assertThat(writes.check(null, garageLease(), true)).as("garage: no household hint").isEmpty();
+    assertThatThrownBy(() -> writes.check(null, changed(garageLease(), List.of(), null), true))
+        .hasMessageContaining("mindestens eine Vertragspartei");
+    assertThat(jdbc.queryForObject("SELECT count(*) FROM lease", Integer.class)).isEqualTo(before);
+  }
+
+  @Test
+  @DisplayName(
+      "F-10: a stored draft is loaded with its version, fields and remark; active leases are not")
+  void findDraft() {
+    LeaseData data =
+        new LeaseData(
+            LeaseType.GARAGE_PARKING,
+            START,
+            null,
+            6,
+            List.of(new LeasePartyData(ANNA, PartyRole.MAIN_TENANT)),
+            List.of(new LeaseUnitData(GA_1, null, Money.of("45"))),
+            new ConditionData(Money.of("10"), Map.of(), 1),
+            "  Übergabe am 28.02.  ");
+    LeaseSaveResult saved = writes.saveDraft(null, null, data);
+    nextCall();
+
+    LeaseDraft draft = writes.findDraft(saved.lease().id()).orElseThrow();
+
+    assertThat(draft.version()).isEqualTo(saved.version());
+    assertThat(draft.lease().leaseNumber()).isEqualTo(saved.lease().leaseNumber());
+    assertThat(draft.data().remark()).isEqualTo("Übergabe am 28.02.");
+    assertThat(draft.data().noticePeriodMonths()).isEqualTo(6);
+    assertThat(draft.data().leaseUnits())
+        .extracting(LeaseUnitData::rentalUnitId, u -> u.additionalRent().amount().toPlainString())
+        .containsExactly(tuple(GA_1, "45.00"));
+    assertThat(writes.findDraft(8731)).as("V-2025-013 is active").isEmpty();
+    assertThat(writes.findDraft(-1)).isEmpty();
+  }
+
+  @Test
+  @DisplayName("F-10: the remark is stored and limited to 1000 characters")
+  void remark() {
+    LeaseData base = garageLease();
+    LeaseSaveResult created =
+        writes.create(changed(base, base.parties(), "Schlüssel beim Hausmeister"));
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT remark FROM lease WHERE id = ?", String.class, created.lease().id()))
+        .isEqualTo("Schlüssel beim Hausmeister");
+
+    assertThatThrownBy(
+            () -> writes.saveDraft(null, null, changed(base, base.parties(), "x".repeat(1001))))
+        .isInstanceOf(BusinessException.class)
+        .hasMessage("Die Bemerkung darf höchstens 1000 Zeichen lang sein.");
   }
 }

@@ -8,6 +8,7 @@ import de.immomaster.lease.ConditionData;
 import de.immomaster.lease.ConditionPeriodData;
 import de.immomaster.lease.LeaseChangedEvent;
 import de.immomaster.lease.LeaseData;
+import de.immomaster.lease.LeaseDraft;
 import de.immomaster.lease.LeaseImportData;
 import de.immomaster.lease.LeaseImportException;
 import de.immomaster.lease.LeaseImportField;
@@ -34,6 +35,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
@@ -53,6 +55,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 class LeaseWriteServiceImpl implements LeaseWriteService {
 
+  private static final int MAX_REMARK_LENGTH = 1000;
   private static final String WRITE_ROLES = "hasAnyRole('ADMIN', 'CLERK')";
   static final int DEFAULT_NOTICE_PERIOD_MONTHS = 3;
   private static final int MAX_NOTICE_PERIOD_MONTHS = 120;
@@ -103,6 +106,7 @@ class LeaseWriteServiceImpl implements LeaseWriteService {
             checked.data().startDate(),
             checked.data().endDate(),
             checked.noticePeriodMonths());
+    lease.changeRemark(checked.data().remark());
     lease.finishDraft();
     addParts(lease, checked.data());
     publish(lease, checked.propertyId());
@@ -122,6 +126,7 @@ class LeaseWriteServiceImpl implements LeaseWriteService {
               checked.data().startDate(),
               checked.data().endDate(),
               checked.noticePeriodMonths());
+      lease.changeRemark(checked.data().remark());
       addParts(lease, checked.data());
       return result(lease, checked);
     }
@@ -132,6 +137,7 @@ class LeaseWriteServiceImpl implements LeaseWriteService {
         checked.data().startDate(),
         checked.data().endDate(),
         checked.noticePeriodMonths());
+    lease.changeRemark(checked.data().remark());
     // Delete in FK order with a flush in between: rent components (with the condition periods)
     // reference the lease units, and that FK is not deferred.
     lease.clearDraftConditionPeriods();
@@ -364,6 +370,27 @@ class LeaseWriteServiceImpl implements LeaseWriteService {
     }
   }
 
+  @Override
+  @Transactional(readOnly = true)
+  @PreAuthorize(WRITE_ROLES)
+  public List<String> check(Long leaseId, LeaseData data, boolean complete) {
+    return check(data, leaseId, complete).warnings();
+  }
+
+  @Override
+  @Transactional(readOnly = true)
+  @PreAuthorize(WRITE_ROLES)
+  public Optional<LeaseDraft> findDraft(long leaseId) {
+    return leases
+        .findById(leaseId)
+        .filter(Lease::isDraft)
+        .map(lease ->
+            new LeaseDraft(
+                leaseQueries.findById(leaseId).orElseThrow(),
+                lease.getVersion(),
+                StoredLease.toData(lease)));
+  }
+
   private Lease loadDraft(long leaseId, Long expectedVersion) {
     Lease lease =
         leases
@@ -399,6 +426,10 @@ class LeaseWriteServiceImpl implements LeaseWriteService {
     checkStartDate(data.startDate());
     checkEndDate(data);
     int notice = noticePeriod(data.noticePeriodMonths());
+    if (data.remark() != null && data.remark().length() > MAX_REMARK_LENGTH) {
+      throw new BusinessException(
+          "Die Bemerkung darf höchstens " + MAX_REMARK_LENGTH + " Zeichen lang sein.");
+    }
     checkParties(data.parties());
     Set<Long> propertyIds = checkLeaseUnits(data.leaseUnits());
 

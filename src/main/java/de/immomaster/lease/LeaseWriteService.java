@@ -2,6 +2,8 @@ package de.immomaster.lease;
 
 import de.immomaster.common.error.BusinessException;
 import de.immomaster.common.period.SettlementPeriodLockedException;
+import java.util.List;
+import java.util.Optional;
 
 /**
  * Creates leases (F-10, UC-04), for the lease wizard. Only ADMIN and CLERK may call it. Every
@@ -76,4 +78,30 @@ public interface LeaseWriteService {
    *     OccupancyConflictException}
    */
   LeaseSaveResult importLease(LeaseImportData data);
+
+  /**
+   * Runs the checks of a save without saving anything, e.g. when the wizard moves to the next step
+   * (UC-04, UC-17). With {@code complete} these are the checks of {@link #create}, otherwise those
+   * of {@link #saveDraft}.
+   *
+   * @param leaseId the stored draft the data would replace, or {@code null} for a new lease; its
+   *     own lease units then don't count as a conflict
+   * @param data the fields entered so far
+   * @param complete whether all checks of an active lease run
+   * @return the warnings the save would give
+   * @throws BusinessException if a check fails
+   * @throws OccupancyConflictException if a unit is occupied (UC-04 7a)
+   * @throws SettlementPeriodLockedException with {@code complete}, if the term reaches into a
+   *     released period (7c)
+   */
+  List<String> check(Long leaseId, LeaseData data, boolean complete);
+
+  /**
+   * Loads a stored draft for editing, e.g. to continue it in the wizard.
+   *
+   * @param leaseId the lease
+   * @return the draft with its version and fields; empty if there is no such lease or it is no
+   *     longer a draft
+   */
+  Optional<LeaseDraft> findDraft(long leaseId);
 }

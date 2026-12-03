@@ -14,6 +14,8 @@ import java.util.List;
  * @param parties the parties, jointly liable; they are parties from the start date
  * @param leaseUnits the rental units with their shares; they are held for the whole lease term
  * @param conditions the first condition period; may be {@code null} for a draft
+ * @param remark free text, e.g. the handover date; blank becomes {@code null}, at most 1000
+ *     characters
  */
 public record LeaseData(
     LeaseType leaseType,
@@ -22,10 +24,24 @@ public record LeaseData(
     Integer noticePeriodMonths,
     List<LeasePartyData> parties,
     List<LeaseUnitData> leaseUnits,
-    ConditionData conditions) {
+    ConditionData conditions,
+    String remark) {
 
   public LeaseData {
     parties = parties == null ? List.of() : List.copyOf(parties);
     leaseUnits = leaseUnits == null ? List.of() : List.copyOf(leaseUnits);
+    remark = remark == null || remark.isBlank() ? null : remark.strip();
+  }
+
+  /** A lease without remark. */
+  public LeaseData(
+      LeaseType leaseType,
+      LocalDate startDate,
+      LocalDate endDate,
+      Integer noticePeriodMonths,
+      List<LeasePartyData> parties,
+      List<LeaseUnitData> leaseUnits,
+      ConditionData conditions) {
+    this(leaseType, startDate, endDate, noticePeriodMonths, parties, leaseUnits, conditions, null);
   }
 }
