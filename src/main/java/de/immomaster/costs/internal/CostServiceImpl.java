@@ -1,0 +1,188 @@
+package de.immomaster.costs.internal;
+
+import de.immomaster.common.Money;
+import de.immomaster.common.error.BusinessException;
+import de.immomaster.costs.AllocationMethod;
+import de.immomaster.costs.Co2CostSplit;
+import de.immomaster.costs.ConsumptionReadingSummary;
+import de.immomaster.costs.CostItemSummary;
+import de.immomaster.costs.CostService;
+import de.immomaster.costs.DegreeDayService;
+import de.immomaster.costs.DegreeDayTable;
+import de.immomaster.costs.FuelCosts;
+import de.immomaster.costs.FuelService;
+import de.immomaster.costs.HeatingCostSplit;
+import de.immomaster.masterdata.HeatingSettings;
+import de.immomaster.masterdata.PropertyService;
+import java.math.BigDecimal;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * Read access to the cost data for the settlement (F-42): cost items with their amounts, the
+ * heating cost split (F-34, R-07), consumption readings and degree days. All amounts unrounded
+ * (R-12).
+ */
+@Service
+@Transactional(readOnly = true)
+class CostServiceImpl implements CostService {
+
+  /** Default consumption share v when the property has no heating settings (E-06). */
+  static final BigDecimal DEFAULT_CONSUMPTION_SHARE = BigDecimal.valueOf(70);
+
+  private static final Comparator<CostItemSummary> ITEM_ORDER =
+      Comparator.comparing(
+              CostItemSummary::betrkvNumber, Comparator.nullsLast(Comparator.naturalOrder()))
+          .thenComparing(CostItemSummary::name)
+          .thenComparing(CostItemSummary::id);
+
+  private final CostItemRepository items;
+  private final InvoiceRepository invoices;
+  private final ConsumptionReadingRepository readings;
+  private final Co2CostRepository co2Costs;
+  private final FuelService fuel;
+  private final DegreeDayService degreeDays;
+  private final PropertyService properties;
+
+  CostServiceImpl(
+      CostItemRepository items,
+      InvoiceRepository invoices,
+      ConsumptionReadingRepository readings,
+      Co2CostRepository co2Costs,
+      FuelService fuel,
+      DegreeDayService degreeDays,
+      PropertyService properties) {
+    this.items = items;
+    this.invoices = invoices;
+    this.readings = readings;
+    this.co2Costs = co2Costs;
+    this.fuel = fuel;
+    this.degreeDays = degreeDays;
+    this.properties = properties;
+  }
+
+  @Override
+  public List<CostItemSummary> costItems(long propertyId, int year) {
+    Map<Long, InvoiceRepository.InvoiceTotal> totals =
+        invoices.totalsPerCostItem(propertyId, year).stream()
+            .collect(
+                Collectors.toMap(
+                    InvoiceRepository.InvoiceTotal::getCostItemId, Function.identity()));
+    return items.findByPropertyIdAndYearOrderByNameAsc(propertyId, year).stream()
+        .map(item -> toSummary(item, totals.get(item.getId())))
+        .sorted(ITEM_ORDER)
+        .toList();
+  }
+
+  /**
+   * {@inheritDoc}
+   *
+   * <p>H = fuel costs (R-08) + Σ allocation amounts of all items whose cost type is flagged
+   * "Heizkosten", whatever their allocatable flag. v and the base-cost key come from the property;
+   * without settings the defaults 70 % and AGT apply (E-06).
+   *
+   * @throws BusinessException if the fuel costs cannot be calculated (e.g. a missing stock reading)
+   */
+  @Override
+  public Optional<HeatingCostSplit> heatingCostSplit(long propertyId, int year) {
+    Optional<FuelCosts> fuelCosts = fuel.fuelCosts(propertyId, year);
+    List<CostItemSummary> heatingItems =
+        costItems(propertyId, year).stream().filter(CostItemSummary::heating).toList();
+    if (fuelCosts.isEmpty() && heatingItems.isEmpty()) {
+      return Optional.empty();
+    }
+    Money ancillary =
+        Money.sum(heatingItems.stream().map(CostItemSummary::allocationAmount).toList());
+    Optional<HeatingSettings> settings = properties.heatingSettings(propertyId);
+    BigDecimal share =
+        settings.map(HeatingSettings::heatingConsumptionShare).orElse(DEFAULT_CONSUMPTION_SHARE);
+    AllocationMethod baseKey =
+        settings
+            .map(HeatingSettings::baseCostAllocationKey)
+            .map(key -> AllocationMethod.valueOf(key.name()))
+            .orElse(AllocationMethod.AGT);
+    if (share == null
+        || share.compareTo(HeatingCostSplit.MIN_CONSUMPTION_SHARE) < 0
+        || share.compareTo(HeatingCostSplit.MAX_CONSUMPTION_SHARE) > 0) {
+      throw new BusinessException(
+          "Der Verbrauchsanteil der Heizkosten muss zwischen 50 und 70 % liegen.");
+    }
+    return Optional.of(
+        HeatingCostSplit.of(
+            propertyId,
+            year,
+            fuelCosts.map(FuelCosts::fuelCosts).orElse(Money.ZERO),
+            ancillary,
+            share,
+            baseKey));
+  }
+
+  /**
+   * {@inheritDoc}
+   *
+   * <p>The tier split is not implemented yet (#67): recorded CO2 costs are refused instead of being
+   * dropped silently.
+   *
+   * @throws BusinessException if CO2 costs are recorded for the property and year
+   */
+  @Override
+  public Optional<Co2CostSplit> co2CostSplit(long propertyId, int year) {
+    if (co2Costs.findByPropertyIdAndYear(propertyId, year).isEmpty()) {
+      return Optional.empty();
+    }
+    throw new BusinessException("Die Aufteilung der CO2-Kosten ist noch nicht verfügbar.");
+  }
+
+  @Override
+  public List<ConsumptionReadingSummary> consumptionReadings(long propertyId, int year) {
+    return readings.findByPropertyIdAndYearOrderByRentalUnitIdAsc(propertyId, year).stream()
+        .map(r ->
+            new ConsumptionReadingSummary(
+                r.getId(),
+                r.getPropertyId(),
+                r.getYear(),
+                r.getAllocationKey().getCode(),
+                r.getRentalUnitId(),
+                r.getLeaseUnitId(),
+                r.getReadingValue()))
+        .toList();
+  }
+
+  @Override
+  public Optional<DegreeDayTable> degreeDayTable(int year) {
+    return degreeDays.tableFor(year);
+  }
+
+  private static CostItemSummary toSummary(
+      CostItem item, InvoiceRepository.InvoiceTotal invoiceTotal) {
+    CostType type = item.getCostType();
+    AllocationKey key = item.getAllocationKey();
+    int count = invoiceTotal == null ? 0 : Math.toIntExact(invoiceTotal.getInvoiceCount());
+    Money amount = invoiceTotal == null ? Money.ZERO : Money.of(invoiceTotal.getTotal());
+    return new CostItemSummary(
+        item.getId(),
+        item.getPropertyId(),
+        item.getYear(),
+        type.getId(),
+        type.getName(),
+        type.getBetrkvNumber(),
+        type.isAllocatable(),
+        type.isHeating(),
+        item.getName(),
+        item.getCostGroup(),
+        item.getContractor(),
+        item.getReference(),
+        key.getCode(),
+        key.getName(),
+        key.getAllocationMethod(),
+        item.getAllocationFactor(),
+        count,
+        amount);
+  }
+}
