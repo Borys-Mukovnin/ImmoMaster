@@ -31,7 +31,7 @@ import org.springframework.transaction.annotation.Transactional;
 @PreAuthorize("hasAnyRole('ADMIN', 'CLERK', 'MANAGEMENT')")
 public class PropertyBalances {
 
-  /** Earlier than any lease, so ended leases with open items are included. */
+  /** Earlier than any lease: ended and future leases can have an account, too. */
   private static final LocalDate BEGINNING = LocalDate.of(1900, 1, 1);
 
   private final LedgerService ledger;
@@ -80,12 +80,9 @@ public class PropertyBalances {
    */
   public List<PropertyBalanceRow> balances(long propertyId, LocalDate referenceDate) {
     Objects.requireNonNull(referenceDate, "referenceDate");
-    if (referenceDate.isBefore(BEGINNING)) {
-      return List.of();
-    }
     List<LeaseBalance> balances = ledger.balancesFor(propertyId, referenceDate);
     Map<Long, LeaseDetails> details =
-        leases.leaseDetailsOfProperty(propertyId, DateRange.of(BEGINNING, referenceDate)).stream()
+        leases.leaseDetailsOfProperty(propertyId, DateRange.from(BEGINNING)).stream()
             .collect(Collectors.toMap(d -> d.lease().id(), Function.identity()));
     Map<Long, String> codes = new HashMap<>();
     for (RentalUnitSummary unit : units.findByProperty(propertyId)) {
@@ -104,6 +101,9 @@ public class PropertyBalances {
     List<PropertyBalanceRow> rows = new ArrayList<>();
     for (LeaseBalance balance : balances) {
       LeaseDetails lease = details.get(balance.leaseId());
+      if (lease == null) {
+        continue; // changed between the two reads
+      }
       LocalDate day = LeaseDay.within(lease.lease(), referenceDate);
       rows.add(
           new PropertyBalanceRow(

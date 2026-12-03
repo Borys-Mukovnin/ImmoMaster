@@ -52,7 +52,7 @@
     <tr th:if="${total == 0}"><td colspan="8">Keine Mietkonten mit Buchungen bis zum Stichtag für diese Auswahl.</td></tr>
     <tr class="sum" th:if="${total > 0}">
       <td colspan="3" th:text="${total == 1} ? 'Summe (1 Vertrag)' : |Summe (${total} Verträge)|">Summe (12 Verträge)</td>
-      <td class="text-end" th:text="${totals.due.format()}">2.430,00 €</td>
+      <td class="text-end" th:text="${totals.dueText()}">2.430,00 €</td>
       <td class="text-end" th:text="${totals.paid.format()}">2.430,00 €</td>
       <td class="text-end" th:classappend="${totals.balance.isNegative()} ? 'neg'" th:text="${totals.balanceText()}">0,00 €</td>
       <td class="text-end" th:classappend="${totals.arrears.isPositive()} ? 'neg'" th:text="${totals.arrears.format()}">0,00 €</td>

@@ -134,6 +134,10 @@ final class PropertyBalancesView {
           Money.sum(balances.stream().map(LeaseBalance::arrears).toList()));
     }
 
+    public String dueText() {
+      return AccountStatementView.signed(due);
+    }
+
     public String balanceText() {
       return AccountStatementView.signed(balance);
     }
@@ -182,7 +186,7 @@ final class PropertyBalancesView {
         r.partyNames().isEmpty() ? "Vertrag " + r.lease().leaseNumber() : tenants(r),
         units(r),
         r.lease().leaseNumber(),
-        b.due().format(),
+        AccountStatementView.signed(b.due()), // negative after a credit note
         b.paid().format(),
         AccountStatementView.signed(b.balance()),
         b.balance().isNegative(),

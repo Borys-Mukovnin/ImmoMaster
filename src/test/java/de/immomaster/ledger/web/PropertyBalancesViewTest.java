@@ -46,6 +46,9 @@ class PropertyBalancesViewTest {
     assertThat(PropertyBalancesView.filterAndSort(rows, State.ALL, " ", Sort.DUE, false))
         .extracting(r -> r.lease().leaseNumber())
         .containsExactly("V-3", "V-1", "V-2");
+    assertThat(PropertyBalancesView.filterAndSort(rows.reversed(), State.ALL, "", Sort.DUE, true))
+        .extracting(r -> r.lease().leaseNumber())
+        .containsExactly("V-1", "V-2", "V-3");
   }
 
   @Test

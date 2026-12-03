@@ -129,6 +129,13 @@ class PropertyBalancesPageTests {
     assertThat(page(OCTOBER + "&state=guthaben", "CLERK"))
         .contains("V-KA-02")
         .doesNotContain("V-KA-01", "V-KA-03");
+    assertThat(page(OCTOBER + "&state=ausgeglichen", "CLERK"))
+        .contains("V-KA-03")
+        .doesNotContain("V-KA-01", "V-KA-02");
+    assertThat(page(OCTOBER + "&q=ka2", "CLERK")).contains("V-KA-02").doesNotContain("V-KA-01");
+    assertThat(page(OCTOBER + "&q=V-KA-03", "CLERK"))
+        .contains("Ömer Ausgezogen")
+        .doesNotContain("Zora Vorauszahler");
     assertThat(page(OCTOBER + "&q=mitmieter", "CLERK"))
         .contains("V-KA-01")
         .doesNotContain("V-KA-02", "V-KA-03");
@@ -144,6 +151,34 @@ class PropertyBalancesPageTests {
   }
 
   @Test
+  @DisplayName("F-23/3.5: odd page numbers don't fail; links keep date, filter, search and order")
+  void pagesAndLinks() throws Exception {
+    assertThat(page(OCTOBER + "&page=-1", "CLERK")).contains("V-KA-01", "Zeige 1–3 von 3");
+    assertThat(page(OCTOBER + "&page=5", "CLERK"))
+        .contains("Keine Einträge auf dieser Seite, 3 insgesamt")
+        .doesNotContain("V-KA-01");
+
+    String filter = "referenceDate=2025-10-31&amp;state=rueckstand&amp;q=50%20%25";
+    assertThat(page(OCTOBER + "&state=rueckstand&q=50 %&sort=due&dir=asc", "CLERK"))
+        .contains(URL + "?" + filter + "&amp;sort=due&amp;dir=desc\"")
+        .contains(URL + "?" + filter + "&amp;sort=tenant&amp;dir=asc\"")
+        .contains(URL + "/export?" + filter + "&amp;sort=due&amp;dir=asc\"");
+  }
+
+  @Test
+  @DisplayName("F-23: a lease that starts later is listed once its first rent is paid")
+  void paidBeforeStart() throws Exception {
+    paymentService.record(
+        new PaymentInput(
+            LocalDate.of(2025, 11, 18), new BigDecimal("80"), null, "Erste Miete", 8526L));
+
+    assertThat(page(URL + "?referenceDate=2025-11-17", "CLERK")).doesNotContain("V-KA-04");
+    assertThat(row(page(URL, "CLERK"), "V-KA-04"))
+        .contains("Nora Nachbar", "KA4")
+        .containsSubsequence("0,00 €", "80,00 €", "80,00 €", "Guthaben");
+  }
+
+  @Test
   @DisplayName("F-23/F-81: CSV export of the filtered list with sums, logged as export")
   void csvExport() throws Exception {
     MvcResult result =
@@ -155,8 +190,9 @@ class PropertyBalancesPageTests {
 
     byte[] bytes = result.getResponse().getContentAsByteArray();
     assertThat(bytes).startsWith((byte) 0xEF, (byte) 0xBB, (byte) 0xBF);
-    assertThat(new String(bytes, StandardCharsets.UTF_8).lines().skip(1))
+    assertThat(new String(bytes, StandardCharsets.UTF_8).lines())
         .containsExactly(
+            "\uFEFFSalden;\"Kontohaus\"",
             "Stichtag;31.10.2025",
             "Mietpartei;Einheit;Vertrag;Soll;Bezahlt;Saldo;Rückstand",
             "\"Kim Kontomieter, Alex Mitmieter\";\"KA1\";\"V-KA-01\";650,00;600,00;-50,00;50,00",
@@ -190,6 +226,7 @@ class PropertyBalancesPageTests {
           .andExpect(status().is3xxRedirection())
           .andExpect(redirectedUrl("/login"));
     }
+    mvc.perform(get(URL + "/export").with(anonymous())).andExpect(redirectedUrl("/login"));
     assertThat(page("/ledger/leases/8521", "CLERK"))
         .contains("href=\"/ledger/payments/new?leaseId=8521\"")
         .contains("href=\"/ledger/properties/8501?referenceDate=2025-11-20\"");
