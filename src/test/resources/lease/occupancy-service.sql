@@ -13,9 +13,9 @@ INSERT INTO rental_unit (id, property_id, code, unit_type, living_area) OVERRIDI
 
 INSERT INTO lease (id, lease_number, lease_type, start_date, end_date, draft) OVERRIDING SYSTEM VALUE VALUES
   (8931, 'V-O-014', 'RESIDENTIAL', '2025-08-01', NULL, FALSE),
-  (8932, 'V-O-HALF', 'GARAGE', '2025-01-01', NULL, FALSE),
+  (8932, 'V-O-HALF', 'GARAGE_PARKING', '2025-01-01', NULL, FALSE),
   (8933, 'V-O-TERM', 'RESIDENTIAL', '2025-01-01', '2025-05-31', FALSE),
-  (8934, 'V-O-DRAFT', 'GARAGE', '2025-01-01', NULL, TRUE);
+  (8934, 'V-O-DRAFT', 'GARAGE_PARKING', '2025-01-01', NULL, TRUE);
 
 INSERT INTO lease_unit (id, lease_id, rental_unit_id, share, valid_from, valid_to) OVERRIDING SYSTEM VALUE VALUES
   (8951, 8931, 8911, 1, '2025-08-01', NULL),

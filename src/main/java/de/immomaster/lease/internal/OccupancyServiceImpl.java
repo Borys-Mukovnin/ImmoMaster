@@ -7,15 +7,18 @@ import de.immomaster.lease.UsageSegment;
 import de.immomaster.masterdata.RentalUnitService;
 import de.immomaster.masterdata.RentalUnitSummary;
 import jakarta.persistence.EntityManager;
+import jakarta.persistence.FlushModeType;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -26,6 +29,11 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(readOnly = true)
 class OccupancyServiceImpl implements OccupancyService {
 
+  /**
+   * First key of the advisory lock: "lease occupancy per rental unit" (second key: the unit ID).
+   */
+  private static final int LOCK_NAMESPACE = 16_001;
+
   private final EntityManager em;
   private final RentalUnitService rentalUnits;
 
@@ -35,15 +43,27 @@ class OccupancyServiceImpl implements OccupancyService {
   }
 
   @Override
+  @Transactional(propagation = Propagation.MANDATORY)
   public void checkOccupancy(Long leaseId, Collection<PlannedOccupancy> planned) {
     Objects.requireNonNull(planned, "planned");
     if (planned.isEmpty()) {
       return;
     }
     Set<Long> unitIds =
-        planned.stream().map(PlannedOccupancy::rentalUnitId).collect(Collectors.toSet());
+        planned.stream()
+            .map(PlannedOccupancy::rentalUnitId)
+            .collect(Collectors.toCollection(TreeSet::new));
+    // Serialises checks per unit until the caller commits, so two concurrent saves of partial
+    // shares can't both pass (the DB exclusion constraint only covers full shares). Ascending
+    // order avoids deadlocks between saves touching several units.
+    for (Long unitId : unitIds) {
+      em.createNativeQuery("SELECT 1 FROM pg_advisory_xact_lock(:namespace, :unit)")
+          .setParameter("namespace", LOCK_NAMESPACE)
+          .setParameter("unit", Math.toIntExact(unitId))
+          .getSingleResult();
+    }
     List<OccupancyCalculator.Holding> stored =
-        holdings(unitIds, true).stream()
+        holdings(unitIds, true, false).stream()
             .filter(h -> leaseId == null || !leaseId.equals(h.leaseId()))
             .toList();
     Map<Long, String> codes =
@@ -59,14 +79,19 @@ class OccupancyServiceImpl implements OccupancyService {
     if (unitIds.isEmpty()) {
       return List.of();
     }
-    return OccupancyCalculator.usageSegments(unitIds, holdings(unitIds, false), period);
+    return OccupancyCalculator.usageSegments(unitIds, holdings(unitIds, false, true), period);
   }
 
   /**
-   * Loads the lease units of the rental units, each limited to its lease's term (a terminated lease
-   * ends its units with it).
+   * Loads the stored lease units of the rental units. Pending, unflushed changes of the caller are
+   * not flushed (and therefore not seen), so a caller that already added its planned units doesn't
+   * conflict with itself.
+   *
+   * @param withinLeaseTerm limit each unit to its lease's term (usage); the check counts the stored
+   *     validity as is, like the DB exclusion constraint, so both always agree
    */
-  private List<OccupancyCalculator.Holding> holdings(Set<Long> unitIds, boolean withDrafts) {
+  private List<OccupancyCalculator.Holding> holdings(
+      Set<Long> unitIds, boolean withDrafts, boolean withinLeaseTerm) {
     List<LeaseUnit> leaseUnits =
         em.createQuery(
                 "SELECT lu FROM LeaseUnit lu JOIN FETCH lu.lease l"
@@ -74,12 +99,15 @@ class OccupancyServiceImpl implements OccupancyService {
                     + (withDrafts ? "" : " AND l.draft = false"),
                 LeaseUnit.class)
             .setParameter("units", unitIds)
+            .setFlushMode(FlushModeType.COMMIT)
             .getResultList();
     List<OccupancyCalculator.Holding> result = new ArrayList<>();
     for (LeaseUnit lu : leaseUnits) {
       Lease lease = lu.getLease();
-      new DateRange(lu.getValidFrom(), lu.getValidTo())
-          .intersection(new DateRange(lease.getStartDate(), lease.getEndDate()))
+      DateRange validity = new DateRange(lu.getValidFrom(), lu.getValidTo());
+      (withinLeaseTerm
+              ? validity.intersection(new DateRange(lease.getStartDate(), lease.getEndDate()))
+              : Optional.of(validity))
           .ifPresent(days ->
               result.add(
                   new OccupancyCalculator.Holding(

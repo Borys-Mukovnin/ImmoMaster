@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
 import static org.assertj.core.api.Assertions.tuple;
+import static org.assertj.core.api.InstanceOfAssertFactories.LIST;
 
 import de.immomaster.common.DateRange;
 import de.immomaster.lease.OccupancyConflict;
@@ -181,7 +182,7 @@ class OccupancyCalculatorTest {
             "Einheit EG_L ist in diesem Vertrag vom 01.12.2025 bis 31.12.2025 mehrfach mit"
                 + " zusammen mehr als dem vollen Anteil belegt.")
         .extracting(e -> ((OccupancyConflictException) e).conflicts())
-        .asInstanceOf(org.assertj.core.api.InstanceOfAssertFactories.LIST)
+        .asInstanceOf(LIST)
         .isEmpty();
   }
 
@@ -239,12 +240,16 @@ class OccupancyCalculatorTest {
             List.of(GARAGE_L, EG_L), List.of(half1, half2), DateRange.ofYear(2025));
 
     assertThat(segments)
-        .extracting(s -> s.rentalUnitId(), UsageSegment::period, s -> s.vacantShare().doubleValue())
+        .extracting(UsageSegment::rentalUnitId, UsageSegment::period)
         .containsExactly(
-            tuple(GARAGE_L, DateRange.of(d(2025, 1, 1), d(2025, 3, 31)), 0.5),
-            tuple(GARAGE_L, DateRange.of(d(2025, 4, 1), d(2025, 9, 30)), 0.0),
-            tuple(GARAGE_L, DateRange.of(d(2025, 10, 1), d(2025, 12, 31)), 0.5),
-            tuple(EG_L, DateRange.ofYear(2025), 1.0));
+            tuple(GARAGE_L, DateRange.of(d(2025, 1, 1), d(2025, 3, 31))),
+            tuple(GARAGE_L, DateRange.of(d(2025, 4, 1), d(2025, 9, 30))),
+            tuple(GARAGE_L, DateRange.of(d(2025, 10, 1), d(2025, 12, 31))),
+            tuple(EG_L, DateRange.ofYear(2025)));
+    assertThat(segments.get(0).vacantShare()).isEqualByComparingTo("0.5");
+    assertThat(segments.get(1).vacantShare()).isEqualByComparingTo("0");
+    assertThat(segments.get(2).vacantShare()).isEqualByComparingTo("0.5");
+    assertThat(segments.get(3).vacantShare()).isEqualByComparingTo("1");
     assertThat(segments.get(1).occupants())
         .extracting(UsageSegment.Occupant::leaseId)
         .containsExactly(1L, 2L);

@@ -16,6 +16,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.test.context.jdbc.Sql;
+import org.springframework.transaction.IllegalTransactionStateException;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /** {@link OccupancyService} on the stored lease units of {@code lease/occupancy-service.sql}. */
@@ -75,18 +77,34 @@ class OccupancyServiceIntegrationTests {
   }
 
   @Test
-  @DisplayName("F-16: a unit is free the day after its lease ended, even if the unit has no end")
-  void unitEndsWithLease() {
-    assertThatCode(() ->
-            occupancy.checkOccupancy(
-                null, List.of(new PlannedOccupancy(OG_R, FULL, DateRange.from(d(2025, 6, 1))))))
-        .doesNotThrowAnyException();
+  @DisplayName(
+      "F-16: the check counts the stored unit validity like the DB constraint; usage ends with"
+          + " the lease")
+  void storedValidityCountsInCheckLeaseTermInUsage() {
+    // V-O-TERM ended on 31.05.2025, but its lease unit was stored open-ended. The DB exclusion
+    // constraint would reject a new full share from 01.06., so the check must reject it too.
     assertThatThrownBy(() ->
             occupancy.checkOccupancy(
-                null, List.of(new PlannedOccupancy(OG_R, FULL, DateRange.from(d(2025, 5, 31))))))
+                null, List.of(new PlannedOccupancy(OG_R, FULL, DateRange.from(d(2025, 6, 1))))))
         .isInstanceOf(OccupancyConflictException.class)
         .hasMessage(
-            "Einheit OG_R ist vom 01.01.2025 bis 31.05.2025 durch Vertrag V-O-TERM belegt.");
+            "Einheit OG_R ist vom 01.01.2025 bis unbefristet durch Vertrag V-O-TERM belegt.");
+
+    assertThat(occupancy.usageSegments(List.of(OG_R), DateRange.ofYear(2025)))
+        .extracting(UsageSegment::period, UsageSegment::isVacant)
+        .containsExactly(
+            tuple(DateRange.of(d(2025, 1, 1), d(2025, 5, 31)), false),
+            tuple(DateRange.of(d(2025, 6, 1), d(2025, 12, 31)), true));
+  }
+
+  @Test
+  @DisplayName("F-16: the check needs the saving transaction (it locks the units until commit)")
+  @Transactional(propagation = Propagation.NEVER)
+  void checkNeedsTransaction() {
+    assertThatThrownBy(() ->
+            occupancy.checkOccupancy(
+                null, List.of(new PlannedOccupancy(EG_L, FULL, DateRange.ofYear(2020)))))
+        .isInstanceOf(IllegalTransactionStateException.class);
   }
 
   @Test

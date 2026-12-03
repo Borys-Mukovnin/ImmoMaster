@@ -18,19 +18,26 @@ public interface OccupancyService {
    * their units (docs/decisions/2026-12-03-lease-drafts-reserve-occupancy.md).
    *
    * <p>The database rejects overlapping full shares as a safety net only; this check gives the
-   * user-facing message and also covers partial shares.
+   * user-facing message and also covers partial shares. Like that constraint, it counts the stored
+   * validity of each lease unit, so ending a lease (F-13) must end its lease units too.
+   *
+   * <p>Call it inside the saving transaction, before the planned lease units are flushed: it takes
+   * a lock per rental unit until that transaction ends, so concurrent saves of partial shares are
+   * checked one after the other.
    *
    * @param leaseId the lease being changed, whose stored lease units the planned ones replace and
    *     are therefore ignored; {@code null} for a new lease
    * @param planned the lease units the lease will hold after saving
    * @throws OccupancyConflictException if a unit would be occupied by more than 1 on any day
+   * @throws org.springframework.transaction.IllegalTransactionStateException without a transaction
    */
   void checkOccupancy(Long leaseId, Collection<PlannedOccupancy> planned);
 
   /**
    * Splits the period into usage segments per rental unit (E-10): a new segment starts whenever a
    * lease unit starts or ends. Gaps are returned as vacant segments, so the segments of a unit
-   * cover the whole period. Drafts are not counted: they are not in use and create no charges.
+   * cover the whole period. Drafts are not counted: they are not in use and create no charges. A
+   * lease unit counts only within its lease's term.
    *
    * @param rentalUnitIds the rental units
    * @param period the period; may be open-ended

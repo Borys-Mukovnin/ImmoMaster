@@ -21,8 +21,9 @@ drafts.
   hint names it as "Vertragsentwurf V-…" so the user can finish or delete the stale draft.
 - **Usage segments (`OccupancyService.usageSegments`): drafts don't count.** A draft isn't in use and
   creates no charges (same as `LeaseService`), so its days are vacancy for F-03 and the settlement engine.
-- A lease unit occupies a rental unit only within its lease's term, so a terminated lease frees its units
-  from the day after its end date, even if the lease unit itself has no end date.
+- The check counts each lease unit's stored validity as is, exactly like the DB constraint. Every service
+  that ends a lease (termination F-13, end date change) must therefore end its lease units on the same day.
+  Usage segments additionally clip lease units to their lease's term, so usage is right even before that.
 
 ## Consequences
 - The service check and the DB constraint agree, so a user never sees the technical constraint error
