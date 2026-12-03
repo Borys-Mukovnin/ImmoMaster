@@ -2,6 +2,7 @@ package de.immomaster.costs.internal;
 
 import de.immomaster.common.Money;
 import de.immomaster.common.error.BusinessException;
+import de.immomaster.common.parameter.SystemParameters;
 import de.immomaster.costs.AllocationMethod;
 import de.immomaster.costs.Co2CostSplit;
 import de.immomaster.costs.ConsumptionReadingSummary;
@@ -16,8 +17,10 @@ import de.immomaster.masterdata.BaseCostAllocationKey;
 import de.immomaster.masterdata.HeatingSettings;
 import de.immomaster.masterdata.PropertyService;
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.function.Function;
@@ -40,6 +43,9 @@ class CostServiceImpl implements CostService {
   /** Default consumption share v when the property has no heating settings (E-06). */
   static final BigDecimal DEFAULT_CONSUMPTION_SHARE = BigDecimal.valueOf(70);
 
+  /** Decimal places of s, kg CO2 per m² and year (R-09); far finer than the tier bounds. */
+  private static final int SPECIFIC_EMISSIONS_SCALE = 10;
+
   private static final Comparator<CostItemSummary> ITEM_ORDER =
       Comparator.comparing(
               CostItemSummary::betrkvNumber, Comparator.nullsLast(Comparator.naturalOrder()))
@@ -53,6 +59,7 @@ class CostServiceImpl implements CostService {
   private final FuelService fuel;
   private final DegreeDayService degreeDays;
   private final PropertyService properties;
+  private final SystemParameters parameters;
 
   CostServiceImpl(
       CostItemRepository items,
@@ -61,7 +68,8 @@ class CostServiceImpl implements CostService {
       Co2CostRepository co2Costs,
       FuelService fuel,
       DegreeDayService degreeDays,
-      PropertyService properties) {
+      PropertyService properties,
+      SystemParameters parameters) {
     this.items = items;
     this.invoices = invoices;
     this.readings = readings;
@@ -69,6 +77,7 @@ class CostServiceImpl implements CostService {
     this.fuel = fuel;
     this.degreeDays = degreeDays;
     this.properties = properties;
+    this.parameters = parameters;
   }
 
   @Override
@@ -132,17 +141,49 @@ class CostServiceImpl implements CostService {
   /**
    * {@inheritDoc}
    *
-   * <p>The tier split is not implemented yet (#67): recorded CO2 costs are refused instead of being
-   * dropped silently.
+   * <p>s = emissions / total living area of the property (R-09); the landlord percentage comes from
+   * the tier table in the system parameter {@code costs.co2-tiers}. For wood fuels such as wood
+   * pellets the CO2 costs are 0 € (E-07), even without a record, so the letter can show them.
    *
-   * @throws BusinessException if CO2 costs are recorded for the property and year
+   * @throws BusinessException if the tier table is invalid, or emissions are recorded for a
+   *     property without living area
    */
   @Override
   public Optional<Co2CostSplit> co2CostSplit(long propertyId, int year) {
-    if (co2Costs.findByPropertyIdAndYear(propertyId, year).isEmpty()) {
+    Optional<Co2Cost> recorded = co2Costs.findByPropertyIdAndYear(propertyId, year);
+    boolean woodFuel =
+        properties
+            .heatingSettings(propertyId)
+            .map(HeatingSettings::fuelType)
+            .map(CostServiceImpl::isWoodFuel)
+            .orElse(false);
+    if (recorded.isEmpty() && !woodFuel) {
       return Optional.empty();
     }
-    throw new BusinessException("Die Aufteilung der CO2-Kosten ist noch nicht verfügbar.");
+    BigDecimal emissions = recorded.map(Co2Cost::getEmissionsKg).orElse(BigDecimal.ZERO);
+    BigDecimal specificEmissions = BigDecimal.ZERO;
+    BigDecimal area =
+        emissions.signum() > 0 ? properties.totalLivingArea(propertyId) : BigDecimal.ZERO;
+    if (area.signum() > 0) {
+      specificEmissions = emissions.divide(area, SPECIFIC_EMISSIONS_SCALE, RoundingMode.HALF_UP);
+    } else if (emissions.signum() > 0 && !woodFuel) {
+      throw new BusinessException(
+          "Die Liegenschaft hat keine Wohnfläche; der CO2-Ausstoß je m² kann nicht berechnet"
+              + " werden.");
+    }
+    BigDecimal landlordPercent = Co2Tiers.from(parameters).landlordSharePercent(specificEmissions);
+    Money amount = woodFuel ? Money.ZERO : recorded.get().getAmount();
+    return Optional.of(
+        Co2CostSplit.of(propertyId, year, amount, emissions, specificEmissions, landlordPercent));
+  }
+
+  /**
+   * Whether the fuel is wood (e.g. "Holzpellets", "Pellets", "Hackschnitzel"): no CO2 price under
+   * the BEHG (E-07). The fuel type is free text in masterdata, so it is matched by keyword.
+   */
+  static boolean isWoodFuel(String fuelType) {
+    String fuel = fuelType.toLowerCase(Locale.ROOT);
+    return fuel.contains("holz") || fuel.contains("pellet") || fuel.contains("hackschnitzel");
   }
 
   @Override

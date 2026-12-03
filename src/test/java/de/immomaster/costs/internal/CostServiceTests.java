@@ -12,6 +12,7 @@ import de.immomaster.common.Money;
 import de.immomaster.common.error.BusinessException;
 import de.immomaster.common.period.SettlementLock;
 import de.immomaster.costs.AllocationMethod;
+import de.immomaster.costs.Co2CostSplit;
 import de.immomaster.costs.ConsumptionReadingSummary;
 import de.immomaster.costs.CostItemSummary;
 import de.immomaster.costs.CostService;
@@ -273,18 +274,94 @@ class CostServiceTests {
         .isEmpty();
   }
 
+  private void livingArea(String area) {
+    jdbc.update(
+        "INSERT INTO rental_unit (property_id, code, unit_type, living_area)"
+            + " VALUES (?, 'CO2', 'APARTMENT', ?)",
+        propertyId,
+        new BigDecimal(area));
+  }
+
+  private void co2Cost(String amount, String emissionsKg) {
+    jdbc.update(
+        "INSERT INTO co2_cost (property_id, year, amount, emissions_kg) VALUES (?, 2025, ?, ?)",
+        propertyId,
+        new BigDecimal(amount),
+        new BigDecimal(emissionsKg));
+  }
+
   @Test
-  @DisplayName("F-35: without CO2 data there is no split; recorded CO2 costs wait for the tiers")
-  void co2Costs() {
-    assertThat(costs.co2CostSplit(propertyId, 2025)).isEmpty();
+  @DisplayName("T-23: 19 kg/m²·a, CO2 costs 1,000 € → landlord 200.00 € (20 %), tenant 800.00 €")
+  void co2Reference() {
+    livingArea("50.00");
+    co2Cost("1000.00", "950");
+
+    Co2CostSplit split = costs.co2CostSplit(propertyId, 2025).orElseThrow();
+
+    assertThat(split.specificEmissions()).isEqualByComparingTo("19");
+    assertThat(split.landlordSharePercent()).isEqualByComparingTo("20");
+    assertThat(split.landlordShare()).isEqualTo(Money.of("200.00"));
+    assertThat(split.tenantShare()).isEqualTo(Money.of("800.00"));
+  }
+
+  @Test
+  @DisplayName("R-09: the seeded tier table: 11.99 kg/m²·a → 0 %, 12.00 kg/m²·a → 10 %")
+  void co2TierBoundaryFromSeed() {
+    livingArea("100.00");
+    co2Cost("500.00", "1199");
+    assertThat(costs.co2CostSplit(propertyId, 2025).orElseThrow().landlordSharePercent())
+        .isEqualByComparingTo("0");
 
     jdbc.update(
-        "INSERT INTO co2_cost (property_id, year, amount, emissions_kg) VALUES (?, 2025, 100, 50)",
+        "INSERT INTO co2_cost (property_id, year, amount, emissions_kg) VALUES (?, 2026, 500, 1200)",
         propertyId);
+    assertThat(costs.co2CostSplit(propertyId, 2026).orElseThrow().landlordSharePercent())
+        .isEqualByComparingTo("10");
+  }
+
+  @Test
+  @DisplayName("T-23/E-07: wood pellets have CO2 costs of 0.00 €, reported even without a record")
+  void co2WoodPellets() {
+    jdbc.update("UPDATE property SET fuel_type = 'Holzpellets' WHERE id = ?", propertyId);
+
+    Co2CostSplit withoutRecord = costs.co2CostSplit(propertyId, 2025).orElseThrow();
+    assertThat(withoutRecord.amount()).isEqualTo(Money.ZERO);
+    assertThat(withoutRecord.tenantShare()).isEqualTo(Money.ZERO);
+
+    livingArea("50.00");
+    co2Cost("1000.00", "950");
+    Co2CostSplit recorded = costs.co2CostSplit(propertyId, 2025).orElseThrow();
+    assertThat(recorded.amount()).isEqualTo(Money.ZERO);
+    assertThat(recorded.landlordShare()).isEqualTo(Money.ZERO);
+    assertThat(recorded.emissionsKg()).isEqualByComparingTo("950");
+  }
+
+  @Test
+  @DisplayName("F-35: without CO2 data and without wood fuel there is no split")
+  void co2NoData() {
+    jdbc.update("UPDATE property SET fuel_type = 'Heizöl' WHERE id = ?", propertyId);
+
+    assertThat(costs.co2CostSplit(propertyId, 2025)).isEmpty();
+  }
+
+  @Test
+  @DisplayName("R-09: emissions on a property without living area cannot be split")
+  void co2WithoutLivingArea() {
+    co2Cost("100.00", "50");
 
     assertThatThrownBy(() -> costs.co2CostSplit(propertyId, 2025))
         .isInstanceOf(BusinessException.class)
-        .hasMessage("Die Aufteilung der CO2-Kosten ist noch nicht verfügbar.");
+        .hasMessageContaining("keine Wohnfläche");
+  }
+
+  @Test
+  @DisplayName("R-09: no emissions means tier 0 %, also without living area")
+  void co2WithoutEmissions() {
+    co2Cost("100.00", "0");
+
+    Co2CostSplit split = costs.co2CostSplit(propertyId, 2025).orElseThrow();
+    assertThat(split.landlordShare()).isEqualTo(Money.ZERO);
+    assertThat(split.tenantShare()).isEqualTo(Money.of("100.00"));
   }
 
   @Test
