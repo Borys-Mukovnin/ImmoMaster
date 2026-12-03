@@ -3,6 +3,7 @@ package de.immomaster.lease.internal;
 import de.immomaster.common.DateRange;
 import de.immomaster.lease.EndedLeaseParties;
 import de.immomaster.lease.LeaseAnonymizationService;
+import de.immomaster.lease.LeaseAnonymizedEvent;
 import de.immomaster.lease.LeaseSummary;
 import de.immomaster.masterdata.RentalUnitService;
 import jakarta.persistence.EntityManager;
@@ -13,6 +14,7 @@ import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.Objects;
 import java.util.stream.IntStream;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -24,10 +26,13 @@ class LeaseAnonymizationServiceImpl implements LeaseAnonymizationService {
 
   private final EntityManager em;
   private final RentalUnitService rentalUnits;
+  private final ApplicationEventPublisher events;
 
-  LeaseAnonymizationServiceImpl(EntityManager em, RentalUnitService rentalUnits) {
+  LeaseAnonymizationServiceImpl(
+      EntityManager em, RentalUnitService rentalUnits, ApplicationEventPublisher events) {
     this.em = em;
     this.rentalUnits = rentalUnits;
+    this.events = events;
   }
 
   @Override
@@ -120,6 +125,17 @@ class LeaseAnonymizationServiceImpl implements LeaseAnonymizationService {
     em.createNativeQuery("UPDATE lease_aud SET remark = NULL WHERE id = :lease")
         .setParameter("lease", leaseId)
         .executeUpdate();
+    events.publishEvent(new LeaseAnonymizedEvent(leaseId));
     return true;
+  }
+
+  @Override
+  public boolean isAnonymized(long leaseId) {
+    return !em.createQuery(
+            "SELECT l.id FROM Lease l WHERE l.id = :lease AND l.anonymizedOn IS NOT NULL",
+            Long.class)
+        .setParameter("lease", leaseId)
+        .getResultList()
+        .isEmpty();
   }
 }

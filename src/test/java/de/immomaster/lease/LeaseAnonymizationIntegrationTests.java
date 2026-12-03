@@ -19,6 +19,8 @@ import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.test.context.support.WithMockUser;
+import org.springframework.test.context.event.ApplicationEvents;
+import org.springframework.test.context.event.RecordApplicationEvents;
 import org.springframework.test.context.jdbc.Sql;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -26,6 +28,7 @@ import org.springframework.transaction.annotation.Transactional;
 @SpringBootTest
 @Import(TestcontainersConfiguration.class)
 @Transactional
+@RecordApplicationEvents
 @Sql("/lease/lease-anonymization.sql")
 class LeaseAnonymizationIntegrationTests {
 
@@ -41,6 +44,7 @@ class LeaseAnonymizationIntegrationTests {
   @Autowired LeaseAnonymizationService anonymization;
   @Autowired JdbcTemplate jdbc;
   @Autowired EntityManager em;
+  @Autowired ApplicationEvents events;
 
   private static LocalDate d(int year, int month, int day) {
     return LocalDate.of(year, month, day);
@@ -188,6 +192,31 @@ class LeaseAnonymizationIntegrationTests {
         .isInstanceOf(IllegalStateException.class);
     assertThatThrownBy(() -> anonymization.anonymizeLease(-1, RUN_DAY))
         .isInstanceOf(NoSuchElementException.class);
+  }
+
+  @Test
+  @WithMockUser(roles = "ADMIN")
+  @DisplayName("F-82: publishes LeaseAnonymizedEvent once, not for an already anonymized lease")
+  void publishesEvent() {
+    anonymization.anonymizeLease(LEASE_11, RUN_DAY);
+    anonymization.anonymizeLease(LEASE_11, RUN_DAY);
+    anonymization.anonymizeLease(LEASE_DONE, RUN_DAY);
+
+    assertThat(events.stream(LeaseAnonymizedEvent.class))
+        .containsExactly(new LeaseAnonymizedEvent(LEASE_11));
+  }
+
+  @Test
+  @WithMockUser(roles = "ADMIN")
+  @DisplayName("F-82: isAnonymized is true from the anonymization on, false for unknown leases")
+  void isAnonymized() {
+    assertThat(anonymization.isAnonymized(LEASE_DONE)).isTrue();
+    assertThat(anonymization.isAnonymized(-1)).isFalse();
+    assertThat(anonymization.isAnonymized(LEASE_11)).isFalse();
+
+    anonymization.anonymizeLease(LEASE_11, RUN_DAY);
+
+    assertThat(anonymization.isAnonymized(LEASE_11)).isTrue();
   }
 
   @Test

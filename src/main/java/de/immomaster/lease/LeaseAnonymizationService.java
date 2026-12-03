@@ -41,6 +41,9 @@ public interface LeaseAnonymizationService {
    * belongs to). Amounts, periods, units and the links to the parties stay, so settlements and
    * account statements remain correct. Administrators only (spec 3.3.1, deletion run).
    *
+   * <p>Publishes a {@link LeaseAnonymizedEvent} if the lease was anonymized now. Modules above
+   * lease remove their personal data of the lease after the commit.
+   *
    * <p>Joins the caller's transaction: an exception marks it for rollback even if the caller
    * catches it. Skip leases that are no longer due by checking {@link #endedLeases} and {@link
    * #hasActiveLease} beforehand, not by catching.
@@ -53,4 +56,13 @@ public interface LeaseAnonymizationService {
    *     anonymizedOn}
    */
   boolean anonymizeLease(long leaseId, LocalDate anonymizedOn);
+
+  /**
+   * Checks whether a lease was anonymized. Personal data that is linked to such a lease later, e.g.
+   * by assigning an open payment, is not reached by the deletion run any more and must not be kept.
+   *
+   * @param leaseId the lease
+   * @return true if it was anonymized, false if not or if there is no such lease
+   */
+  boolean isAnonymized(long leaseId);
 }
