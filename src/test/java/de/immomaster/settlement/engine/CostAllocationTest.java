@@ -417,8 +417,75 @@ class CostAllocationTest {
                 List.of()));
     assertThat(allocation.problems())
         .singleElement()
+        .satisfies(p -> {
+          assertThat(p.type()).isEqualTo(AllocationProblem.Type.CONTROL_TOTAL);
+          assertThat(p.message()).contains("200,00 €").contains("300,00 €");
+        });
+  }
+
+  @Test
+  @DisplayName("R-07: heating consumption without heat meter readings (G = 0) blocks release")
+  void heatingWithoutReadings() {
+    CostAllocation allocation =
+        allocate(input(List.of(), heatingSplit("0.00"), null, List.of(), List.of()));
+    assertThat(allocation.problems())
+        .singleElement()
+        .satisfies(p -> {
+          assertThat(p.type()).isEqualTo(AllocationProblem.Type.NO_TOTAL_UNITS);
+          assertThat(p.keyCode()).isEqualTo("WVZ");
+          assertThat(p.message()).contains("Heizkosten Verbrauchskosten");
+        });
+    assertThat(allocation.lines())
+        .extracting(CostShareLine::kind)
+        .containsExactly(CostShareKind.HEATING_BASE);
+  }
+
+  @Test
+  @DisplayName("R-07/R-09: heating and CO2 base by AGT without degree-day table block release")
+  void heatingAgtWithoutTable() {
+    HeatingCostSplit split =
+        HeatingCostSplit.of(
+            1, 2025, Money.of("1000.00"), Money.ZERO, bd("50"), AllocationMethod.AGT);
+    Co2CostSplit co2 = Co2CostSplit.of(1, 2025, Money.of("100.00"), bd("1"), bd("10"), bd("0"));
+    CostAllocation allocation = allocate(input(List.of(), split, co2, heatReadings(), List.of()));
+    assertThat(allocation.problems())
         .extracting(AllocationProblem::type)
-        .isEqualTo(AllocationProblem.Type.CONTROL_TOTAL);
+        .containsExactly(
+            AllocationProblem.Type.KEY_NOT_AVAILABLE, AllocationProblem.Type.KEY_NOT_AVAILABLE);
+    assertThat(allocation.lines())
+        .extracting(CostShareLine::kind)
+        .containsExactly(CostShareKind.HEATING_CONSUMPTION, CostShareKind.CO2_CONSUMPTION);
+  }
+
+  @Test
+  @DisplayName("R-09: the CO2 base part uses AGT when the heating base costs do")
+  void co2BaseByAgt() {
+    HeatingCostSplit split =
+        HeatingCostSplit.of(
+            1, 2025, Money.of("1000.00"), Money.ZERO, bd("60"), AllocationMethod.AGT);
+    Co2CostSplit co2 = Co2CostSplit.of(1, 2025, Money.of("100.00"), bd("1"), bd("10"), bd("0"));
+    CostAllocation allocation =
+        allocate(input(List.of(), split, co2, heatReadings(), List.of(flatTable())));
+    CostShareLine base = line(allocation, CostShareKind.CO2_BASE);
+    assertThat(base.method()).isEqualTo(AllocationMethod.AGT);
+    assertThat(base.amount()).isEqualTo(Money.of("40.00"));
+    assertThat(line(allocation, CostShareKind.CO2_CONSUMPTION).amount())
+        .isEqualTo(Money.of("60.00"));
+    assertThat(allocation.releaseAllowed()).isTrue();
+  }
+
+  @Test
+  @DisplayName("R-07/R-09: heating or CO2 splits of another property are not allocated")
+  void splitOfOtherProperty() {
+    HeatingCostSplit heating =
+        HeatingCostSplit.of(
+            2, 2025, Money.of("1000.00"), Money.ZERO, bd("50"), AllocationMethod.NHN);
+    Co2CostSplit co2 = Co2CostSplit.of(2, 2025, Money.of("100.00"), bd("1"), bd("10"), bd("0"));
+    CostAllocation allocation = allocate(input(List.of(), heating, co2, heatReadings(), List.of()));
+    assertThat(allocation.lines()).isEmpty();
+    assertThat(allocation.problems())
+        .hasSize(2)
+        .allSatisfy(p -> assertThat(p.message()).contains("anderen Liegenschaft"));
   }
 
   @Test

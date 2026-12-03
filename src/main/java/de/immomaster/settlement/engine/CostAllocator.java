@@ -6,8 +6,11 @@ import de.immomaster.costs.Co2CostSplit;
 import de.immomaster.costs.CostItemSummary;
 import de.immomaster.costs.HeatingCostSplit;
 import java.math.BigDecimal;
+import java.text.DecimalFormat;
+import java.text.DecimalFormatSymbols;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.TreeSet;
 
 /**
@@ -47,7 +50,9 @@ final class CostAllocator {
     Money heatingItems = Money.ZERO;
     for (CostItemSummary item : input.costItems()) {
       if (item.heating()) {
-        // contained in HeatingCostSplit.heatingAncillaryCosts, never allocated on its own (R-07)
+        // Contained in HeatingCostSplit.heatingAncillaryCosts, never allocated on its own (R-07).
+        // Counted whatever its allocatable flag: costs defines the ancillary costs as all items
+        // flagged "Heizkosten", and the sum is only used to check the split.
         heatingItems = heatingItems.plus(item.allocationAmount());
       } else if (item.allocatable()) {
         allocate(
@@ -60,7 +65,10 @@ final class CostAllocator {
       }
     }
     HeatingCostSplit heating = input.heatingCostSplit();
-    if (heating != null) {
+    if (heating != null && heating.propertyId() != input.propertyId()) {
+      problems.add(otherProperty("Die Heizkostenaufteilung"));
+      heating = null;
+    } else if (heating != null) {
       allocateHeating(heating, heatingItems);
     } else if (!heatingItems.isZero()) {
       problems.add(
@@ -73,7 +81,9 @@ final class CostAllocator {
     }
     Co2CostSplit co2 = input.co2CostSplit();
     Money co2LandlordShare = Money.ZERO;
-    if (co2 != null) {
+    if (co2 != null && co2.propertyId() != input.propertyId()) {
+      problems.add(otherProperty("Die CO2-Kostenaufteilung"));
+    } else if (co2 != null) {
       co2LandlordShare = co2.landlordShare();
       allocateCo2(co2, heating);
     }
@@ -209,11 +219,27 @@ final class CostAllocator {
               "„"
                   + name
                   + "“: Die Kontrollsumme ist nicht erfüllt (Summe der Anteile "
-                  + line.sharesTotal().amount().toPlainString()
-                  + " € statt "
-                  + amount.amount().toPlainString()
-                  + " €)."));
+                  + precise(line.sharesTotal())
+                  + " statt "
+                  + precise(amount)
+                  + ")."));
     }
+  }
+
+  /** German amount with 4 decimal places, finer than the 0.001 € tolerance (R-13). */
+  private static String precise(Money amount) {
+    DecimalFormat format =
+        new DecimalFormat("#,##0.0000", DecimalFormatSymbols.getInstance(Locale.GERMANY));
+    format.setRoundingMode(Money.ROUNDING);
+    return format.format(amount.amount()) + " €";
+  }
+
+  private static AllocationProblem otherProperty(String what) {
+    return new AllocationProblem(
+        AllocationProblem.Type.CONTROL_TOTAL,
+        null,
+        null,
+        what + " gehört zu einer anderen Liegenschaft und wird nicht umgelegt.");
   }
 
   /** Anteil = Umlagebetrag × E / G_k (R-06); 0 € without units. */

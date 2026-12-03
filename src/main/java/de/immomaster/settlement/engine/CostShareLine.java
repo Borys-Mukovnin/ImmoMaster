@@ -17,7 +17,7 @@ import java.util.Objects;
  * @param keyCode the allocation key code
  * @param amount the allocation amount (Umlagebetrag)
  * @param totalUnits G_k
- * @param partyShares the share of every party, in the order the parties appear in the result
+ * @param partyShares the share of every party with units in this line, ordered by lease ID
  * @param vacancyUnits the key units of the vacancy
  * @param vacancyShare the vacancy's share (landlord's part)
  */
@@ -83,6 +83,9 @@ public record CostShareLine(
   /**
    * Whether the line passes both control totals (R-13): Σ units = G_k and |Σ shares incl. vacancy −
    * amount| ≤ 0.001 €.
+   *
+   * <p>For lines built by the engine Σ units = G_k always holds, because both sums run over the
+   * same segments (R-05); that half guards lines built elsewhere. The share check is the real one.
    *
    * @return true if both hold
    */
