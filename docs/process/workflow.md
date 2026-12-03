@@ -5,7 +5,7 @@ works on what. Rules for coordination and conflicts: [coordination.md](coordinat
 
 ```
 issue (status:ready) → claim → branch + worktree → implement + test → ./mvnw verify
-   → draft PR → self-check (spec-checker / pr-reviewer) → ready for review → human review → squash merge
+   → draft PR → self-check (spec-checker / pr-reviewer) → ready → (optional review) → squash merge
 ```
 
 ## 1. Issues
@@ -77,17 +77,21 @@ gh pr create --draft --fill --title "feat(lease): create lease with occupancy ch
   requirement IDs, how tested, screenshots for UI.
 - Self-check: run the `spec-checker` and `pr-reviewer` subagents (Claude Code) or do the same checklist
   manually (`.claude/agents/*.md` describe them; any agent can follow them).
-- When CI is green: `gh pr ready` and set `status:review` on the issue.
+- When CI is green: `gh pr ready`, then merge, or ask for a review first (§6) and set `status:review` on the issue.
 - Size: aim for under ~400 changed lines excluding tests. If it's bigger, split it.
 
 ## 6. Review & merge
 
-- **1 human approval required**, by the lead of the touched module (CODEOWNERS requests them
-  automatically). The human who ran the agent is responsible for the code in their PR.
+- **Review is optional.** The author may merge without an approval once CI is green and the self-check (§5)
+  is done. The human who ran the agent is responsible for the code in their PR.
+- **Exception:** architecture change proposals (tier 3) and changes to the rule files still need the
+  architecture owner's approval ([tiers](../architecture/decisions/README.md#1-which-changes-need-a-proposal)).
+- Want a second opinion? Ask the lead of the touched module. CODEOWNERS also requests leads automatically;
+  those requests are for information and don't block the merge.
 - Review focus: correctness vs. spec, boundaries, money handling, tests that actually assert the
-  requirement. Agents may draft review comments; a human approves.
+  requirement. Agents may draft review comments.
 - Address feedback with new commits (no force-push during review, unless rebasing on `main` is needed).
-- Merge: **squash merge** by the author once approved and green. Delete the branch.
+- Merge: **squash merge** by the author once CI is green. Delete the branch.
   `gh pr merge --squash --delete-branch`
 - After merge: `git worktree remove ../immomaster-42`. The issue closes via `Closes #42`.
 
@@ -100,4 +104,4 @@ gh pr create --draft --fill --title "feat(lease): create lease with occupancy ch
 - [ ] Public service methods have Javadoc; names follow the glossary; UI text German.
 - [ ] Permissions enforced server-side per role table (modules.md).
 - [ ] New/changed decisions recorded in `docs/decisions/`; foundational (tier-3) changes only with an accepted proposal.
-- [ ] PR approved by module lead, squash-merged, branch + worktree removed.
+- [ ] PR squash-merged (review optional, §6), branch + worktree removed.

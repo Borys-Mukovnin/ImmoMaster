@@ -10,12 +10,12 @@ approval of the **architecture owner**. Everything else follows the normal workf
 ## 1. Which changes need a proposal?
 
 **The test:** *Would this change force others to rewrite or adapt code that already exists, or change how
-everyone builds the system?* If yes, it's tier 3 and needs an ACP. If no, just do it with the normal review.
+everyone builds the system?* If yes, it's tier 3 and needs an ACP. If no, just do it with the normal workflow.
 
 | Tier | What | Process | Examples |
 |---|---|---|---|
-| **1 · Module-local** | Anything inside your own module that doesn't change its existing public API in a breaking way | Normal PR, module lead reviews | Internal design, refactoring inside the module, new entities/services/templates, own migrations, **adding** API methods/events, using an approved library in a new way inside the module |
-| **2 · Shared, additive** | Touches shared files but **only adds**; nobody's existing code must change | `shared:` PR ([coordination.md §4](../../process/coordination.md#4-boundaries-and-hotspots)), one lead reviews (rule files: owner reviews) | **New library used only inside your module** (say in the PR which module and why); new helper or value type in `common`; config/Docker tweaks; new skill or script; clarifying docs or rules; patch/minor version bumps |
+| **1 · Module-local** | Anything inside your own module that doesn't change its existing public API in a breaking way | Normal PR, review optional | Internal design, refactoring inside the module, new entities/services/templates, own migrations, **adding** API methods/events, using an approved library in a new way inside the module |
+| **2 · Shared, additive** | Touches shared files but **only adds**; nobody's existing code must change | `shared:` PR ([coordination.md §4](../../process/coordination.md#4-boundaries-and-hotspots)), review optional (rule files: owner approves) | **New library used only inside your module** (say in the PR which module and why); new helper or value type in `common`; config/Docker tweaks; new skill or script; clarifying docs or rules; patch/minor version bumps |
 | **3 · Foundational / breaking** | Changes the foundation others already build on | **ACP + explicit owner approval before implementing** | see table below |
 
 ### Tier 3 (needs an ACP)

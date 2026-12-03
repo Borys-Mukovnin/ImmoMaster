@@ -1,5 +1,5 @@
-# CODEOWNERS: GitHub requests these reviewers automatically. With branch protection
-# "require code owner review", approval by ONE of the listed owners is mandatory.
+# CODEOWNERS: GitHub requests these reviewers automatically, for information. Review is optional
+# (docs/process/workflow.md §6), except for the architecture owner's section at the end.
 # Later lines win over earlier ones. Team roster: docs/architecture/modules.md
 #   Borys = @Borys-Mukovnin · Krischan = @Krisch2Frisch · Rawand = @rwdlol · Lukas = TODO (not yet invited)
 # TODO Lukas: replace the temporary @Borys-Mukovnin on masterdata/document/admin with Lukas's login.
@@ -33,7 +33,7 @@
 /src/test/java/de/immomaster/admin/          @rwdlol
 
 # ---------------------------------------------------------------------------
-# Shared hotspots (tier 2): any ONE lead may approve
+# Shared hotspots (tier 2): all leads are informed
 # ---------------------------------------------------------------------------
 /pom.xml                                      @Borys-Mukovnin @Krisch2Frisch @rwdlol
 /src/main/resources/application*.yml          @Borys-Mukovnin @Krisch2Frisch @rwdlol
