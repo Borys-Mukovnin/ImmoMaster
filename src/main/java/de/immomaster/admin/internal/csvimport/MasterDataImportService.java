@@ -2,14 +2,18 @@ package de.immomaster.admin.internal.csvimport;
 
 import de.immomaster.common.error.BusinessException;
 import de.immomaster.masterdata.PersonData;
+import de.immomaster.masterdata.PersonDetails;
 import de.immomaster.masterdata.PersonService;
 import de.immomaster.masterdata.PropertyData;
+import de.immomaster.masterdata.PropertyDetails;
 import de.immomaster.masterdata.PropertyService;
 import de.immomaster.masterdata.PropertySummary;
 import de.immomaster.masterdata.RentalUnitData;
+import de.immomaster.masterdata.RentalUnitDetails;
 import de.immomaster.masterdata.RentalUnitService;
 import de.immomaster.masterdata.UnitType;
 import jakarta.validation.Validator;
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -17,6 +21,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.Function;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -28,7 +33,9 @@ import org.springframework.transaction.annotation.Transactional;
  *
  * <p>Field rules (BR-01, BR-06, BR-07, BR-11) come from masterdata's records and are checked with
  * the same {@link Validator} as the forms. References use business keys: a unit's property may be
- * in the same upload or exist already. Existing keys are reported, never updated (decision {@code
+ * in the same upload or exist already. A row with an existing key updates that record: an empty
+ * cell or a missing column keeps the stored value, fields the CSV doesn't know stay as they are,
+ * and unchanged records are not written (decision {@code
  * docs/decisions/2026-12-03-admin-csv-import-master-data.md}).
  */
 @Service
@@ -114,13 +121,16 @@ public class MasterDataImportService {
   }
 
   /**
-   * Checks the files like {@link #dryRun} and, only if there is no error, creates all properties,
-   * rental units and persons in one transaction (all or nothing).
+   * Checks the files like {@link #dryRun} and, only if there is no error, creates the new and
+   * updates the changed properties, rental units and persons in one transaction (all or nothing).
+   * Unchanged records are not written.
    *
    * @param files the uploaded files; at least one
-   * @return the errors if nothing was imported, otherwise the numbers of created records
+   * @return the errors if nothing was imported, otherwise the numbers of records
    * @throws BusinessException if no file is given, or with masterdata's message if a write fails
    *     (e.g. someone created the same key in the meantime); then nothing is imported
+   * @throws org.springframework.dao.OptimisticLockingFailureException if someone changed a record
+   *     between the check and the write (F-85); then nothing is imported
    */
   @Transactional
   @PreAuthorize("hasRole('ADMIN')")
@@ -130,10 +140,26 @@ public class MasterDataImportService {
       return plan.report(false);
     }
     Map<String, Long> propertyIds = new HashMap<>();
-    for (PropertyData data : plan.properties) {
-      propertyIds.put(key(data.code()), properties.create(data));
+    for (Entry<PropertyData> property : plan.properties) {
+      long id;
+      if (property.isNew()) {
+        id = properties.create(property.data());
+      } else {
+        id = property.id();
+        if (property.changed()) {
+          properties.update(id, property.data(), property.version());
+        }
+      }
+      propertyIds.put(key(property.data().code()), id);
     }
-    for (UnitRow unit : plan.units) {
+    for (UnitEntry unit : plan.units) {
+      Entry<RentalUnitData> entry = unit.entry();
+      if (!entry.isNew()) {
+        if (entry.changed()) {
+          rentalUnits.update(entry.id(), entry.data(), entry.version());
+        }
+        continue;
+      }
       Long propertyId = propertyIds.get(key(unit.propertyCode()));
       if (propertyId == null) {
         propertyId =
@@ -147,10 +173,14 @@ public class MasterDataImportService {
                             + " importiert."))
                 .id();
       }
-      rentalUnits.create(propertyId, unit.data());
+      rentalUnits.create(propertyId, entry.data());
     }
-    for (PersonData data : plan.persons) {
-      persons.create(data);
+    for (Entry<PersonData> person : plan.persons) {
+      if (person.isNew()) {
+        persons.create(person.data());
+      } else if (person.changed()) {
+        persons.update(person.id(), person.data(), person.version());
+      }
     }
     return plan.report(true);
   }
@@ -188,37 +218,55 @@ public class MasterDataImportService {
   private void checkProperties(CsvTable table, Plan plan, Map<String, Integer> rows) {
     for (CsvTable.Row row : table.rows()) {
       RowCheck c = new RowCheck(CsvFile.PROPERTIES, table, row, plan.errors);
-      String[] street = c.streetAndNumber("strasse", true);
-      PropertyData data =
-          new PropertyData(
-              c.text("liegenschaft_kuerzel"),
-              c.text("bezeichnung"),
-              street[0],
-              street[1],
-              c.text("plz"),
-              c.text("ort"),
-              null,
-              null,
-              c.text("unterzeichner"),
-              c.text("iban_mietkonto"),
-              c.text("bic"),
-              null,
-              null,
-              c.text("brennstoff"),
-              c.decimal("anteil_verbrauch_heizung"),
-              null);
-      c.validate(validator, data, PROPERTY_COLUMNS, field -> null);
-      if (data.code() != null) {
-        Integer earlier = rows.putIfAbsent(key(data.code()), row.number());
+      String code = c.text("liegenschaft_kuerzel");
+      boolean duplicate = false;
+      if (code != null) {
+        Integer earlier = rows.putIfAbsent(key(code), row.number());
         if (earlier != null) {
-          c.error("liegenschaft_kuerzel", duplicate(data.code(), earlier));
-        } else if (properties.findByCode(data.code()).isPresent()) {
-          c.error(
-              "liegenschaft_kuerzel",
-              "Die Liegenschaft „" + data.code() + "“ gibt es bereits; sie wird nicht geändert.");
+          c.error("liegenschaft_kuerzel", duplicate(code, earlier));
+          duplicate = true;
         }
       }
-      plan.properties.add(data);
+      if (duplicate) {
+        plan.properties.add(Entry.duplicate());
+        continue;
+      }
+      PropertyDetails existing =
+          code == null
+              ? null
+              : properties
+                  .findByCode(code)
+                  .flatMap(p -> properties.findDetails(p.id()))
+                  .orElse(null);
+      PropertyData old = existing == null ? null : existing.data();
+      String[] street = c.streetAndNumber("strasse", true);
+      boolean streetGiven = c.text("strasse") != null;
+      PropertyData data =
+          new PropertyData(
+              old == null ? code : old.code(),
+              or(c.text("bezeichnung"), old, PropertyData::name),
+              streetGiven ? street[0] : or(null, old, PropertyData::street),
+              streetGiven ? street[1] : or(null, old, PropertyData::houseNumber),
+              or(c.text("plz"), old, PropertyData::postalCode),
+              or(c.text("ort"), old, PropertyData::city),
+              or(null, old, PropertyData::landlord),
+              or(null, old, PropertyData::sender),
+              or(c.text("unterzeichner"), old, PropertyData::signatory),
+              or(c.text("iban_mietkonto"), old, PropertyData::bankAccountIban),
+              or(c.text("bic"), old, PropertyData::bankAccountBic),
+              or(null, old, PropertyData::bankName),
+              or(null, old, PropertyData::heatingType),
+              or(c.text("brennstoff"), old, PropertyData::fuelType),
+              orNumber(
+                  c.decimal("anteil_verbrauch_heizung"),
+                  old,
+                  PropertyData::heatingConsumptionShare),
+              or(null, old, PropertyData::baseCostAllocationKey));
+      c.validate(validator, data, PROPERTY_COLUMNS, field -> null);
+      plan.properties.add(
+          existing == null
+              ? Entry.created(data)
+              : Entry.existing(existing.id(), existing.version(), data, !data.equals(old)));
     }
   }
 
@@ -228,6 +276,44 @@ public class MasterDataImportService {
     for (CsvTable.Row row : table.rows()) {
       RowCheck c = new RowCheck(CsvFile.RENTAL_UNITS, table, row, plan.errors);
       String propertyCode = c.text("liegenschaft_kuerzel");
+      String code = c.text("einheit_kuerzel");
+      RentalUnitDetails existing = null;
+      if (propertyCode == null) {
+        c.error("liegenschaft_kuerzel", "Pflichtfeld");
+      } else if (!propertyRows.containsKey(key(propertyCode))) {
+        Optional<PropertySummary> property = properties.findByCode(propertyCode);
+        if (property.isEmpty() && propertiesKnown) {
+          c.error(
+              "liegenschaft_kuerzel",
+              "Die Liegenschaft „"
+                  + propertyCode
+                  + "“ gibt es weder in liegenschaften.csv noch im Bestand.");
+        }
+        if (property.isPresent() && code != null) {
+          existing =
+              rentalUnits
+                  .findByCode(property.get().id(), code)
+                  .flatMap(u -> rentalUnits.findDetails(u.id()))
+                  .orElse(null);
+        }
+      } else if (code != null) {
+        // the property is in the upload; if it exists already, so may the unit
+        existing =
+            properties
+                .findByCode(propertyCode)
+                .flatMap(p -> rentalUnits.findByCode(p.id(), code))
+                .flatMap(u -> rentalUnits.findDetails(u.id()))
+                .orElse(null);
+      }
+      if (propertyCode != null && code != null) {
+        Integer earlier = rows.putIfAbsent(key(propertyCode) + "\n" + key(code), row.number());
+        if (earlier != null) {
+          c.error("einheit_kuerzel", duplicate(code, earlier));
+          plan.units.add(new UnitEntry(propertyCode, Entry.duplicate()));
+          continue;
+        }
+      }
+
       String type = c.text("typ");
       UnitType unitType = null;
       if (type != null) {
@@ -240,59 +326,35 @@ public class MasterDataImportService {
                   + "“: erlaubt sind WOHNUNG, GARAGE, STELLPLATZ, SPEICHER, KELLER, SONSTIGES.");
         }
       }
+      RentalUnitData old = existing == null ? null : existing.data();
       RentalUnitData data =
           new RentalUnitData(
-              c.text("einheit_kuerzel"),
-              unitType,
-              c.text("lage"),
-              c.decimal("wohnflaeche_qm"),
-              null,
-              c.date("vermietbar_ab"),
-              null);
-      c.required("lage");
+              old == null ? code : old.code(),
+              type == null ? or(null, old, RentalUnitData::unitType) : unitType,
+              or(c.text("lage"), old, RentalUnitData::location),
+              orNumber(c.decimal("wohnflaeche_qm"), old, RentalUnitData::livingArea),
+              or(null, old, RentalUnitData::meterNumbers),
+              or(c.date("vermietbar_ab"), old, RentalUnitData::rentableFrom),
+              or(null, old, RentalUnitData::rentableUntil));
+      if (old == null) {
+        c.required("lage");
+      }
       // T-27: "Pflichtfeld bei WOHNUNG"
+      String shownType = type != null ? type : old == null ? null : typeName(old.unitType());
       c.validate(
           validator,
           data,
           UNIT_COLUMNS,
           field ->
-              field.equals("livingArea") && type != null
-                  ? "Pflichtfeld bei " + type.toUpperCase(Locale.ROOT)
+              field.equals("livingArea") && shownType != null
+                  ? "Pflichtfeld bei " + shownType.toUpperCase(Locale.ROOT)
                   : null);
-
-      if (propertyCode == null) {
-        c.error("liegenschaft_kuerzel", "Pflichtfeld");
-        plan.units.add(new UnitRow(null, data));
-        continue;
-      }
-      Optional<PropertySummary> existing = Optional.empty();
-      if (!propertyRows.containsKey(key(propertyCode))) {
-        existing = properties.findByCode(propertyCode);
-        if (existing.isEmpty() && propertiesKnown) {
-          c.error(
-              "liegenschaft_kuerzel",
-              "Die Liegenschaft „"
-                  + propertyCode
-                  + "“ gibt es weder in liegenschaften.csv noch im Bestand.");
-        }
-      }
-      if (data.code() != null) {
-        Integer earlier =
-            rows.putIfAbsent(key(propertyCode) + "\n" + key(data.code()), row.number());
-        if (earlier != null) {
-          c.error("einheit_kuerzel", duplicate(data.code(), earlier));
-        } else if (existing.isPresent()
-            && rentalUnits.findByCode(existing.get().id(), data.code()).isPresent()) {
-          c.error(
-              "einheit_kuerzel",
-              "Die Einheit „"
-                  + data.code()
-                  + "“ gibt es in der Liegenschaft „"
-                  + propertyCode
-                  + "“ bereits; sie wird nicht geändert.");
-        }
-      }
-      plan.units.add(new UnitRow(propertyCode, data));
+      plan.units.add(
+          new UnitEntry(
+              propertyCode,
+              existing == null
+                  ? Entry.created(data)
+                  : Entry.existing(existing.id(), existing.version(), data, !data.equals(old))));
     }
   }
 
@@ -300,31 +362,8 @@ public class MasterDataImportService {
     Map<String, Integer> rows = new HashMap<>();
     for (CsvTable.Row row : table.rows()) {
       RowCheck c = new RowCheck(CsvFile.PERSONS, table, row, plan.errors);
-      String[] street = c.streetAndNumber("strasse", false);
-      PersonData data =
-          new PersonData(
-              c.text("personennr"),
-              c.text("anrede"),
-              null,
-              c.text("vorname"),
-              c.text("nachname"),
-              c.date("geburtsdatum"),
-              c.text("telefon"),
-              c.text("mobil"),
-              c.text("email"),
-              street[0],
-              street[1],
-              c.text("plz"),
-              c.text("ort"),
-              c.text("iban"),
-              c.text("bic"),
-              c.yesNo("lastschrift"),
-              null,
-              null);
-      c.required("anrede");
-      c.required("vorname");
-      c.validate(validator, data, PERSON_COLUMNS, field -> null);
       String number = c.text("personennr");
+      PersonDetails existing = null;
       if (number == null) {
         // the business key is optional in masterdata, but leases reference persons by it
         c.error("personennr", "Pflichtfeld");
@@ -332,14 +371,74 @@ public class MasterDataImportService {
         Integer earlier = rows.putIfAbsent(key(number), row.number());
         if (earlier != null) {
           c.error("personennr", duplicate(number, earlier));
-        } else if (persons.findByPersonNumber(number).isPresent()) {
-          c.error(
-              "personennr",
-              "Die Person „" + number + "“ gibt es bereits; sie wird nicht geändert.");
+          plan.persons.add(Entry.duplicate());
+          continue;
+        } else {
+          existing =
+              persons
+                  .findByPersonNumber(number)
+                  .flatMap(p -> persons.findDetails(p.id()))
+                  .orElse(null);
         }
       }
-      plan.persons.add(data);
+      PersonData old = existing == null ? null : existing.data();
+      String[] street = c.streetAndNumber("strasse", false);
+      boolean streetGiven = c.text("strasse") != null;
+      Boolean directDebit = c.yesNo("lastschrift");
+      PersonData data =
+          new PersonData(
+              old == null ? number : old.personNumber(),
+              or(c.text("anrede"), old, PersonData::salutation),
+              or(null, old, PersonData::title),
+              or(c.text("vorname"), old, PersonData::firstName),
+              or(c.text("nachname"), old, PersonData::lastName),
+              or(c.date("geburtsdatum"), old, PersonData::birthDate),
+              or(c.text("telefon"), old, PersonData::phone),
+              or(c.text("mobil"), old, PersonData::mobile),
+              or(c.text("email"), old, PersonData::email),
+              streetGiven ? street[0] : or(null, old, PersonData::street),
+              streetGiven ? street[1] : or(null, old, PersonData::houseNumber),
+              or(c.text("plz"), old, PersonData::postalCode),
+              or(c.text("ort"), old, PersonData::city),
+              or(c.text("iban"), old, PersonData::iban),
+              or(c.text("bic"), old, PersonData::bic),
+              directDebit != null ? directDebit : old != null && old.directDebitMandate(),
+              or(null, old, PersonData::identityVerifiedOn),
+              or(null, old, PersonData::identityVerifiedBy));
+      if (old == null) {
+        c.required("anrede");
+        c.required("vorname");
+      }
+      c.validate(validator, data, PERSON_COLUMNS, field -> null);
+      plan.persons.add(
+          existing == null
+              ? Entry.created(data)
+              : Entry.existing(existing.id(), existing.version(), data, !data.equals(old)));
     }
+  }
+
+  /** The value of the cell, or the stored one if the cell is empty (decision, point 2). */
+  private static <D, T> T or(T cell, D old, Function<D, T> stored) {
+    return cell != null || old == null ? cell : stored.apply(old);
+  }
+
+  /** Like {@link #or}, but keeps the stored number if it is equal ignoring scale (58,50 = 58,5). */
+  private static <D> BigDecimal orNumber(BigDecimal cell, D old, Function<D, BigDecimal> stored) {
+    BigDecimal before = old == null ? null : stored.apply(old);
+    if (cell == null) {
+      return before;
+    }
+    return before != null && before.compareTo(cell) == 0 ? before : cell;
+  }
+
+  /** The CSV name of a unit type, for "Pflichtfeld bei WOHNUNG". */
+  private static String typeName(UnitType type) {
+    return UNIT_TYPES.entrySet().stream()
+        .filter(e -> e.getValue() == type)
+        .map(Map.Entry::getKey)
+        .sorted()
+        .findFirst()
+        .orElse(type.name());
   }
 
   private static String duplicate(String key, int earlierRow) {
@@ -375,19 +474,52 @@ public class MasterDataImportService {
     return index < 0 ? Integer.MAX_VALUE : index;
   }
 
-  private record UnitRow(String propertyCode, RentalUnitData data) {}
+  /** A record of the files: new, or an existing one with the version read for the update (F-85). */
+  private record Entry<D>(Long id, long version, D data, boolean changed) {
+    static <D> Entry<D> created(D data) {
+      return new Entry<>(null, 0, data, true);
+    }
+
+    /** A row whose key came earlier in the file; it is only counted, never written. */
+    static <D> Entry<D> duplicate() {
+      return new Entry<>(null, 0, null, true);
+    }
+
+    static <D> Entry<D> existing(long id, long version, D data, boolean changed) {
+      return new Entry<>(id, version, data, changed);
+    }
+
+    boolean isNew() {
+      return id == null;
+    }
+  }
+
+  private record UnitEntry(String propertyCode, Entry<RentalUnitData> entry) {}
 
   /** What the files contain and what is wrong with them. */
   private static final class Plan {
     final List<ImportError> errors = new ArrayList<>();
-    final List<PropertyData> properties = new ArrayList<>();
-    final List<UnitRow> units = new ArrayList<>();
-    final List<PersonData> persons = new ArrayList<>();
+    final List<Entry<PropertyData>> properties = new ArrayList<>();
+    final List<UnitEntry> units = new ArrayList<>();
+    final List<Entry<PersonData>> persons = new ArrayList<>();
 
     ImportReport report(boolean imported) {
       List<ImportError> sorted = new ArrayList<>(errors);
       sorted.sort(ORDER);
-      return new ImportReport(sorted, properties.size(), units.size(), persons.size(), imported);
+      List<Entry<?>> all = new ArrayList<>(properties);
+      units.forEach(u -> all.add(u.entry()));
+      all.addAll(persons);
+      int created = (int) all.stream().filter(Entry::isNew).count();
+      int updated = (int) all.stream().filter(e -> !e.isNew() && e.changed()).count();
+      return new ImportReport(
+          sorted,
+          properties.size(),
+          units.size(),
+          persons.size(),
+          created,
+          updated,
+          all.size() - created - updated,
+          imported);
     }
   }
 }

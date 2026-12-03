@@ -106,16 +106,18 @@ final class RowCheck {
     return new BigDecimal(number.replace(',', '.'));
   }
 
-  /** "J" or "N", empty means no. */
-  boolean yesNo(String column) {
+  /** "J" or "N"; null if the cell is empty. */
+  Boolean yesNo(String column) {
     String value = text(column);
-    if (value == null || value.equalsIgnoreCase("N")) {
-      return false;
+    if (value == null) {
+      return null;
     }
     if (value.equalsIgnoreCase("J")) {
       return true;
     }
-    error(column, "Ungültiger Wert „" + value + "“: bitte J oder N angeben.");
+    if (!value.equalsIgnoreCase("N")) {
+      error(column, "Ungültiger Wert „" + value + "“: bitte J oder N angeben.");
+    }
     return false;
   }
 

@@ -10,10 +10,20 @@ import java.util.List;
  * @param properties the number of properties in the files
  * @param rentalUnits the number of rental units in the files
  * @param persons the number of persons in the files
+ * @param created the records that are new (all files)
+ * @param updated the existing records the files change
+ * @param unchanged the existing records the files leave as they are
  * @param imported true if the data was written; never for a dry run or with errors
  */
 public record ImportReport(
-    List<ImportError> errors, int properties, int rentalUnits, int persons, boolean imported) {
+    List<ImportError> errors,
+    int properties,
+    int rentalUnits,
+    int persons,
+    int created,
+    int updated,
+    int unchanged,
+    boolean imported) {
 
   /** Copies the errors. */
   public ImportReport {

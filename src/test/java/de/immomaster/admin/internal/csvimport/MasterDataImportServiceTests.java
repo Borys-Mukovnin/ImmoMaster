@@ -14,6 +14,7 @@ import de.immomaster.masterdata.PropertySummary;
 import de.immomaster.masterdata.RentalUnitService;
 import de.immomaster.masterdata.RentalUnitSummary;
 import de.immomaster.masterdata.UnitType;
+import jakarta.persistence.EntityManager;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.util.List;
@@ -51,6 +52,7 @@ class MasterDataImportServiceTests {
   @Autowired PropertyService properties;
   @Autowired RentalUnitService rentalUnits;
   @Autowired PersonService persons;
+  @Autowired EntityManager em;
 
   private static byte[] csv(String text) {
     return text.getBytes(StandardCharsets.UTF_8);
@@ -129,6 +131,7 @@ class MasterDataImportServiceTests {
     assertThat(report)
         .extracting(ImportReport::properties, ImportReport::rentalUnits, ImportReport::persons)
         .containsExactly(1, 2, 2);
+    assertThat(report.created()).isEqualTo(5);
 
     PropertySummary property = properties.findByCode("imp-1").orElseThrow();
     PropertyData data = properties.findDetails(property.id()).orElseThrow().data();
@@ -194,15 +197,17 @@ class MasterDataImportServiceTests {
             csv(
                 UNITS_HEADER
                     + "IMP-A;W1;WOHNUNG;EG;58.5;\n"
-                    + "IMP-A;W1;WOHNUNG;EG;0;31.02.2026\n"
+                    + "IMP-A;W3;WOHNUNG;EG;0;31.02.2026\n"
                     + "IMP-X;S1;Dachboden;Dach;;\n"
                     + ";S2;GARAGE;Hof;;\n"
-                    + "IMP-A;W9;WOHNUNG;;72.500;\n"),
+                    + "IMP-A;W9;WOHNUNG;;72.500;\n"
+                    + "IMP-A;W1;GARAGE;;;\n"),
             csv(
                 PERSONS_HEADER
                     + "P-A;Herr;Max;;;;;;;;;DE00 1;;X\n"
-                    + "p-a;Frau;Eva;Muster;01.01.2099;;;;;;;;;\n"
-                    + ";;;Ohne Nummer;;;;;;;;;;\n"));
+                    + "P-B;Frau;Eva;Muster;01.01.2099;;;;;;;;;\n"
+                    + ";;;Ohne Nummer;;;;;;;;;;\n"
+                    + "p-a;;;;;;;;;;;;;\n"));
 
     ImportReport report = service.dryRun(files);
 
@@ -217,7 +222,6 @@ class MasterDataImportServiceTests {
             "liegenschaften.csv, Zeile 3, liegenschaft_kuerzel: „imp-a“ kommt in Zeile 2 schon vor.",
             "einheiten.csv, Zeile 2, wohnflaeche_qm: Ungültige Zahl „58.5“: bitte mit Dezimalkomma"
                 + " angeben, z. B. 58,5.",
-            "einheiten.csv, Zeile 3, einheit_kuerzel: „W1“ kommt in Zeile 2 schon vor.",
             "einheiten.csv, Zeile 3, wohnflaeche_qm: Die Wohnfläche muss größer als 0 sein.",
             "einheiten.csv, Zeile 3, vermietbar_ab: Ungültiges Datum „31.02.2026“: bitte als"
                 + " TT.MM.JJJJ angeben.",
@@ -229,17 +233,18 @@ class MasterDataImportServiceTests {
             "einheiten.csv, Zeile 6, lage: Pflichtfeld",
             "einheiten.csv, Zeile 6, wohnflaeche_qm: Ungültige Zahl „72.500“: bitte mit"
                 + " Dezimalkomma angeben, z. B. 58,5.",
+            "einheiten.csv, Zeile 7, einheit_kuerzel: „W1“ kommt in Zeile 2 schon vor.",
             "personen.csv, Zeile 2, nachname: Pflichtfeld",
             "personen.csv, Zeile 2, iban: " + cause(report, "personen.csv", 2, "iban"),
             "personen.csv, Zeile 2, lastschrift: Ungültiger Wert „X“: bitte J oder N angeben.",
-            "personen.csv, Zeile 3, personennr: „p-a“ kommt in Zeile 2 schon vor.",
             "personen.csv, Zeile 3, geburtsdatum: Das Geburtsdatum darf nicht in der Zukunft"
                 + " liegen.",
             "personen.csv, Zeile 4, personennr: Pflichtfeld",
             "personen.csv, Zeile 4, anrede: Pflichtfeld",
-            "personen.csv, Zeile 4, vorname: Pflichtfeld");
+            "personen.csv, Zeile 4, vorname: Pflichtfeld",
+            "personen.csv, Zeile 5, personennr: „p-a“ kommt in Zeile 2 schon vor.");
     assertThat(cause(report, "personen.csv", 2, "iban")).contains("IBAN");
-    assertThat(report.rentalUnits()).isEqualTo(5);
+    assertThat(report.rentalUnits()).isEqualTo(6);
   }
 
   @Test
@@ -292,36 +297,88 @@ class MasterDataImportServiceTests {
   }
 
   @Test
-  @DisplayName("F-83: existing keys are errors; units may reference an existing property")
-  void existingKeys() {
+  @DisplayName(
+      "F-83: an existing key updates the record; empty cells keep the stored values, unchanged"
+          + " records are not written")
+  void existingKeysUpdate() {
+    service.importFiles(validFiles());
+    em.flush();
+    long maxId = persons.findByPersonNumber("P-IMP-2").orElseThrow().id();
+    long maxVersion = persons.findDetails(maxId).orElseThrow().version();
+
+    ImportFiles update =
+        new ImportFiles(
+            csv(PROPERTIES_HEADER + "imp-1;;;;;;;;;60\n"),
+            csv(UNITS_HEADER + "IMP-1;W1;;;62;\n" + "IMP-1;W2;WOHNUNG;OG;40;\n"),
+            csv(
+                PERSONS_HEADER
+                    + "P-IMP-1;;;;;;;neu@example.org;;;;;;\n"
+                    + "P-IMP-2;Herr;Max;Test;;;;;Postfach;;;;;\n"));
+
+    ImportReport dryRun = service.dryRun(update);
+    assertThat(dryRun.errors()).isEmpty();
+    assertThat(dryRun)
+        .extracting(ImportReport::created, ImportReport::updated, ImportReport::unchanged)
+        .containsExactly(1, 3, 1);
+
+    ImportReport report = service.importFiles(update);
+    assertThat(report.imported()).isTrue();
+    em.flush();
+
+    PropertySummary property = properties.findByCode("IMP-1").orElseThrow();
+    PropertyData data = properties.findDetails(property.id()).orElseThrow().data();
+    assertThat(data.heatingConsumptionShare()).isEqualByComparingTo("60");
+    assertThat(data.name()).isEqualTo("Haus am Markt; Nord");
+    assertThat(data.houseNumber()).isEqualTo("12-14");
+    assertThat(data.bankAccountIban()).isEqualTo("DE89370400440532013000");
+
+    assertThat(rentalUnits.findByProperty(property.id()))
+        .extracting(
+            RentalUnitSummary::code,
+            RentalUnitSummary::unitType,
+            RentalUnitSummary::location,
+            u ->
+                u.livingArea() == null ? null : u.livingArea().stripTrailingZeros().toPlainString())
+        .containsExactly(
+            tuple("G1", UnitType.GARAGE, "Hof", null),
+            tuple("W1", UnitType.APARTMENT, "EG links", "62"),
+            tuple("W2", UnitType.APARTMENT, "OG", "40"));
+
+    PersonData erika =
+        persons
+            .findDetails(persons.findByPersonNumber("P-IMP-1").orElseThrow().id())
+            .orElseThrow()
+            .data();
+    assertThat(erika.email()).isEqualTo("neu@example.org");
+    assertThat(erika.firstName()).isEqualTo("Erika");
+    assertThat(erika.houseNumber()).isEqualTo("5a");
+    assertThat(erika.directDebitMandate()).isTrue();
+    assertThat(persons.findDetails(maxId).orElseThrow().version()).isEqualTo(maxVersion);
+  }
+
+  @Test
+  @DisplayName("F-83: an update is checked like a new record, e.g. BR-07 and the key in the file")
+  void updateIsValidated() {
     service.importFiles(validFiles());
 
-    ImportReport again = service.dryRun(validFiles());
-    assertThat(texts(again))
-        .contains(
-            "liegenschaften.csv, Zeile 2, liegenschaft_kuerzel: Die Liegenschaft „IMP-1“ gibt es"
-                + " bereits; sie wird nicht geändert.",
-            "personen.csv, Zeile 2, personennr: Die Person „P-IMP-1“ gibt es bereits; sie wird"
-                + " nicht geändert.");
-
-    ImportReport units =
+    ImportReport report =
         service.importFiles(
             new ImportFiles(
-                null,
-                csv(UNITS_HEADER + "IMP-1;W1;WOHNUNG;EG;40;\nIMP-1;W2;WOHNUNG;OG;40;\n"),
-                null));
-    assertThat(texts(units))
-        .containsExactly(
-            "einheiten.csv, Zeile 2, einheit_kuerzel: Die Einheit „W1“ gibt es in der"
-                + " Liegenschaft „IMP-1“ bereits; sie wird nicht geändert.");
+                csv(PROPERTIES_HEADER + "IMP-1;;;;;;;;;45\n" + "imp-1;;;;;;;;;55\n"), null, null));
 
-    ImportReport added =
-        service.importFiles(
-            new ImportFiles(null, csv(UNITS_HEADER + "IMP-1;W2;WOHNUNG;OG;40;\n"), null));
-    assertThat(added.imported()).isTrue();
-    assertThat(rentalUnits.findByProperty(properties.findByCode("IMP-1").orElseThrow().id()))
-        .extracting(RentalUnitSummary::code)
-        .containsExactly("G1", "W1", "W2");
+    assertThat(texts(report))
+        .containsExactly(
+            "liegenschaften.csv, Zeile 2, anteil_verbrauch_heizung: Der Verbrauchsanteil der"
+                + " Heizkosten muss zwischen 50 und 70 % liegen.",
+            "liegenschaften.csv, Zeile 3, liegenschaft_kuerzel: „imp-1“ kommt in Zeile 2 schon"
+                + " vor.");
+    assertThat(
+            properties
+                .findDetails(properties.findByCode("IMP-1").orElseThrow().id())
+                .orElseThrow()
+                .data()
+                .heatingConsumptionShare())
+        .isEqualByComparingTo("65.5");
   }
 
   @Test
