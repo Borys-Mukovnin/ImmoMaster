@@ -32,7 +32,9 @@
           <dt class="col-sm-4">Mieter</dt>
           <dd class="col-sm-8">
             <span class="d-block" th:each="t : ${tenants}" th:text="${t}">Mieter12 (Hauptmieter)</span>
-            <span th:if="${#lists.isEmpty(tenants)}">–</span></dd>
+            <span th:if="${#lists.isEmpty(tenants)}">–</span>
+            <a sec:authorize="hasAnyRole('ADMIN','CLERK')" th:if="${!lease.draft}"
+               th:href="@{/leases/{id}/parties(id=${lease.id})}">Vertragsparteien ändern</a></dd>
           <dt class="col-sm-4">Einheiten</dt>
           <dd class="col-sm-8">
             <span class="d-block" th:each="u : ${units}" th:text="${u}">W12</span>

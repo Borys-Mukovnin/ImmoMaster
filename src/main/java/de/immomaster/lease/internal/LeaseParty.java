@@ -51,6 +51,11 @@ public class LeaseParty extends LeaseEntity {
     this.lease = lease;
   }
 
+  /** Sets the last day as a party (F-12); the entry stays in the history. */
+  void endOn(LocalDate validTo) {
+    this.validTo = validTo;
+  }
+
   public Lease getLease() {
     return lease;
   }

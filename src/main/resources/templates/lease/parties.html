@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="de" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layout/main :: page(${'Vertragsparteien · ' + lease.leaseNumber}, 'leases', ~{::crumbs}, ~{}, ~{::content})}">
+<body>
+<th:block th:fragment="crumbs">
+  <li class="breadcrumb-item"><a th:href="@{/leases}">Mietverträge</a></li>
+  <li class="breadcrumb-item"><a th:href="@{/leases/{id}(id=${lease.id})}" th:text="${lease.leaseNumber}">V-2025-001</a></li>
+  <li class="breadcrumb-item active" aria-current="page">Vertragsparteien</li>
+</th:block>
+<th:block th:fragment="content">
+  <div th:replace="~{layout/fragments :: pageHeader('Vertragsparteien ändern', |${lease.leaseNumber} · ${term}|, ~{})}"></div>
+
+  <div th:if="${error}" class="alert alert-danger" role="alert">
+    <span th:text="${error}">Fehler</span>
+    <a th:if="${reload != null}" th:href="@{/leases/{id}/parties(id=${lease.id})}">Aktuellen Stand neu laden</a>
+  </div>
+
+  <p class="text-body-secondary">Der Vertrag läuft weiter, die bisherigen Parteien bleiben in der Historie. Tritt jemand
+    nach dem Tod eines Mieters in den Vertrag ein (§ 563 BGB), bitte zuerst die neue Partei erfassen und dann das Ende
+    der bisherigen eintragen.</p>
+
+  <section class="mb-4" aria-labelledby="parties-heading">
+    <h2 id="parties-heading" class="h5">Parteien</h2>
+    <table class="table table-striped app-table align-middle">
+      <thead><tr>
+        <th scope="col">Name</th><th scope="col">Rolle</th><th scope="col">Gültig ab</th><th scope="col">Gültig bis</th>
+      </tr></thead>
+      <tbody>
+      <tr th:each="p, it : ${parties}">
+        <td th:text="${p.name}">Mieter14a</td>
+        <td th:text="${p.role}">Hauptmieter</td>
+        <td th:text="${p.from}">01.01.2025</td>
+        <td>
+          <form method="post" class="d-flex gap-2" th:action="@{/leases/{id}/parties/end(id=${lease.id})}">
+            <input type="hidden" name="version" th:value="${version}">
+            <input type="hidden" name="personId" th:value="${p.personId}">
+            <input type="hidden" name="validFrom" th:value="${p.validFrom}">
+            <input type="date" name="validTo" class="form-control w-auto" th:value="${p.validTo}"
+                   th:min="${p.validFrom}" th:max="${lease.endDate}"
+                   th:attr="aria-label=|${p.name} (${p.role}) gültig bis|">
+            <button type="submit" class="btn btn-outline-primary"
+                    th:attr="aria-label=|Ende von ${p.name} (${p.role}) speichern|">Ende speichern</button>
+          </form>
+        </td>
+      </tr>
+      <tr th:if="${#lists.isEmpty(parties)}"><td colspan="4">Keine Parteien erfasst.</td></tr>
+      </tbody>
+    </table>
+    <p class="form-text">Ohne Datum bleibt die Partei bis zum Ende des Vertrags.</p>
+  </section>
+
+  <section class="card mb-4" aria-labelledby="add-heading">
+    <div class="card-body">
+      <h2 id="add-heading" class="h5">Partei hinzufügen</h2>
+      <form method="get" class="row g-2 align-items-end mb-3" th:action="@{/leases/{id}/parties(id=${lease.id})}">
+        <div class="col-auto">
+          <label for="q" class="form-label">1. Person suchen</label>
+          <input type="search" id="q" name="q" class="form-control" th:value="${form.q}" placeholder="Vor- oder Nachname">
+        </div>
+        <div class="col-auto"><button type="submit" class="btn btn-outline-primary">Suchen</button></div>
+      </form>
+      <p th:if="${!#strings.isEmpty(form.q) and #lists.isEmpty(found)}">
+        Keine Person gefunden. <a th:href="@{/persons/new}">Neue Person anlegen</a></p>
+
+      <form method="post" class="row g-3 align-items-end" th:if="${!#lists.isEmpty(found)}"
+            th:action="@{/leases/{id}/parties(id=${lease.id})}">
+        <input type="hidden" name="version" th:value="${version}">
+        <input type="hidden" name="q" th:value="${form.q}">
+        <div class="col-md-4">
+          <label for="personId" class="form-label">2. Person *</label>
+          <select id="personId" name="personId" class="form-select" required>
+            <option value="" th:if="${found.size() > 1}">Bitte wählen</option>
+            <option th:each="f : ${found}" th:value="${f.id}" th:selected="${f.id == form.personId}"
+                    th:text="${f.address.city == null ? f.displayName : f.displayName + ', ' + f.address.city}">Mieter14b</option>
+          </select>
+        </div>
+        <div class="col-md-3">
+          <label for="role" class="form-label">Rolle *</label>
+          <select id="role" name="role" class="form-select" required>
+            <option th:each="r : ${roles}" th:value="${r.key}" th:selected="${r.key.name() == form.role}"
+                    th:text="${r.value}">Mitmieter</option>
+          </select>
+        </div>
+        <div class="col-md-3">
+          <label for="validFrom" class="form-label">Gültig ab *</label>
+          <input type="date" id="validFrom" name="validFrom" class="form-control" required
+                 th:value="${form.validFrom}" th:min="${lease.startDate}" th:max="${lease.endDate}">
+        </div>
+        <div class="col-md-2"><button type="submit" class="btn btn-primary">Hinzufügen</button></div>
+      </form>
+      <p class="form-text mb-0">Wird ein Mitmieter Hauptmieter, die Person mit der neuen Rolle hinzufügen. Der bisherige
+        Eintrag endet dann am Vortag.</p>
+    </div>
+  </section>
+
+  <a class="btn btn-outline-secondary" th:href="@{/leases/{id}(id=${lease.id})}">Zurück zum Vertrag</a>
+</th:block>
+</body>
+</html>
