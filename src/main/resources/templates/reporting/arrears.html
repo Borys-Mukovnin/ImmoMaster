@@ -1,79 +1,52 @@
 <!DOCTYPE html>
-<html lang="de" xmlns:th="http://www.thymeleaf.org">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Rückstände – ImmoMaster</title>
-  <!-- Standalone until the shared layout (templates/layout/main.html, B-6 layout part) exists. -->
-  <style>
-    body{font-family:system-ui,sans-serif;margin:1.5rem;color:#222;max-width:1200px}
-    a{color:#1f5f9e}
-    .crumbs{font-size:.8rem;color:#555;margin:0}
-    header.page{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-end;gap:1rem;margin-bottom:1rem}
-    h1{color:#1f5f9e;font-size:1.5rem;margin:.2rem 0}
-    .sub{font-size:.85rem;color:#555;margin:0}
-    form.controls{display:flex;flex-wrap:wrap;gap:.75rem;align-items:flex-end}
-    label{display:flex;flex-direction:column;font-size:.8rem;gap:.2rem}
-    input,select,button,.button{padding:.35rem .5rem;font-size:.9rem}
-    button,.button{background:#fff;color:#1f5f9e;border:1px solid #1f5f9e;border-radius:4px;cursor:pointer;text-decoration:none}
-    button.primary{background:#1f5f9e;color:#fff}
-    table{border-collapse:collapse;width:100%;font-size:.9rem}
-    th{background:#1f5f9e;color:#fff;text-align:left;padding:.45rem .6rem}
-    th a{color:#fff}
-    td{border-bottom:1px solid #d5dbe3;padding:.45rem .6rem}
-    td.num,th.num{text-align:right}
-    .badge{display:inline-block;border-radius:3px;padding:.1rem .45rem;font-size:.8rem;font-weight:600}
-    .level-critical{background:#fde8e8;color:#8a1c1c}
-    .level-warning{background:#fff5d6;color:#6b4e00}
-    .level-info{background:#eaf2fb;color:#174a7c}
-    nav.pages{display:flex;gap:1rem;align-items:center;margin-top:.75rem;font-size:.9rem}
-    .msg{padding:.6rem;border-radius:4px;margin:1rem 0}
-    .err{background:#fde8e8;color:#8a1c1c}
-    .info{background:#eaf2fb}
-  </style>
-</head>
+<!--/* Arrears list (F-61) inside the shared layout (3.5). */-->
+<html lang="de" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layout/main :: page('Rückstände', 'reports', ~{::crumbs}, ~{reporting/parts :: style}, ~{::content})}">
 <body>
-<p class="crumbs"><a th:href="@{/dashboard(propertyId=${propertyId},referenceDate=${referenceDate})}">Dashboard</a>
-  › Rückstände</p>
-<header class="page">
+<th:block th:fragment="crumbs">
+  <li class="breadcrumb-item"><a th:href="@{/dashboard(propertyId=${propertyId},referenceDate=${referenceDate})}">Dashboard</a></li>
+  <li class="breadcrumb-item"><a th:href="@{/reporting}">Berichte</a></li>
+  <li class="breadcrumb-item active" aria-current="page">Rückstände</li>
+</th:block>
+<th:block th:fragment="content">
+<div class="page-header">
   <div>
     <h1>Rückstände</h1>
-    <p class="sub"><span th:text="${scopeName}">Alle Liegenschaften</span>
+    <p class="page-subtitle"><span th:text="${scopeName}">Alle Liegenschaften</span>
       · Stichtag <span th:text="${referenceDateText}">28.02.2026</span></p>
   </div>
-  <form class="controls" method="get" th:action="@{/reporting/arrears}">
-    <label>Liegenschaft
-      <select name="propertyId">
+  <form class="page-actions row g-2 align-items-end" method="get" th:action="@{/reporting/arrears}">
+    <div class="col-auto"><label class="form-label small mb-0" for="propertyId">Liegenschaft</label>
+      <select class="form-select form-select-sm" id="propertyId" name="propertyId">
         <option value="">Alle Liegenschaften</option>
         <option th:each="p : ${properties}" th:value="${p.id}"
                 th:text="${p.active} ? ${p.name} : ${p.name} + ' (deaktiviert)'"
                 th:selected="${propertyId != null and propertyId == p.id}"></option>
-      </select>
-    </label>
-    <label>Stufe
-      <select name="level">
+      </select></div>
+    <div class="col-auto"><label class="form-label small mb-0" for="level">Stufe</label>
+      <select class="form-select form-select-sm" id="level" name="level">
         <option value="">Alle Stufen</option>
         <option th:each="l : ${levels}" th:value="${l}" th:text="${l.label()}"
                 th:selected="${level == l}"></option>
-      </select>
-    </label>
-    <label>Stichtag
-      <input type="date" name="referenceDate" th:value="${referenceDate}" required>
-    </label>
+      </select></div>
+    <div class="col-auto"><label class="form-label small mb-0" for="referenceDate">Stichtag</label>
+      <input class="form-control form-control-sm" type="date" id="referenceDate" name="referenceDate"
+             th:value="${referenceDate}" required></div>
     <input type="hidden" name="sort" th:value="${sort}">
     <input type="hidden" name="dir" th:value="${dir}">
-    <button type="submit" class="primary">Anzeigen</button>
-    <a class="button" th:unless="${info}"
-       th:href="@{/reporting/arrears/export(propertyId=${propertyId},level=${level},referenceDate=${referenceDate},sort=${sort},dir=${dir})}">CSV-Export</a>
+    <div class="col-auto"><button type="submit" class="btn btn-primary btn-sm">Anzeigen</button></div>
+    <div class="col-auto" th:unless="${info}"><a class="btn btn-outline-primary btn-sm"
+       th:href="@{/reporting/arrears/export(propertyId=${propertyId},level=${level},referenceDate=${referenceDate},sort=${sort},dir=${dir})}">CSV-Export</a></div>
   </form>
-</header>
+</div>
 
-<div th:if="${error}" class="msg err" role="alert" th:text="${error}"></div>
-<div th:if="${info}" class="msg info" role="status" th:text="${info}"></div>
+<div th:if="${error}" class="alert alert-danger" role="alert" th:text="${error}"></div>
+<div th:if="${info}" class="alert alert-info" role="status" th:text="${info}"></div>
 
 <th:block th:unless="${info}">
-  <p th:if="${result.totalRows == 0}" class="msg info" role="status">Keine Rückstände zum Stichtag.</p>
-  <table th:if="${result.totalRows > 0}">
+  <p th:if="${result.totalRows == 0}" class="alert alert-info" role="status">Keine Rückstände zum Stichtag.</p>
+  <table th:if="${result.totalRows > 0}" class="table table-striped app-table">
+    <caption class="visually-hidden">Rückstände je Mietvertrag</caption>
     <thead>
     <tr>
       <th scope="col">Mietpartei</th>
@@ -101,13 +74,14 @@
     </tr>
     </tbody>
   </table>
-  <nav class="pages" th:if="${result.totalPages > 1}" aria-label="Seiten">
+  <nav class="d-flex gap-3 align-items-center mt-2" th:if="${result.totalPages > 1}" aria-label="Seiten">
     <a th:if="${result.hasPrevious()}"
        th:href="@{/reporting/arrears(propertyId=${propertyId},level=${level},referenceDate=${referenceDate},sort=${sort},dir=${dir},page=${result.page - 1})}">‹ Zurück</a>
     <span th:text="'Seite ' + ${result.page} + ' von ' + ${result.totalPages} + ' (' + ${result.totalRows} + ' Einträge)'"></span>
     <a th:if="${result.hasNext()}"
        th:href="@{/reporting/arrears(propertyId=${propertyId},level=${level},referenceDate=${referenceDate},sort=${sort},dir=${dir},page=${result.page + 1})}">Weiter ›</a>
   </nav>
+</th:block>
 </th:block>
 </body>
 </html>

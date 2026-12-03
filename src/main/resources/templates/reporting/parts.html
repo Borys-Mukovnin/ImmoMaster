@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<!--/*
+  Shared parts of the reporting pages (dashboard, arrears, cashflow) inside layout/main.
+  style: the page-specific styles only (figure 7: tiles, chart, compact tables, level/status badges);
+  everything else comes from Bootstrap and css/app.css.
+*/-->
+<html lang="de" xmlns:th="http://www.thymeleaf.org">
+<head>
+<style th:fragment="style">
+  .report-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:.75rem;margin:1rem 0}
+  .report-tile{border:1px solid var(--bs-border-color);border-top:3px solid var(--bs-primary);border-radius:var(--bs-border-radius);
+    padding:.6rem .75rem;background:var(--bs-body-bg)}
+  .report-tile .label{font-size:.8rem;color:var(--bs-secondary-color)}
+  .report-tile .value{font-size:1.4rem;font-weight:600;margin:.25rem 0}
+  .report-tile .detail{font-size:.75rem;color:var(--bs-secondary-color)}
+  .report-cards{display:grid;grid-template-columns:2fr 1fr;gap:.75rem}
+  .report-cards > div{display:flex;flex-direction:column;gap:.75rem}
+  .report-card{flex:none}
+  .report-card h2{font-size:1rem;margin:0 0 .5rem}
+  .report-card-head{display:flex;justify-content:space-between;align-items:baseline;gap:1rem}
+  .report-card-head a{font-size:.8rem;white-space:nowrap}
+  .report-empty{color:var(--bs-secondary-color);font-size:.85rem}
+  .report-alert{display:flex;justify-content:space-between;gap:1rem;padding:.6rem .8rem;margin-bottom:.5rem}
+  .report-alert .alert-body{display:flex;gap:.6rem}
+  .report-alert .symbol{font-size:1.1rem;line-height:1.2}
+  .report-alert p{margin:.15rem 0 0;font-size:.85rem}
+  .report-alert a{color:inherit;white-space:nowrap;font-size:.85rem}
+  svg.chart{width:100%;height:auto;display:block}
+  svg.chart .grid line{stroke:#e3e7ec;stroke-width:1}
+  svg.chart .tick{font-size:9px;fill:#555}
+  svg.chart rect.paid{fill:var(--bs-primary)}
+  svg.chart line.due{stroke:#222;stroke-width:2}
+  svg.chart .diff{font-size:9px;fill:#8a1c1c}
+  .legend{font-size:.75rem;color:var(--bs-secondary-color);margin:.25rem 0 0;display:flex;flex-wrap:wrap;gap:.4rem 1rem;align-items:center}
+  .key-paid{display:inline-block;width:10px;height:10px;background:var(--bs-primary);margin-right:-.6rem}
+  .key-due{display:inline-block;width:14px;height:0;border-top:2px solid #222;margin-right:-.6rem}
+  table.mini{font-size:.85rem;margin-bottom:0}
+  table.mini > :not(caption) > * > *{padding:.35rem .5rem;vertical-align:top}
+  table.mini .detail{font-size:.75rem;color:var(--bs-secondary-color)}
+  table.upcoming th{font-weight:600;white-space:nowrap}
+  .num{text-align:right;white-space:nowrap}
+  .neg,.table .neg{color:#8a1c1c}
+  .badge.level-critical{background:#fde8e8;color:#8a1c1c}
+  .badge.level-warning{background:#fff5d6;color:#6b4e00}
+  .badge.level-info{background:#eaf2fb;color:#174a7c}
+  .badge.status-rented{background:#e3f4e8;color:#1d6b35}
+  .badge.status-terminated{background:#fff5d6;color:#6b4e00}
+  .badge.status-vacant{background:#eceff3;color:#3d4652}
+  .badge.status-blocked{background:#fde8e8;color:#8a1c1c}
+  @media (max-width:992px){.report-cards{grid-template-columns:1fr}}
+</style>
+</head>
+</html>

@@ -90,7 +90,7 @@ final class DashboardView {
   private static Banner banner(Alert alert) {
     String cssClass =
         switch (alert.level()) {
-          case CRITICAL -> "alert-critical";
+          case CRITICAL -> "alert-danger";
           case WARNING -> "alert-warning";
           case INFO -> "alert-info";
         };

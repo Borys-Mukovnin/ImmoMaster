@@ -178,7 +178,7 @@ class DashboardPageTests {
         .contains("Warnung: ", "⚠", "1 Zahlung ohne Zuordnung")
         .contains("href=\"/leases/1\"", "Zum Vertrag ›", "Hinweis: ", "ⓘ")
         .contains("/dashboard/export?propertyId=9001&amp;referenceDate=2026-02-28");
-    assertThat(html.indexOf("alert-critical")).isLessThan(html.indexOf("alert-warning"));
+    assertThat(html.indexOf("alert-danger")).isLessThan(html.indexOf("alert-warning"));
     assertThat(html.indexOf("alert-warning")).isLessThan(html.indexOf("alert-info"));
     assertThat(html).doesNotContain("NaN", "null", "Infinity");
   }
