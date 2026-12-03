@@ -125,8 +125,7 @@ class AccountStatementController {
             AccountStatementView.journal(data), period.from(), period.to(), Side.parse(side), q, 0);
     String csv =
         AccountStatementView.csv(journal.matching(), title(data), period.from(), period.to());
-    // F-81: exports of personal and financial data are logged with user and time, once the CSV
-    // exists.
+    // F-81: log the export (user, time) once the CSV is built.
     exportAudit.record(
         AuditEvent.of("EXPORT_CREATED", "AccountStatement", leaseId, principal.getName())
             .withDetails(

@@ -111,8 +111,7 @@ class PropertyBalancesController {
             sortBy,
             sortBy.ascending(dir));
     String csv = PropertyBalancesView.csv(matching, property.name(), date);
-    // F-81: exports of personal and financial data are logged with user and time, once the CSV
-    // exists.
+    // F-81: log the export (user, time) once the CSV is built.
     exportAudit.record(
         AuditEvent.of("EXPORT_CREATED", "PropertyBalances", propertyId, principal.getName())
             .withDetails(
