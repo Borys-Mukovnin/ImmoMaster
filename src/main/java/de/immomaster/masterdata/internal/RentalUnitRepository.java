@@ -4,6 +4,7 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.Collection;
 import java.util.List;
+import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 
@@ -12,6 +13,11 @@ interface RentalUnitRepository extends JpaRepository<RentalUnit, Long> {
   List<RentalUnit> findByIdInOrderByPropertyIdAscCodeAsc(Collection<Long> ids);
 
   List<RentalUnit> findByPropertyIdOrderByCodeAsc(Long propertyId);
+
+  // lower() on both sides, like the unique index uq_rental_unit_property_code
+  @Query(
+      "select u from RentalUnit u where u.propertyId = :propertyId and lower(u.code) = lower(:code)")
+  Optional<RentalUnit> findByCode(long propertyId, String code);
 
   /** Sum of the living areas, {@code null} if no unit has one. */
   @Query("select sum(u.livingArea) from RentalUnit u where u.propertyId = :propertyId")

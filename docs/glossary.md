@@ -41,7 +41,7 @@ WVZ, FEST, BetrKV …) **stay as they are**.
 | Grundkostenschlüssel | `baseCostAllocationKey` | |
 | Gesamtwohnfläche | `totalLivingArea` | derived, not stored |
 | Mieteinheit | `RentalUnit` / `rental_unit` | |
-| Kürzel | `code` | unique per property |
+| Kürzel | `code` | unique per property ignoring case; no `|`, `;`, `:` (CSV separators) |
 | Typ (Wohnung, Garage, Stellplatz, Speicher/Keller, Sonstiges) | `UnitType` {`APARTMENT`, `GARAGE`, `PARKING_SPACE`, `STORAGE`, `OTHER`} | |
 | Lage | `location` | |
 | Wohnfläche | `livingArea` | m², required for apartments |

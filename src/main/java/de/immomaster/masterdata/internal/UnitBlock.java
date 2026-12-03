@@ -1,14 +1,12 @@
 package de.immomaster.masterdata.internal;
 
 import de.immomaster.common.DateRange;
+import de.immomaster.masterdata.UnitBlockData;
+import de.immomaster.masterdata.UnitBlockDetails;
 import de.immomaster.masterdata.UnitBlockSummary;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
-import jakarta.persistence.GeneratedValue;
-import jakarta.persistence.GenerationType;
-import jakarta.persistence.Id;
 import jakarta.persistence.Table;
-import jakarta.persistence.Version;
 import java.time.LocalDate;
 import org.hibernate.envers.Audited;
 
@@ -16,13 +14,9 @@ import org.hibernate.envers.Audited;
 @Entity
 @Table(name = "unit_block")
 @Audited
-public class UnitBlock {
+public class UnitBlock extends MasterdataEntity {
 
-  @Id
-  @GeneratedValue(strategy = GenerationType.IDENTITY)
-  private Long id;
-
-  @Column(name = "rental_unit_id", nullable = false)
+  @Column(name = "rental_unit_id", nullable = false, updatable = false)
   private Long rentalUnitId;
 
   @Column(name = "valid_from", nullable = false)
@@ -34,9 +28,19 @@ public class UnitBlock {
   @Column(nullable = false, length = 500)
   private String reason;
 
-  @Version private long version;
-
   protected UnitBlock() {}
+
+  UnitBlock(Long rentalUnitId, UnitBlockData data) {
+    this.rentalUnitId = rentalUnitId;
+    apply(data);
+  }
+
+  /** Takes over all editable fields; the caller has validated them. */
+  final void apply(UnitBlockData data) {
+    validFrom = data.validFrom();
+    validTo = data.validTo();
+    reason = data.reason();
+  }
 
   Long getRentalUnitId() {
     return rentalUnitId;
@@ -44,5 +48,10 @@ public class UnitBlock {
 
   UnitBlockSummary toSummary() {
     return new UnitBlockSummary(new DateRange(validFrom, validTo), reason);
+  }
+
+  UnitBlockDetails toDetails() {
+    return new UnitBlockDetails(
+        getId(), new UnitBlockData(validFrom, validTo, reason), getVersion());
   }
 }
