@@ -23,8 +23,11 @@ import org.hibernate.envers.Audited;
  *
  * <p><b>Locking rule (F-85):</b> the version of the lease is the lock of the whole aggregate. A
  * change to an existing part (e.g. ending a condition period) does not raise it by itself, so every
- * service that changes a lease loads it with {@link LeaseRepository#findForChangeById(Long)}, which
- * raises the lease version on commit. Forms carry this version; a stale one is rejected.
+ * service that changes a lease loads it, compares the version the form carries (a stale one is
+ * rejected) and then raises it at once with {@code em.lock(lease,
+ * LockModeType.PESSIMISTIC_FORCE_INCREMENT)}. After the flush, {@link #getVersion()} is then the
+ * committed version, which the service returns for the form's next save (see {@code
+ * LeaseWriteServiceImpl}).
  *
  * <p>The collections are bags: fetch at most one of them per query (fetch join or entity graph).
  */
@@ -149,6 +152,49 @@ public class Lease extends LeaseEntity {
 
   public boolean isDraft() {
     return draft;
+  }
+
+  /**
+   * Replaces the head data of a draft (F-10, „Entwurf speichern“). An active lease changes only
+   * through condition periods, termination etc. (F-11 to F-13).
+   *
+   * @throws IllegalStateException if the lease is no longer a draft
+   */
+  void replaceDraftHead(
+      LeaseType leaseType, LocalDate startDate, LocalDate endDate, int noticePeriodMonths) {
+    requireDraft();
+    this.leaseType = leaseType;
+    this.startDate = startDate;
+    this.endDate = endDate;
+    this.noticePeriodMonths = noticePeriodMonths;
+  }
+
+  /**
+   * Removes the condition periods (with their rent components) of a draft, so they can be entered
+   * anew. Flush before {@link #clearDraftUnitsAndParties()}: the components reference the units.
+   *
+   * @throws IllegalStateException if the lease is no longer a draft
+   */
+  void clearDraftConditionPeriods() {
+    requireDraft();
+    conditionPeriods.clear();
+  }
+
+  /**
+   * Removes the lease units and parties of a draft, so they can be entered anew.
+   *
+   * @throws IllegalStateException if the lease is no longer a draft
+   */
+  void clearDraftUnitsAndParties() {
+    requireDraft();
+    leaseUnits.clear();
+    parties.clear();
+  }
+
+  private void requireDraft() {
+    if (!draft) {
+      throw new IllegalStateException("Only a draft can be replaced");
+    }
   }
 
   /** Completes the draft (F-10): the lease is then fully recorded and no longer a draft. */
