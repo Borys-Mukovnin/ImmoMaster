@@ -56,6 +56,35 @@ public interface SettlementPeriodRepository extends JpaRepository<SettlementPeri
       @Param("from") LocalDate from,
       @Param("statuses") Collection<SettlementStatus> statuses);
 
+  /**
+   * Periods of a property in a status that end on or after a day, e.g. the CALCULATED periods a
+   * lease change from that day affects (2.3.3).
+   */
+  @Query(
+      "select p from SettlementPeriod p where p.propertyId = :propertyId and p.status = :status"
+          + " and p.periodEnd >= :from order by p.periodStart")
+  List<SettlementPeriod> findByPropertyAndStatusEndingFrom(
+      @Param("propertyId") long propertyId,
+      @Param("status") SettlementStatus status,
+      @Param("from") LocalDate from);
+
+  /**
+   * Periods in a status that have a party settlement of the lease and overlap the days from {@code
+   * from} to {@code to} (both inclusive), e.g. the CALCULATED periods a ledger change of the lease
+   * affects (2.3.3).
+   */
+  @Query(
+      "select p from SettlementPeriod p where p.status = :status"
+          + " and p.periodStart <= :to and p.periodEnd >= :from"
+          + " and exists (select 1 from PartySettlement ps"
+          + " where ps.settlementPeriod = p and ps.leaseId = :leaseId)"
+          + " order by p.periodStart")
+  List<SettlementPeriod> findWithLeaseOverlapping(
+      @Param("leaseId") long leaseId,
+      @Param("status") SettlementStatus status,
+      @Param("from") LocalDate from,
+      @Param("to") LocalDate to);
+
   /** Periods of all properties in one of the given states, e.g. for deadline monitoring (F-47). */
   List<SettlementPeriod> findByStatusInOrderByPeriodEndAsc(Collection<SettlementStatus> statuses);
 }
