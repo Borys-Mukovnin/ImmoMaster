@@ -121,6 +121,31 @@ class AccountStatementPageTests {
   }
 
   @Test
+  @DisplayName("F-23/3.3.1: an IBAN typed into the remittance info is never shown or exported")
+  void ibanInRemittanceInfo() throws Exception {
+    paymentService.record(
+        new PaymentInput(
+            LocalDate.of(2025, 11, 5),
+            new BigDecimal("10"),
+            IBAN,
+            "Rest von DE89 3704 0044 0532 0130 00 Mai",
+            LEASE));
+
+    for (String tab : new String[] {"kontoauszug", "zahlungen"}) {
+      assertThat(page(URL + "?tab=" + tab, "MANAGEMENT"))
+          .contains("Rest von [IBAN] Mai")
+          .doesNotContain("3704 0044");
+    }
+    String csv =
+        mvc.perform(get(URL + "/export").with(user("m").roles("MANAGEMENT")))
+            .andExpect(status().isOk())
+            .andReturn()
+            .getResponse()
+            .getContentAsString(StandardCharsets.UTF_8);
+    assertThat(csv).contains("Rest von [IBAN] Mai").doesNotContain("3704 0044");
+  }
+
+  @Test
   @DisplayName("F-23: side and text filters, opening balance before the period")
   void filtersAndOpeningBalance() throws Exception {
     assertThat(page(URL + "?side=haben", "CLERK"))

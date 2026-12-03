@@ -24,7 +24,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(readOnly = true)
 public class AccountStatementQuery {
 
-  private final LedgerServiceImpl ledger;
+  private final LeaseAccounts accounts;
   private final ChargeRepository charges;
   private final PaymentRepository payments;
   private final PaymentAllocationRepository allocations;
@@ -33,14 +33,14 @@ public class AccountStatementQuery {
   private final PersonService persons;
 
   AccountStatementQuery(
-      LedgerServiceImpl ledger,
+      LeaseAccounts accounts,
       ChargeRepository charges,
       PaymentRepository payments,
       PaymentAllocationRepository allocations,
       AllocationService allocation,
       LeaseService leases,
       PersonService persons) {
-    this.ledger = ledger;
+    this.accounts = accounts;
     this.charges = charges;
     this.payments = payments;
     this.allocations = allocations;
@@ -65,7 +65,7 @@ public class AccountStatementQuery {
     }
     LeaseSummary lease = found.get();
     LocalDate day = dayWithinLease(lease, referenceDate);
-    LedgerServiceImpl.Account account = ledger.account(leaseId, referenceDate);
+    LeaseAccounts.Account account = accounts.account(leaseId, referenceDate);
 
     List<Charge> leaseCharges = charges.findByLease(leaseId);
     List<Payment> leasePayments = payments.findByLease(leaseId);

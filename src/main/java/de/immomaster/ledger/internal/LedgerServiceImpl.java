@@ -5,7 +5,6 @@ import de.immomaster.common.Money;
 import de.immomaster.lease.LeaseService;
 import de.immomaster.lease.LeaseSummary;
 import de.immomaster.ledger.Arrears;
-import de.immomaster.ledger.ArrearsItem;
 import de.immomaster.ledger.ChargeOrigin;
 import de.immomaster.ledger.LeaseBalance;
 import de.immomaster.ledger.LedgerService;
@@ -18,7 +17,6 @@ import java.time.Year;
 import java.time.YearMonth;
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import org.springframework.stereotype.Service;
@@ -42,6 +40,7 @@ class LedgerServiceImpl implements LedgerService {
   private final ChargeRepository charges;
   private final PaymentRepository payments;
   private final AllocationService allocation;
+  private final LeaseAccounts accounts;
   private final LeaseService leases;
   private final SettlementBookingService settlement;
 
@@ -49,11 +48,13 @@ class LedgerServiceImpl implements LedgerService {
       ChargeRepository charges,
       PaymentRepository payments,
       AllocationService allocation,
+      LeaseAccounts accounts,
       LeaseService leases,
       SettlementBookingService settlement) {
     this.charges = charges;
     this.payments = payments;
     this.allocation = allocation;
+    this.accounts = accounts;
     this.leases = leases;
     this.settlement = settlement;
   }
@@ -79,7 +80,7 @@ class LedgerServiceImpl implements LedgerService {
   public List<LeaseBalance> balancesFor(long propertyId, LocalDate referenceDate) {
     List<LeaseBalance> result = new ArrayList<>();
     for (LeaseSummary lease : leasesUpTo(propertyId, referenceDate)) {
-      Account account = account(lease.id(), referenceDate);
+      LeaseAccounts.Account account = accounts.account(lease.id(), referenceDate);
       if (!account.isEmpty()) {
         result.add(account.balance());
       }
@@ -89,14 +90,14 @@ class LedgerServiceImpl implements LedgerService {
 
   @Override
   public Arrears arrearsFor(long leaseId, LocalDate referenceDate) {
-    return account(leaseId, referenceDate).arrears();
+    return accounts.account(leaseId, referenceDate).arrears();
   }
 
   @Override
   public List<Arrears> arrearsOfProperty(long propertyId, LocalDate referenceDate) {
     List<Arrears> result = new ArrayList<>();
     for (LeaseSummary lease : leasesUpTo(propertyId, referenceDate)) {
-      Arrears arrears = account(lease.id(), referenceDate).arrears();
+      Arrears arrears = accounts.account(lease.id(), referenceDate).arrears();
       if (!arrears.isEmpty()) {
         result.add(arrears);
       }
@@ -168,79 +169,5 @@ class LedgerServiceImpl implements LedgerService {
   /** Non-draft leases of the property that started on or before the date, ended ones included. */
   private List<LeaseSummary> leasesUpTo(long propertyId, LocalDate date) {
     return leases.leasesOfProperty(propertyId, DateRange.of(BEGINNING, date));
-  }
-
-  /** The account of a lease at a reference date (rule 4), with the allocation recomputed for it. */
-  Account account(long leaseId, LocalDate referenceDate) {
-    List<Charge> dueCharges =
-        charges.findByLease(leaseId).stream()
-            .filter(c -> !c.getDueDate().isAfter(referenceDate))
-            .toList();
-    List<Payment> madePayments =
-        payments.findByLease(leaseId).stream()
-            .filter(p -> !p.getPaymentDate().isAfter(referenceDate))
-            .toList();
-    Result result =
-        Allocator.allocate(
-            AllocationService.rows(dueCharges),
-            AllocationService.paymentRows(madePayments),
-            allocation.order());
-    return new Account(leaseId, referenceDate, dueCharges, madePayments, result);
-  }
-
-  /** Charges and payments of one lease up to a reference date, with their allocation. */
-  record Account(
-      long leaseId,
-      LocalDate referenceDate,
-      List<Charge> charges,
-      List<Payment> payments,
-      Result result) {
-
-    boolean isEmpty() {
-      return charges.isEmpty() && payments.isEmpty();
-    }
-
-    LeaseBalance balance() {
-      Money due = Money.sum(charges.stream().map(Charge::getAmount).toList());
-      Money paid = Money.sum(payments.stream().map(Payment::getAmount).toList());
-      return new LeaseBalance(leaseId, referenceDate, due, paid, arrears().total());
-    }
-
-    /** Open amounts per month, type and due date (R-14); credits are already applied. */
-    Arrears arrears() {
-      return new Arrears(
-          leaseId,
-          referenceDate,
-          lines().stream().filter(l -> l.due().minus(l.paid()).isPositive()).toList());
-    }
-
-    /**
-     * Due and paid per month, type and due date (F-23), paid ones included; credits are already
-     * applied, charges netted to 0 or below are left out.
-     */
-    List<ArrearsItem> lines() {
-      Map<String, Money[]> items = new LinkedHashMap<>();
-      Map<String, Charge> first = new HashMap<>();
-      for (Charge charge : charges) {
-        Money net = result.net().getOrDefault(charge.getId(), Money.ZERO);
-        if (!net.isPositive()) {
-          continue;
-        }
-        Money open = result.open().getOrDefault(charge.getId(), Money.ZERO);
-        String key = charge.getMonth() + "/" + charge.getChargeType() + "/" + charge.getDueDate();
-        first.putIfAbsent(key, charge);
-        items.merge(
-            key,
-            new Money[] {net, net.minus(open)},
-            (a, b) -> new Money[] {a[0].plus(b[0]), a[1].plus(b[1])});
-      }
-      List<ArrearsItem> list = new ArrayList<>();
-      items.forEach((key, sums) -> {
-        Charge c = first.get(key);
-        list.add(
-            new ArrearsItem(c.getMonth(), c.getChargeType(), c.getDueDate(), sums[0], sums[1]));
-      });
-      return list;
-    }
   }
 }

@@ -23,6 +23,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 /** View model of the account statement (F-23, figure 8): journal, lines, payments and cards. */
@@ -31,6 +32,13 @@ final class AccountStatementView {
   static final DateTimeFormatter GERMAN_DATE = DateTimeFormatter.ofPattern("dd.MM.yyyy");
   static final DateTimeFormatter GERMAN_MONTH = DateTimeFormatter.ofPattern("MM/yyyy");
   static final int PAGE_SIZE = 25;
+
+  /**
+   * IBAN-like text: country code, check digits and 11–30 upper-case letters or digits, optionally
+   * grouped by spaces (same rule as the unassigned payments alert in reporting).
+   */
+  private static final Pattern IBAN_LIKE =
+      Pattern.compile("\\b[A-Z]{2}\\d{2}(?: ?[A-Z0-9]){11,30}\\b");
 
   /** Short labels for booking texts and allocation details. */
   private static final Map<ChargeType, String> SHORT = new EnumMap<>(ChargeType.class);
@@ -355,9 +363,8 @@ final class AccountStatementView {
       kind = "teilweise zugeordnet";
       css = "kind-partial";
     }
-    String remittance = payment.getRemittanceInfo();
-    String text =
-        remittance == null || remittance.isBlank() ? "Zahlung" : "Zahlung „" + remittance + "“";
+    String remittance = remittance(payment);
+    String text = remittance.isEmpty() ? "Zahlung" : "Zahlung „" + remittance + "“";
     return new Entry(
         payment.getPaymentDate(),
         1,
@@ -368,6 +375,17 @@ final class AccountStatementView {
         css,
         Money.ZERO,
         payment.getAmount());
+  }
+
+  /**
+   * The remittance info without IBANs: payers sometimes type theirs into the free text, and the
+   * page and its export never show one in clear text (spec 3.3.1). Empty if there is none.
+   */
+  private static String remittance(Payment payment) {
+    String text = payment.getRemittanceInfo();
+    return text == null
+        ? ""
+        : IBAN_LIKE.matcher(text.strip().replaceAll("\\s+", " ")).replaceAll("[IBAN]");
   }
 
   /** "verrechnet: VZ Betriebskosten 230,00 € → Kaltmiete 580,00 €" in allocation order. */
@@ -457,7 +475,7 @@ final class AccountStatementView {
           return new PaymentRow(
               p.getPaymentDate().format(GERMAN_DATE),
               p.getPayerIban() == null ? "–" : Iban.mask(p.getPayerIban()),
-              p.getRemittanceInfo() == null ? "" : p.getRemittanceInfo(),
+              remittance(p),
               p.getAmount().format(),
               allocationText(rows, Money.ZERO, data),
               rest.isZero() ? "" : rest.format());
