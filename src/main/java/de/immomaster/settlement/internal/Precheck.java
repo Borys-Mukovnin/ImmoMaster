@@ -82,7 +82,7 @@ final class Precheck {
                 + item.allocationKeyCode()
                 + " (fester Betrag), der noch nicht berechnet werden kann. Bitte einen anderen"
                 + " Schlüssel wählen.",
-            links.costs(),
+            links.costItem(item.id()),
             "ALLOCATION_KEYS:" + item.id());
       }
     }
@@ -99,13 +99,13 @@ final class Precheck {
             "Die Kostenposition „"
                 + item.name()
                 + "“ hat keine Belege und wird mit 0,00 € abgerechnet. Bitte bestätigen.",
-            links.costs(),
+            links.costItem(item.id()),
             "INVOICES:none:" + item.id());
       } else if (item.amount().isZero()) {
         items.warning(
             PrecheckCheck.INVOICES,
             "Die Belege der Kostenposition „" + item.name() + "“ ergeben 0,00 €. Bitte bestätigen.",
-            links.costs(),
+            links.costItem(item.id()),
             "INVOICES:zero:" + item.id());
       }
     }
@@ -314,7 +314,7 @@ final class Precheck {
                 item.allocationKeyCode(),
                 "die Kostenposition „" + item.name() + "“",
                 item.allocationAmount()),
-            links.costs(),
+            links.costItem(item.id()),
             "TOTAL_UNITS:" + item.id());
       }
     }
@@ -386,16 +386,17 @@ final class Precheck {
 
   /** Correction pages (UC-10 4a). */
   private record Links(long propertyId, int year) {
-    String costs() {
-      return "/costs?propertyId=" + propertyId + "&year=" + year;
+    String costItem(long costItemId) {
+      return "/costs/items/" + costItemId;
     }
 
     String heating() {
       return "/costs/heating?propertyId=" + propertyId + "&year=" + year;
     }
 
+    /** The occupancy overview of the property, which links to the leases. */
     String leases() {
-      return "/leases?propertyId=" + propertyId;
+      return "/properties/" + propertyId + "/occupancy";
     }
   }
 

@@ -19,7 +19,8 @@
                  url=${period == null} ? null
                      : (${s == 1} ? @{/settlements(property=${period.propertyId})}
                      : (${s == 2} ? @{/settlements/{id}/costs(id=${period.id})}
-                     : (${s == 3} ? @{/settlements/{id}/consumption(id=${period.id})} : null)))">
+                     : (${s == 3} ? @{/settlements/{id}/consumption(id=${period.id})}
+                     : (${s == 4} ? @{/settlements/{id}/calculation(id=${period.id})} : null))))">
       <span th:if="${s == current}" class="btn btn-primary" aria-current="step" th:text="|${s} ${label}|">4 Berechnen</span>
       <a th:if="${s != current and url != null}" th:href="${url}"
          th:class="${s < current} ? 'btn btn-outline-success' : 'btn btn-outline-primary'"

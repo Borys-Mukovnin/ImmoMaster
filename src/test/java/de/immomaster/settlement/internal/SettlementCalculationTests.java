@@ -23,6 +23,8 @@ import de.immomaster.ledger.LedgerService;
 import de.immomaster.ledger.PrepaymentSummary;
 import de.immomaster.settlement.PrecheckService;
 import de.immomaster.settlement.SettlementCalculationService;
+import de.immomaster.settlement.SettlementOverview;
+import de.immomaster.settlement.SettlementResultService;
 import de.immomaster.settlement.SettlementRunResult;
 import de.immomaster.settlement.SettlementStatus;
 import de.immomaster.settlement.engine.CostShareKind;
@@ -148,6 +150,7 @@ class SettlementCalculationTests {
   @Autowired PeriodResetService reset;
   @Autowired PrecheckService precheck;
   @Autowired EntityManager em;
+  @Autowired SettlementResultService results;
 
   @BeforeEach
   void prepayments() {
@@ -285,6 +288,54 @@ class SettlementCalculationTests {
   @DisplayName("F-42: administrators may run the calculation")
   void adminMayCalculate() {
     assertThat(run(open(9701)).period().status()).isEqualTo(SettlementStatus.CALCULATED);
+  }
+
+  @Test
+  @DisplayName("F-44, R-13: the run stores totals and control totals for the overview (figure 6)")
+  void overviewAfterRun() {
+    SettlementPeriod period = open(9701);
+    assertThat(results.overview(period.getId())).as("OPEN: not calculated").isEmpty();
+
+    run(period);
+
+    SettlementOverview overview = results.overview(period.getId()).orElseThrow();
+    assertThat(overview.tenantCostShare()).isEqualTo(Money.of("600.00"));
+    assertThat(overview.prepaymentsPaid()).isEqualTo(Money.of("900.00"));
+    assertThat(overview.balance()).isEqualTo(Money.of("300.00"));
+    assertThat(overview.vacancyShare()).isEqualByComparingTo("400");
+    assertThat(overview.roundingDifference()).isEqualByComparingTo("0");
+    assertThat(overview.maxLineDeviation()).isEqualByComparingTo("0");
+    assertThat(overview.unitChecksPassed()).isEqualTo(1);
+    assertThat(overview.unitChecksTotal()).isEqualTo(1);
+    assertThat(overview.shareChecksPassed()).isEqualTo(1);
+    assertThat(overview.shareChecksTotal()).isEqualTo(1);
+    assertThat(overview.problems()).isEmpty();
+    assertThat(overview.parties())
+        .singleElement()
+        .satisfies(p -> {
+          assertThat(p.leaseId()).isEqualTo(LEASE);
+          assertThat(p.usageDays()).isEqualTo(365);
+          assertThat(p.costShare()).isEqualTo(Money.of("600.00"));
+          assertThat(p.prepaymentPaid()).isEqualTo(Money.of("900.00"));
+          assertThat(p.balance()).isEqualTo(Money.of("300.00"));
+        });
+
+    reset.costDataChanged(9701, 2025);
+    em.flush();
+    em.clear();
+    assertThat(results.overview(period.getId())).as("2.3.3: discarded with the results").isEmpty();
+  }
+
+  @Test
+  @DisplayName("R-13, UC-10 4b: the overview names the problem that blocks the release")
+  void overviewWithProblem() {
+    SettlementPeriod period = open(9704);
+    run(period);
+
+    assertThat(results.overview(period.getId()).orElseThrow().problems())
+        .singleElement()
+        .asString()
+        .contains("166,12");
   }
 
   @Test

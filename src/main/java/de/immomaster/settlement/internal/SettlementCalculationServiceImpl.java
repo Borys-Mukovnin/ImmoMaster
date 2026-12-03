@@ -98,12 +98,12 @@ class SettlementCalculationServiceImpl implements SettlementCalculationService {
     // and Hibernate cannot insert the new rows before deleting the old ones.
     periods.saveAndFlush(period);
     int stored = store(period, calculation);
+    List<String> problems =
+        calculation.allocation().problems().stream().map(AllocationProblem::message).toList();
     period.recordControlTotals(calculation.releaseAllowed());
+    period.recordCalculationTotals(CalculationTotals.of(calculation, problems));
     periods.saveAndFlush(period);
-    return new SettlementRunResult(
-        SettlementServiceImpl.toSummary(period),
-        stored,
-        calculation.allocation().problems().stream().map(AllocationProblem::message).toList());
+    return new SettlementRunResult(SettlementServiceImpl.toSummary(period), stored, problems);
   }
 
   /** Adds the prepayments of every lease of the period from the ledger (F-43). */

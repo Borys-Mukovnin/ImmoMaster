@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<!--/*
+  Settlement wizard step 4 "Berechnung prüfen" (UC-10, figure 6): pre-check (F-41, 4a), calculation (F-42),
+  control totals (R-13) and result overview per property and party (F-44).
+*/-->
+<html lang="de" xmlns:th="http://www.thymeleaf.org"
+      xmlns:sec="http://www.thymeleaf.org/extras/spring-security"
+      th:replace="~{layout/main :: page(|Abrechnung ${period.year} · Berechnen|, 'settlements',
+                  ~{settlement/wizard :: crumbs('Berechnung prüfen')}, ~{}, ~{::content})}">
+<body>
+<th:block th:fragment="content">
+  <div th:replace="~{settlement/wizard :: frame('Berechnung prüfen')}"></div>
+
+  <section class="card mb-4" aria-labelledby="precheck-heading" th:unless="${locked}">
+    <div class="card-body">
+      <h2 id="precheck-heading" class="h5">Vorprüfung</h2>
+      <form method="post" th:action="@{/settlements/{id}/precheck(id=${period.id})}">
+        <table class="table table-sm app-table mb-2">
+          <caption class="visually-hidden">Checkliste der Vorprüfung</caption>
+          <thead><tr><th scope="col">Prüfung</th><th scope="col">Status</th><th scope="col">Meldung</th>
+            <th scope="col"><span class="visually-hidden">Korrektur oder Bestätigung</span></th></tr></thead>
+          <tbody>
+          <tr th:each="c, it : ${checks}">
+            <td th:text="${c.check}">Belege</td>
+            <td><span th:text="${c.status}"
+                      th:class="${c.status == 'Fehler'} ? 'badge text-bg-danger' : (${c.status == 'Hinweis'} ? 'badge text-bg-warning' : 'badge text-bg-success')">OK</span></td>
+            <td th:text="${c.message}">Alles vollständig.</td>
+            <td>
+              <a th:if="${c.link != null}" th:href="@{${c.link}}">Korrigieren</a>
+              <th:block th:if="${c.key != null}">
+                <input type="checkbox" class="form-check-input" name="warning" th:value="${c.key}"
+                       th:id="|warning${it.index}|" th:checked="${c.confirmed}"
+                       sec:authorize="hasAnyRole('ADMIN','CLERK')">
+                <label class="form-check-label" th:for="|warning${it.index}|"
+                       sec:authorize="hasAnyRole('ADMIN','CLERK')">bestätigt</label>
+                <span sec:authorize="!hasAnyRole('ADMIN','CLERK')" th:text="${c.confirmed} ? 'bestätigt' : 'nicht bestätigt'">bestätigt</span>
+              </th:block>
+            </td>
+          </tr>
+          </tbody>
+        </table>
+        <button type="submit" class="btn btn-outline-primary btn-sm" th:if="${hasWarnings}"
+                sec:authorize="hasAnyRole('ADMIN','CLERK')">Bestätigung speichern</button>
+      </form>
+      <p class="mt-2 mb-0 text-body-secondary" th:unless="${canCalculate}">
+        Die Berechnung ist erst möglich, wenn keine Fehler mehr vorliegen und alle Hinweise bestätigt sind.</p>
+    </div>
+  </section>
+
+  <p class="alert alert-info" th:if="${overview == null}">Für diese Periode liegt noch keine Berechnung vor.</p>
+
+  <th:block th:if="${overview != null}">
+    <div class="alert alert-danger" role="alert" th:unless="${overview.problems.isEmpty()}">
+      <strong>Freigabe gesperrt:</strong> Probleme bei der Kostenverteilung.
+      <ul class="mb-0"><li th:each="p : ${overview.problems}" th:text="${p}">Problem</li></ul>
+    </div>
+
+    <div class="row g-4 mb-4">
+      <section class="col-md-5" aria-labelledby="controls-heading">
+        <div class="card h-100"><div class="card-body">
+          <h2 id="controls-heading" class="h5">Kontrollsummen</h2>
+          <ul class="list-unstyled mb-0">
+            <li th:each="c : ${overview.controls}" th:classappend="${c.passed} ? 'text-success' : 'text-danger'">
+              <span aria-hidden="true" th:text="${c.passed} ? '✔' : '✖'">✔</span>
+              <span class="visually-hidden" th:text="${c.passed} ? 'erfüllt:' : 'verletzt:'">erfüllt:</span>
+              <span th:text="${c.label}">Einheiten = Gesamteinheiten (7/7)</span>
+            </li>
+          </ul>
+        </div></div>
+      </section>
+      <section class="col-md-7" aria-labelledby="overview-heading">
+        <div class="card h-100"><div class="card-body">
+          <h2 id="overview-heading" class="h5">Übersicht Liegenschaft</h2>
+          <dl class="row mb-0">
+            <dt class="col-8 fw-normal">Umlagefähige Kosten</dt><dd class="col-4 text-end fw-semibold" th:text="${overview.costs}">11.294,96 €</dd>
+            <dt class="col-8 fw-normal">Vorauszahlungen (IST)</dt><dd class="col-4 text-end fw-semibold" th:text="${overview.prepayments}">14.560,00 €</dd>
+            <dt class="col-8 fw-normal" th:text="${overview.balanceLabel}">Saldo gesamt (Guthaben)</dt><dd class="col-4 text-end fw-semibold" th:text="${overview.balance}">3.265,04 €</dd>
+            <dt class="col-8 fw-normal">Leerstandsanteil (Vermieter)</dt><dd class="col-4 text-end fw-semibold" th:text="${overview.vacancy}">0,00 €</dd>
+            <th:block th:if="${overview.heating != null}">
+              <dt class="col-8 fw-normal" th:text="${overview.heatingLabel}">Heizkosten (Verbrauch 70 % / Grund 30 %)</dt>
+              <dd class="col-4 text-end fw-semibold" th:text="${overview.heating}">2.689,53 €</dd>
+            </th:block>
+          </dl>
+        </div></div>
+      </section>
+    </div>
+
+    <table class="table table-striped app-table">
+      <caption class="visually-hidden">Ergebnis je Mietpartei</caption>
+      <thead><tr>
+        <th scope="col">Mietpartei</th><th scope="col">Einheit</th><th scope="col">Tage</th>
+        <th scope="col" class="text-end">Kostenanteil</th><th scope="col" class="text-end">Vorauszahlung</th>
+        <th scope="col" class="text-end">Ergebnis</th>
+      </tr></thead>
+      <tbody>
+      <tr th:each="p : ${parties}">
+        <td th:text="${p.name}">Mieter4</td>
+        <td th:text="${p.units}">EG_R</td>
+        <td class="text-end" th:text="${p.days}">365</td>
+        <td class="text-end" th:text="${p.costShare}">2.411,12 €</td>
+        <td class="text-end" th:text="${p.prepayment}">2.760,00 €</td>
+        <td class="text-end" th:classappend="${p.additionalPayment} ? 'text-danger' : 'text-success'"
+            th:text="${p.result.isEmpty()} ? ${p.resultLabel} : |${p.resultLabel} ${p.result}|">Guthaben 348,88 €</td>
+      </tr>
+      <tr th:if="${parties.isEmpty()}"><td colspan="6">Keine Mietparteien abgerechnet.</td></tr>
+      </tbody>
+    </table>
+  </th:block>
+
+  <div class="d-flex flex-wrap gap-2 mt-3">
+    <a class="btn btn-outline-primary" th:href="@{/settlements/{id}/consumption(id=${period.id})}">‹ Zurück</a>
+    <form method="post" th:action="@{/settlements/{id}/calculation(id=${period.id})}" th:unless="${locked}"
+          sec:authorize="hasAnyRole('ADMIN','CLERK')">
+      <input type="hidden" name="version" th:value="${period.version}">
+      <button type="submit" class="btn btn-outline-primary" th:disabled="${!canCalculate}"
+              th:text="${overview == null} ? 'Berechnen' : 'Neu berechnen'">Neu berechnen</button>
+    </form>
+    <th:block sec:authorize="hasAnyRole('ADMIN','CLERK')">
+      <!--/* Check report (#99) and release (step 5) follow in their own changes. */-->
+      <span class="btn btn-outline-secondary disabled" aria-disabled="true">Prüfbericht (PDF)</span>
+      <span class="btn btn-primary disabled ms-auto" aria-disabled="true">Weiter zur Freigabe ›</span>
+    </th:block>
+  </div>
+</th:block>
+</body>
+</html>
