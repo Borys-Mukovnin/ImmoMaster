@@ -49,7 +49,7 @@ class CostTypePageTests {
         .andExpect(content().string(containsString("Kostenarten")))
         .andExpect(content().string(containsString("Wasserversorgung")))
         .andExpect(content().string(containsString("Neue Kostenart")))
-        .andExpect(content().string(containsString("name=\"_csrf\"")));
+        .andExpect(content().string(PageMatchers.postFormWithCsrf("/costs/cost-types")));
   }
 
   @Test
