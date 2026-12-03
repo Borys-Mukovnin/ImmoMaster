@@ -53,7 +53,7 @@ class SettlementDeadlineServiceImpl implements SettlementDeadlineService {
     List<SettlementDeadline> result = new ArrayList<>();
 
     for (SettlementPeriod period : periods.findByStatusInOrderByPeriodEndAsc(NOT_RELEASED)) {
-      if (propertyId == null || propertyId == period.getPropertyId()) {
+      if (propertyId == null || propertyId.equals(period.getPropertyId())) {
         result.add(
             entry(
                 period.getPropertyId(),
@@ -67,11 +67,17 @@ class SettlementDeadlineServiceImpl implements SettlementDeadlineService {
       }
     }
 
-    for (int year : missingCandidateYears(referenceDate, deadlineMonths)) {
+    List<Integer> candidateYears = missingCandidateYears(referenceDate, deadlineMonths);
+    // any existing period (also a released one) covers its year; one query for all candidates
+    Set<String> existing = new HashSet<>();
+    for (SettlementPeriod period : periods.findByYearIn(candidateYears)) {
+      existing.add(period.getPropertyId() + "/" + period.getYear());
+    }
+    Set<Long> candidateProperties = propertyIds(propertyId);
+    for (int year : candidateYears) {
       DateRange calendarYear = DateRange.ofYear(year);
-      for (long property : propertyIds(propertyId)) {
-        // any existing period (also a released one) covers the year
-        if (periods.findByPropertyIdAndYear(property, year).isEmpty()
+      for (long property : candidateProperties) {
+        if (!existing.contains(property + "/" + year)
             && !leases.leasesOfProperty(property, calendarYear).isEmpty()) {
           result.add(
               entry(

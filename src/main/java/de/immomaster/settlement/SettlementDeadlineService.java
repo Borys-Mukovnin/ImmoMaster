@@ -7,6 +7,9 @@ import java.util.List;
  * Deadline monitoring of the settlements (Fristüberwachung, F-47, E-21): a settlement must reach
  * the tenants within 12 months after the end of the settlement period (§ 556 Abs. 3 BGB). Used by
  * reporting for the dashboard alert and the "upcoming dates" box.
+ *
+ * <p>Read-only and without role check, so scheduled alert jobs can call it without a logged-in
+ * user.
  */
 public interface SettlementDeadlineService {
 

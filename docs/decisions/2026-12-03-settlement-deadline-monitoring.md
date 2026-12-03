@@ -30,4 +30,8 @@ The deadline counts as met by the release, as the system can't know when the let
 ## Consequences
 - reporting shows the alert for T-31 and the "upcoming dates" box from this list without own deadline logic.
 - Years before the system was in use don't produce alerts forever. A missing year disappears from the list after
-  its deadline; at that point the deadline can no longer be met anyway.
+  its deadline; at that point the deadline can no longer be met anyway. An unreleased period that exists stays
+  listed as expired. If the leads want missing years listed after the deadline too, a floor year (e.g. go-live)
+  is needed.
+- A missing period is assumed to cover the calendar year (R-01 default). A property that settles another period
+  (e.g. July–June) should create its periods; otherwise the reported deadline is that of the calendar year.

@@ -2,7 +2,6 @@ package de.immomaster.settlement.internal;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
@@ -30,7 +29,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 class SettlementDeadlineServiceTest {
 
   private static final long PROPERTY = 7L;
-  private static final long OTHER_PROPERTY = 8L;
+  private static final long OTHER_PROPERTY = 1000L;
 
   private final SettlementPeriodRepository periods = mock(SettlementPeriodRepository.class);
   private final PropertyService properties = mock(PropertyService.class);
@@ -48,7 +47,7 @@ class SettlementDeadlineServiceTest {
   @BeforeEach
   void setUp() {
     when(periods.findByStatusInOrderByPeriodEndAsc(any())).thenReturn(List.of());
-    when(periods.findByPropertyIdAndYear(anyLong(), anyInt())).thenReturn(Optional.empty());
+    when(periods.findByYearIn(any())).thenReturn(List.of());
     when(properties.findAll()).thenReturn(List.of(property(PROPERTY), property(OTHER_PROPERTY)));
     when(properties.findById(PROPERTY)).thenReturn(Optional.of(property(PROPERTY)));
     when(leases.leasesOfProperty(anyLong(), any())).thenReturn(List.of());
@@ -111,7 +110,7 @@ class SettlementDeadlineServiceTest {
   void noEntry() {
     when(leases.leasesOfProperty(eq(OTHER_PROPERTY), any())).thenReturn(List.of(lease()));
     SettlementPeriod released = period(2L, OTHER_PROPERTY, 2025, SettlementStatus.RELEASED);
-    when(periods.findByPropertyIdAndYear(OTHER_PROPERTY, 2025)).thenReturn(Optional.of(released));
+    when(periods.findByYearIn(any())).thenReturn(List.of(released));
 
     // PROPERTY has no lease; OTHER_PROPERTY's 2025 is released; 2026 has not ended
     assertThat(service.deadlines(null, LocalDate.of(2026, 10, 1))).isEmpty();
@@ -128,6 +127,19 @@ class SettlementDeadlineServiceTest {
   }
 
   @Test
+  @DisplayName("F-47: a missing year is listed on its deadline day, not the day after")
+  void missingYearBoundary() {
+    when(leases.leasesOfProperty(eq(PROPERTY), any())).thenReturn(List.of(lease()));
+
+    assertThat(service.deadlines(PROPERTY, LocalDate.of(2026, 12, 31)))
+        .extracting(SettlementDeadline::year)
+        .containsExactly(2025);
+    assertThat(service.deadlines(PROPERTY, LocalDate.of(2027, 1, 1)))
+        .extracting(SettlementDeadline::year)
+        .containsExactly(2026);
+  }
+
+  @Test
   @DisplayName("F-47: filters by property and sorts by deadline")
   void filterAndOrder() {
     openPeriods(
@@ -141,6 +153,9 @@ class SettlementDeadlineServiceTest {
     assertThat(service.deadlines(PROPERTY, LocalDate.of(2026, 10, 1)))
         .extracting(SettlementDeadline::periodId)
         .containsExactly(1L, 3L);
+    assertThat(service.deadlines(OTHER_PROPERTY, LocalDate.of(2026, 10, 1)))
+        .extracting(SettlementDeadline::periodId)
+        .containsExactly(2L);
     assertThat(service.deadlines(99L, LocalDate.of(2026, 10, 1))).isEmpty();
   }
 
@@ -150,16 +165,20 @@ class SettlementDeadlineServiceTest {
     DateRange period = new DateRange(LocalDate.of(2025, 7, 1), LocalDate.of(2026, 6, 30));
     assertThat(SettlementDeadlineServiceImpl.deadlineOf(period, 12))
         .isEqualTo(LocalDate.of(2027, 6, 30));
+  }
+
+  @Test
+  @DisplayName("E-21: with a longer deadline, more ended years without a period are checked")
+  void candidateYears() {
+    assertThat(SettlementDeadlineServiceImpl.missingCandidateYears(LocalDate.of(2026, 10, 1), 12))
+        .containsExactly(2025);
     assertThat(SettlementDeadlineServiceImpl.missingCandidateYears(LocalDate.of(2026, 10, 1), 24))
         .containsExactly(2025, 2024);
   }
 
   private void openPeriods(SettlementPeriod... open) {
     when(periods.findByStatusInOrderByPeriodEndAsc(any())).thenReturn(List.of(open));
-    for (SettlementPeriod p : open) {
-      when(periods.findByPropertyIdAndYear(p.getPropertyId(), p.getYear()))
-          .thenReturn(Optional.of(p));
-    }
+    when(periods.findByYearIn(any())).thenReturn(List.of(open));
   }
 
   private static SettlementPeriod period(
@@ -176,6 +195,6 @@ class SettlementDeadlineServiceTest {
 
   private static LeaseSummary lease() {
     return new LeaseSummary(
-        1L, "MV-1", LeaseType.values()[0], PROPERTY, LocalDate.of(2020, 1, 1), null, false);
+        1L, "MV-1", LeaseType.RESIDENTIAL, PROPERTY, LocalDate.of(2020, 1, 1), null, false);
   }
 }
