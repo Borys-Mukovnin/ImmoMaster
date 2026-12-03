@@ -145,6 +145,22 @@ class LedgerServiceIntegrationTests {
   }
 
   @Test
+  @DisplayName("F-62: income counts a payment in the month and year of its payment date")
+  void incomeMonthBoundaries() {
+    pay("2025-10-31", "10", null);
+    pay("2025-11-01", "20", null);
+    pay("2026-01-01", "40", null);
+
+    List<MonthlyIncome> income2025 = ledger.incomeByMonth(PROPERTY, Year.of(2025));
+    assertThat(income2025)
+        .extracting(MonthlyIncome::received)
+        .as("October has the fixture's 600 plus the 10 of the 31st")
+        .containsSequence(Money.of("610"), Money.of("20"), Money.ZERO);
+    assertThat(ledger.incomeByMonth(PROPERTY, Year.of(2026)).get(0).received())
+        .isEqualTo(Money.of("40"));
+  }
+
+  @Test
   @DisplayName("F-62: unassigned payments per month")
   void unassignedPayments() {
     pay("2031-03-15", "99.90", null, null);

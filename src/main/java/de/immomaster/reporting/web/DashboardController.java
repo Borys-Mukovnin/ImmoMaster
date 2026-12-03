@@ -41,9 +41,6 @@ class DashboardController {
   private static final byte[] UTF8_BOM = {(byte) 0xEF, (byte) 0xBB, (byte) 0xBF};
   static final String ALL_PROPERTIES = "Alle Liegenschaften";
   static final int RENT_CHART_MONTHS = 6;
-  static final String RENT_CHART_NOT_READY =
-      "Die Zahlen aus den Mietkonten sind noch nicht verfügbar.";
-
   private final DashboardService dashboard;
   private final AlertService alerts;
   private final CashflowService cashflow;
@@ -141,16 +138,10 @@ class DashboardController {
     YearMonth last = YearMonth.from(date);
     YearMonth first = last.minusMonths(RENT_CHART_MONTHS - 1);
     List<CashflowMonth> months = new ArrayList<>();
-    try {
-      for (int year = first.getYear(); year <= last.getYear(); year++) {
-        cashflow.report(propertyId, Year.of(year)).months().stream()
-            .filter(m -> !m.month().isBefore(first) && !m.month().isAfter(last))
-            .forEach(months::add);
-      }
-    } catch (UnsupportedOperationException e) {
-      // TODO #15: the ledger cannot provide income yet; the card says so instead of failing.
-      model.addAttribute("rentChartInfo", RENT_CHART_NOT_READY);
-      return;
+    for (int year = first.getYear(); year <= last.getYear(); year++) {
+      cashflow.report(propertyId, Year.of(year)).months().stream()
+          .filter(m -> !m.month().isBefore(first) && !m.month().isAfter(last))
+          .forEach(months::add);
     }
     model.addAttribute("rentChart", RentChart.of(months));
   }

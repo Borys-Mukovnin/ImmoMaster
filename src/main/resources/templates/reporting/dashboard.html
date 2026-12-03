@@ -126,7 +126,6 @@
           <h2>Warmmiete je Monat – Soll und Ist</h2>
           <a th:href="@{/reporting/cashflow(propertyId=${propertyId},year=${referenceDate.year})}">Cashflow-Bericht ›</a>
         </div>
-        <p th:if="${rentChartInfo}" class="placeholder" th:text="${rentChartInfo}"></p>
         <p th:if="${rentChart != null and rentChart.empty}" class="placeholder">
           In den letzten <span th:text="${rentChartMonths}">6</span> Monaten gibt es keine Sollstellungen und keine Zahlungen.</p>
         <th:block th:if="${rentChart != null and !rentChart.empty}">
