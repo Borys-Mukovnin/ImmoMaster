@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<!--/*
+  Letter frame per DIN 5008, form B, for window envelopes. Use it in a template of your module:
+
+    <!DOCTYPE html>
+    <html lang="de" xmlns:th="http://www.thymeleaf.org"
+          th:replace="~{document/letter :: letter(${subject}, ${sender}, ${recipient}, ~{::info}, ~{::content})}">
+    <body>
+    <th:block th:fragment="info">
+      <tr><td>Datum</td><td>03.12.2026</td></tr>
+    </th:block>
+    <th:block th:fragment="content">
+      <p>Sehr geehrter Herr Mieter4,</p>
+      ...
+    </th:block>
+    </body>
+    </html>
+
+  Parameters:
+    subject     subject line, also the title of the PDF
+    sender      return address in one line, e.g. "Hausverwaltung Muster, Musterweg 1, 42651 Solingen"
+    recipient   list of address lines. The window has room for 6; long lines wrap and count twice
+    info        table rows (label, value) at the top right, e.g. date and lease number, or ~{}
+    content     salutation, text and closing
+
+  Classes for the content: see document/styles.html.
+*/-->
+<html lang="de" xmlns:th="http://www.thymeleaf.org"
+      th:fragment="letter(subject, sender, recipient, info, content)">
+<head>
+  <meta charset="UTF-8">
+  <title th:text="${subject}">Betreff</title>
+  <style th:replace="~{document/styles :: base}"></style>
+  <style>
+    /* Positions are measured from the page content box, which starts 25 mm from the left and 20 mm from
+       the top. Form B: address zone 45 to 90 mm from the top, subject from 98.5 mm. */
+    .letter-head { position: relative; height: 78.5mm; }
+
+    /* Return address (bottom of the 17.7 mm zone above the recipient), then 27.3 mm for the recipient */
+    .return-address {
+      position: absolute; left: 0; top: 38mm; width: 80mm;
+      font-size: 6.5pt; white-space: nowrap; overflow: hidden;
+      border-bottom: 0.1mm solid #666;
+    }
+    .recipient { position: absolute; left: 0; top: 42.7mm; width: 80mm; height: 27.3mm; line-height: 1.25; }
+
+    /* Information block: 125 mm from the left, 50 mm from the top, 75 mm wide (to the right margin: 65) */
+    .info { position: absolute; left: 100mm; top: 30mm; width: 65mm; font-size: 9pt; border-collapse: collapse; }
+    .info td { padding: 0 2mm 1mm 0; vertical-align: top; }
+
+    .subject { font-size: 10pt; font-weight: bold; margin: 0 0 8mm; }
+  </style>
+</head>
+<body>
+<div class="letter-head">
+  <div class="return-address" th:text="${sender}">Absender, Straße 1, 12345 Ort</div>
+  <div class="recipient">
+    <div th:each="line : ${recipient}" th:text="${line}">Herr Max Muster</div>
+  </div>
+  <table class="info"><tbody><th:block th:replace="${info}"></th:block></tbody></table>
+</div>
+<h1 class="subject" th:text="${subject}">Betreff</h1>
+<th:block th:replace="${content}"></th:block>
+</body>
+</html>

@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<!--/*
+  Frame of a report without an address, e.g. the verification report (F-44):
+
+    <html lang="de" xmlns:th="http://www.thymeleaf.org"
+          th:replace="~{document/report :: report('Prüfbericht 2025', ~{::content})}">
+
+  Parameters: reportTitle (heading and title of the PDF) and content.
+  Classes for the content: see document/styles.html.
+*/-->
+<html lang="de" xmlns:th="http://www.thymeleaf.org" th:fragment="report(reportTitle, content)">
+<head>
+  <meta charset="UTF-8">
+  <title th:text="${reportTitle}">Bericht</title>
+  <style th:replace="~{document/styles :: base}"></style>
+</head>
+<body>
+<h1 th:text="${reportTitle}">Bericht</h1>
+<th:block th:replace="${content}"></th:block>
+</body>
+</html>

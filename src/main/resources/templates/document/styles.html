@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<!--/*
+  Base styles of all PDF documents (F-44, F-45). Used by letter.html and report.html, not directly.
+  OpenHTMLtoPDF knows CSS 2.1 plus @page: no flexbox, no grid, no CSS variables. Use tables and floats.
+
+  Classes for the content:
+    table.data       table with lines; the head is repeated on every page, rows are not split
+    .number          right-aligned amounts
+    tr.group         heading row, e.g. a cost group
+    tr.total         sum row
+    .keep            block that is not split across pages
+    .new-page        starts on a new page
+    .small           small print, e.g. explanations of the allocation keys
+*/-->
+<html lang="de" xmlns:th="http://www.thymeleaf.org">
+<head>
+  <style th:fragment="base">
+    @page {
+      size: A4 portrait;
+      margin: 20mm 20mm 22mm 25mm;
+
+      @bottom-right {
+        content: "Seite " counter(page) " von " counter(pages);
+        font-family: "Liberation Sans";
+        font-size: 8pt;
+        color: #444;
+      }
+    }
+
+    body {
+      margin: 0;
+      font-family: "Liberation Sans";
+      font-size: 10pt;
+      line-height: 1.35;
+      color: #000;
+    }
+
+    h1 { font-size: 14pt; margin: 0 0 4mm; }
+    h2 { font-size: 11pt; margin: 6mm 0 2mm; page-break-after: avoid; }
+    p { margin: 0 0 3mm; }
+
+    table.data {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 8.5pt;
+      -fs-table-paginate: paginate;
+    }
+
+    table.data th, table.data td {
+      padding: 1mm 1.5mm;
+      border-bottom: 0.2mm solid #999;
+      text-align: left;
+      vertical-align: top;
+    }
+
+    table.data th { background: #e8eef5; font-weight: bold; }
+    table.data tr { page-break-inside: avoid; }
+    table.data tr.group td { font-weight: bold; padding-top: 2.5mm; }
+    table.data tr.total td { font-weight: bold; border-top: 0.4mm solid #000; }
+    table.data th.number, table.data td.number, .number { text-align: right; white-space: nowrap; }
+
+    .keep { page-break-inside: avoid; }
+    .new-page { page-break-before: always; }
+    .small { font-size: 8pt; color: #333; }
+  </style>
+</head>
+</html>
