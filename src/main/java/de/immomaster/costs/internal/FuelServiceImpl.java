@@ -5,13 +5,17 @@ import de.immomaster.common.Money;
 import de.immomaster.common.error.BusinessException;
 import de.immomaster.common.period.SettlementLock;
 import de.immomaster.costs.FuelCosts;
+import de.immomaster.costs.FuelDeliveryDetails;
+import de.immomaster.costs.FuelEntryService;
 import de.immomaster.costs.FuelService;
+import de.immomaster.costs.FuelStockReadingDetails;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.MonthDay;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -30,11 +34,20 @@ import org.springframework.transaction.annotation.Transactional;
 // must
 // not mark the caller's transaction rollback-only. Writes declare their own @Transactional.
 @Transactional(readOnly = true, noRollbackFor = BusinessException.class)
-class FuelServiceImpl implements FuelService {
+class FuelServiceImpl implements FuelService, FuelEntryService {
 
   private static final MonthDay YEAR_END = MonthDay.of(12, 31);
   private static final int QUANTITY_SCALE = 3;
   private static final String WRITE_ROLES = "hasAnyRole('ADMIN', 'CLERK')";
+  private static final String READ_ROLES = "hasAnyRole('ADMIN', 'CLERK', 'MANAGEMENT')";
+  private static final int MIN_YEAR = 2000;
+  private static final int MAX_YEAR = 2100;
+
+  /** The quantity columns are NUMERIC(14,3). */
+  private static final BigDecimal QUANTITY_LIMIT = new BigDecimal("100000000000");
+
+  /** The amount columns are NUMERIC(14,2). */
+  private static final Money AMOUNT_LIMIT = Money.of("1000000000000");
 
   private final FuelDeliveryRepository deliveries;
   private final FuelStockReadingRepository readings;
@@ -62,24 +75,12 @@ class FuelServiceImpl implements FuelService {
       BigDecimal quantity,
       String unit,
       Money amount) {
-    if (deliveryDate == null) {
-      throw new BusinessException("Bitte das Lieferdatum angeben.");
-    }
+    checkDelivery(deliveryDate, supplier, quantity, unit, amount);
     assertFromDateNotLocked(propertyId, deliveryDate);
-    if (quantity == null || quantity.signum() <= 0) {
-      throw new BusinessException("Die Liefermenge muss größer als 0 sein.");
-    }
-    requireQuantityScale(quantity);
-    if (amount == null || amount.isNegative()) {
-      throw new BusinessException("Der Lieferbetrag darf nicht negativ sein.");
-    }
-    if (unit == null || unit.isBlank()) {
-      throw new BusinessException("Bitte die Einheit der Liefermenge angeben.");
-    }
     FuelDelivery delivery =
         deliveries.save(
             new FuelDelivery(
-                propertyId, deliveryDate, supplier, quantity, unit, centsOnly(amount)));
+                propertyId, deliveryDate, blankToNull(supplier), quantity, unit.strip(), amount));
     publishFrom(propertyId, deliveryDate.getYear());
     return delivery.getId();
   }
@@ -94,42 +95,20 @@ class FuelServiceImpl implements FuelService {
       BigDecimal capacity,
       String determinationMethod,
       Money value) {
-    if (readingDate == null) {
-      throw new BusinessException("Bitte den Stichtag der Ablesung angeben.");
-    }
+    checkReading(readingDate, quantity, capacity, determinationMethod, value);
     assertFromDateNotLocked(propertyId, readingDate);
-    if (quantity == null || quantity.signum() < 0) {
-      throw new BusinessException("Der Bestand darf nicht negativ sein.");
-    }
-    requireQuantityScale(quantity);
-    if (capacity != null && capacity.signum() <= 0) {
-      throw new BusinessException("Die Lagerkapazität muss größer als 0 sein.");
-    }
     Optional<FuelStockReading> existing =
         readings.findByPropertyIdAndReadingDate(propertyId, readingDate);
     BigDecimal effectiveCapacity =
         capacity != null ? capacity : existing.map(FuelStockReading::getCapacity).orElse(null);
-    if (effectiveCapacity != null && quantity.compareTo(effectiveCapacity) > 0) {
-      throw new BusinessException("Der Bestand übersteigt die Lagerkapazität.");
-    }
-    if (value != null) {
-      requireFirstOpeningStock(propertyId, readingDate);
-      if (value.isNegative()) {
-        throw new BusinessException("Der Wert des Bestands darf nicht negativ sein.");
-      }
-    }
-    boolean yearEnd = MonthDay.from(readingDate).equals(YEAR_END);
-    if (yearEnd) {
-      requireNonNegativeConsumption(propertyId, readingDate.getYear(), quantity);
-    }
-
+    checkStock(propertyId, readingDate, quantity, effectiveCapacity, value);
     FuelStockReading reading =
         existing.orElseGet(() -> new FuelStockReading(propertyId, readingDate, quantity));
     reading.setQuantity(quantity);
     reading.setCapacity(effectiveCapacity);
-    reading.setDeterminationMethod(determinationMethod);
+    reading.setDeterminationMethod(blankToNull(determinationMethod));
     if (value != null) {
-      reading.setStockValue(centsOnly(value));
+      reading.setStockValue(value);
     }
     long id = readings.save(reading).getId();
     // also every later year: a 31.12. reading is the opening stock of the next year
@@ -167,6 +146,155 @@ class FuelServiceImpl implements FuelService {
                 .map(d -> new FifoValuation.Delivery(d.getQuantity(), d.getAmount()))
                 .toList(),
             closingQuantity));
+  }
+
+  @Override
+  @PreAuthorize(READ_ROLES)
+  public List<FuelDeliveryDetails> deliveries(long propertyId, int year) {
+    return deliveriesOf(propertyId, year).stream()
+        .map(d ->
+            new FuelDeliveryDetails(
+                d.getId(),
+                d.getPropertyId(),
+                d.getDeliveryDate(),
+                d.getSupplier(),
+                d.getQuantity(),
+                d.getUnit(),
+                d.getAmount(),
+                d.getVersion()))
+        .toList();
+  }
+
+  @Override
+  @PreAuthorize(READ_ROLES)
+  public List<FuelStockReadingDetails> stockReadings(long propertyId, int year) {
+    List<FuelStockReading> all = readings.findByPropertyIdOrderByReadingDateAsc(propertyId);
+    return all.stream()
+        .filter(r -> !r.getReadingDate().isBefore(YEAR_END.atYear(year - 1)))
+        .filter(r -> !r.getReadingDate().isAfter(YEAR_END.atYear(year)))
+        .map(r ->
+            new FuelStockReadingDetails(
+                r.getId(),
+                r.getPropertyId(),
+                r.getReadingDate(),
+                r.getQuantity(),
+                r.getCapacity(),
+                r.getDeterminationMethod(),
+                r.getStockValue(),
+                r == all.getFirst() && MonthDay.from(r.getReadingDate()).equals(YEAR_END),
+                r.getVersion()))
+        .toList();
+  }
+
+  @Override
+  @Transactional
+  @PreAuthorize(WRITE_ROLES)
+  public void updateDelivery(
+      long id,
+      LocalDate deliveryDate,
+      String supplier,
+      BigDecimal quantity,
+      String unit,
+      Money amount,
+      long expectedVersion) {
+    FuelDelivery delivery = loadDelivery(id, expectedVersion);
+    checkDelivery(deliveryDate, supplier, quantity, unit, amount);
+    LocalDate formerDate = delivery.getDeliveryDate();
+    boolean later = deliveryDate.isAfter(formerDate);
+    LocalDate first = later ? formerDate : deliveryDate;
+    LocalDate last = later ? deliveryDate : formerDate;
+    assertFromDateNotLocked(delivery.getPropertyId(), first);
+    delivery.change(deliveryDate, blankToNull(supplier), quantity, unit.strip(), amount);
+    deliveries.saveAndFlush(delivery);
+    publishFrom(delivery.getPropertyId(), first.getYear(), last.getYear());
+  }
+
+  @Override
+  @Transactional
+  @PreAuthorize(WRITE_ROLES)
+  public void deleteDelivery(long id, long expectedVersion) {
+    FuelDelivery delivery = loadDelivery(id, expectedVersion);
+    assertFromDateNotLocked(delivery.getPropertyId(), delivery.getDeliveryDate());
+    deliveries.delete(delivery);
+    deliveries.flush();
+    publishFrom(delivery.getPropertyId(), delivery.getDeliveryDate().getYear());
+  }
+
+  @Override
+  @Transactional
+  @PreAuthorize(WRITE_ROLES)
+  public long addStockReading(
+      long propertyId,
+      LocalDate readingDate,
+      BigDecimal quantity,
+      BigDecimal capacity,
+      String determinationMethod,
+      Money value) {
+    if (readingDate != null
+        && readings.findByPropertyIdAndReadingDate(propertyId, readingDate).isPresent()) {
+      throw new BusinessException(
+          "Für diesen Stichtag gibt es schon eine Ablesung. Bitte bearbeiten Sie die vorhandene.");
+    }
+    return recordStockReading(
+        propertyId, readingDate, quantity, capacity, determinationMethod, value);
+  }
+
+  @Override
+  @Transactional
+  @PreAuthorize(WRITE_ROLES)
+  public void updateStockReading(
+      long id,
+      BigDecimal quantity,
+      BigDecimal capacity,
+      String determinationMethod,
+      Money value,
+      long expectedVersion) {
+    FuelStockReading reading = loadReading(id, expectedVersion);
+    long propertyId = reading.getPropertyId();
+    LocalDate date = reading.getReadingDate();
+    checkReading(date, quantity, capacity, determinationMethod, value);
+    assertFromDateNotLocked(propertyId, date);
+    checkStock(propertyId, date, quantity, capacity, value);
+    reading.setQuantity(quantity);
+    reading.setCapacity(capacity);
+    reading.setDeterminationMethod(blankToNull(determinationMethod));
+    reading.setStockValue(value);
+    readings.saveAndFlush(reading);
+    publishFrom(propertyId, date.getYear());
+  }
+
+  @Override
+  @Transactional
+  @PreAuthorize(WRITE_ROLES)
+  public void deleteStockReading(long id, long expectedVersion) {
+    FuelStockReading reading = loadReading(id, expectedVersion);
+    assertFromDateNotLocked(reading.getPropertyId(), reading.getReadingDate());
+    readings.delete(reading);
+    readings.flush();
+    int year = reading.getReadingDate().getYear();
+    publishFrom(reading.getPropertyId(), year, year + 1);
+  }
+
+  private FuelDelivery loadDelivery(long id, long expectedVersion) {
+    FuelDelivery delivery =
+        deliveries
+            .findById(id)
+            .orElseThrow(() -> new BusinessException("Die Lieferung wurde nicht gefunden."));
+    if (delivery.getVersion() != expectedVersion) {
+      throw new OptimisticLockingFailureException("fuel delivery " + id + " was changed meanwhile");
+    }
+    return delivery;
+  }
+
+  private FuelStockReading loadReading(long id, long expectedVersion) {
+    FuelStockReading reading =
+        readings
+            .findById(id)
+            .orElseThrow(() -> new BusinessException("Die Ablesung wurde nicht gefunden."));
+    if (reading.getVersion() != expectedVersion) {
+      throw new OptimisticLockingFailureException("stock reading " + id + " was changed meanwhile");
+    }
+    return reading;
   }
 
   /**
@@ -264,15 +392,22 @@ class FuelServiceImpl implements FuelService {
     lock.getIfAvailable(SettlementLock::none).assertNotLocked(propertyId, DateRange.from(date));
   }
 
-  /** Publishes the change for the year and every later year that has fuel readings. */
   private void publishFrom(long propertyId, int fromYear) {
+    publishFrom(propertyId, fromYear, fromYear);
+  }
+
+  /**
+   * Publishes the change for the years given and every later year that has fuel readings. {@code
+   * toYear} matters if the last reading is gone or the change reaches beyond it.
+   */
+  private void publishFrom(long propertyId, int fromYear, int toYear) {
     int lastYear =
         readings.findByPropertyIdOrderByReadingDateAsc(propertyId).stream()
             .filter(r -> MonthDay.from(r.getReadingDate()).equals(YEAR_END))
             .mapToInt(r -> r.getReadingDate().getYear() + 1)
             .max()
             .orElse(fromYear);
-    for (int year = fromYear; year <= Math.max(fromYear, lastYear); year++) {
+    for (int year = fromYear; year <= Math.max(toYear, lastYear); year++) {
       changes.changed(propertyId, year);
     }
   }
@@ -283,16 +418,104 @@ class FuelServiceImpl implements FuelService {
             + " (negativer Verbrauch). Bitte die Ablesungen prüfen.");
   }
 
-  private static void requireQuantityScale(BigDecimal quantity) {
-    if (quantity.stripTrailingZeros().scale() > QUANTITY_SCALE) {
-      throw new BusinessException("Mengen bitte mit höchstens 3 Nachkommastellen angeben.");
+  private static void checkDelivery(
+      LocalDate date, String supplier, BigDecimal quantity, String unit, Money amount) {
+    if (date == null) {
+      throw new BusinessException("Bitte das Lieferdatum angeben.");
+    }
+    requireYear(date, "Das Lieferdatum");
+    requireLength(supplier, 200, "Der Lieferant");
+    if (quantity == null || quantity.signum() <= 0) {
+      throw new BusinessException("Die Liefermenge muss größer als 0 sein.");
+    }
+    requireQuantity(quantity);
+    if (unit == null || unit.isBlank()) {
+      throw new BusinessException("Bitte die Einheit der Liefermenge angeben.");
+    }
+    requireLength(unit, 20, "Die Einheit");
+    if (amount == null) {
+      throw new BusinessException("Bitte den Lieferbetrag angeben.");
+    }
+    if (amount.isNegative()) {
+      throw new BusinessException("Der Lieferbetrag darf nicht negativ sein.");
+    }
+    requireAmount(amount);
+  }
+
+  private static void checkReading(
+      LocalDate date, BigDecimal quantity, BigDecimal capacity, String method, Money value) {
+    if (date == null) {
+      throw new BusinessException("Bitte den Stichtag der Ablesung angeben.");
+    }
+    requireYear(date, "Der Stichtag");
+    if (quantity == null) {
+      throw new BusinessException("Bitte den Bestand angeben.");
+    }
+    if (quantity.signum() < 0) {
+      throw new BusinessException("Der Bestand darf nicht negativ sein.");
+    }
+    requireQuantity(quantity);
+    if (capacity != null) {
+      if (capacity.signum() <= 0) {
+        throw new BusinessException("Die Lagerkapazität muss größer als 0 sein.");
+      }
+      requireQuantity(capacity);
+    }
+    requireLength(method, 30, "Die Art der Ermittlung");
+    if (value != null) {
+      if (value.isNegative()) {
+        throw new BusinessException("Der Wert des Bestands darf nicht negativ sein.");
+      }
+      requireAmount(value);
     }
   }
 
-  private static Money centsOnly(Money amount) {
+  /** Checks a reading against the capacity and the other readings of the property. */
+  private void checkStock(
+      long propertyId, LocalDate date, BigDecimal quantity, BigDecimal capacity, Money value) {
+    if (capacity != null && quantity.compareTo(capacity) > 0) {
+      throw new BusinessException("Der Bestand übersteigt die Lagerkapazität.");
+    }
+    if (value != null) {
+      requireFirstOpeningStock(propertyId, date);
+    }
+    if (MonthDay.from(date).equals(YEAR_END)) {
+      requireNonNegativeConsumption(propertyId, date.getYear(), quantity);
+    }
+  }
+
+  private static void requireYear(LocalDate date, String field) {
+    if (date.getYear() < MIN_YEAR || date.getYear() > MAX_YEAR) {
+      throw new BusinessException(
+          field + " muss in den Jahren " + MIN_YEAR + " bis " + MAX_YEAR + " liegen.");
+    }
+  }
+
+  private static void requireLength(String text, int max, String field) {
+    if (text != null && text.strip().length() > max) {
+      throw new BusinessException(field + " darf höchstens " + max + " Zeichen lang sein.");
+    }
+  }
+
+  private static void requireQuantity(BigDecimal quantity) {
+    if (quantity.stripTrailingZeros().scale() > QUANTITY_SCALE) {
+      throw new BusinessException("Mengen bitte mit höchstens 3 Nachkommastellen angeben.");
+    }
+    if (quantity.compareTo(QUANTITY_LIMIT) >= 0) {
+      throw new BusinessException("Die Menge ist zu groß.");
+    }
+  }
+
+  private static void requireAmount(Money amount) {
     if (amount.amount().stripTrailingZeros().scale() > Money.SCALE) {
       throw new BusinessException("Beträge bitte auf Cent genau angeben.");
     }
-    return amount;
+    if (!amount.isLessThan(AMOUNT_LIMIT)) {
+      throw new BusinessException("Der Betrag ist zu groß.");
+    }
+  }
+
+  private static String blankToNull(String text) {
+    return text == null || text.isBlank() ? null : text.strip();
   }
 }

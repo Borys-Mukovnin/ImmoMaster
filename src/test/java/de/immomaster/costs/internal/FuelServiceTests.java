@@ -2,6 +2,7 @@ package de.immomaster.costs.internal;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.argThat;
@@ -16,7 +17,10 @@ import de.immomaster.common.period.SettlementLock;
 import de.immomaster.common.period.SettlementPeriodLockedException;
 import de.immomaster.costs.CostDataChangedEvent;
 import de.immomaster.costs.FuelCosts;
+import de.immomaster.costs.FuelDeliveryDetails;
+import de.immomaster.costs.FuelEntryService;
 import de.immomaster.costs.FuelService;
+import de.immomaster.costs.FuelStockReadingDetails;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import org.junit.jupiter.api.BeforeEach;
@@ -26,6 +30,7 @@ import org.mockito.Mockito;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.test.context.support.WithMockUser;
@@ -43,6 +48,7 @@ import org.springframework.transaction.annotation.Transactional;
 class FuelServiceTests {
 
   @Autowired FuelService fuel;
+  @Autowired FuelEntryService entries;
   @Autowired JdbcTemplate jdbc;
   @Autowired ApplicationEvents events;
 
@@ -271,5 +277,203 @@ class FuelServiceTests {
     assertThatThrownBy(
             () -> fuel.recordStockReading(propertyId, d("2025-12-31"), bd("1"), null, null, null))
         .isInstanceOf(AccessDeniedException.class);
+  }
+
+  @Test
+  @DisplayName("F-33: entries of a year are listed in FIFO order, readings from opening to closing")
+  void listEntries() {
+    recordReferenceYear();
+    fuel.recordDelivery(propertyId, d("2025-01-05"), " ", bd("10"), " kg ", Money.of("3"));
+    fuel.recordDelivery(propertyId, d("2026-01-05"), null, bd("10"), "kg", Money.of("3"));
+
+    assertThat(entries.deliveries(propertyId, 2025))
+        .extracting(
+            FuelDeliveryDetails::deliveryDate,
+            FuelDeliveryDetails::supplier,
+            FuelDeliveryDetails::unit)
+        .containsExactly(
+            tuple(d("2025-01-05"), null, "kg"), tuple(d("2025-03-10"), "Pellets GmbH", "kg"));
+    assertThat(entries.stockReadings(propertyId, 2025))
+        .extracting(
+            FuelStockReadingDetails::readingDate, FuelStockReadingDetails::firstOpeningStock)
+        .containsExactly(tuple(d("2024-12-31"), true), tuple(d("2025-12-31"), false));
+    assertThat(entries.stockReadings(propertyId, 2026))
+        .extracting(
+            FuelStockReadingDetails::readingDate, FuelStockReadingDetails::firstOpeningStock)
+        .containsExactly(tuple(d("2025-12-31"), false));
+  }
+
+  @Test
+  @DisplayName(
+      "F-33: a corrected delivery changes the fuel costs and notifies all years it touched")
+  void updateDelivery() {
+    recordReferenceYear();
+    FuelDeliveryDetails delivery = entries.deliveries(propertyId, 2025).getFirst();
+    events.clear();
+
+    entries.updateDelivery(
+        delivery.id(),
+        d("2025-03-11"),
+        "Neu",
+        bd("8800"),
+        "kg",
+        Money.of("2000"),
+        version(delivery));
+
+    assertThat(fuel.fuelCosts(propertyId, 2025).orElseThrow().deliveredAmount())
+        .isEqualTo(Money.of("2000"));
+    assertThat(events.stream(CostDataChangedEvent.class))
+        .containsExactly(
+            new CostDataChangedEvent(propertyId, 2025), new CostDataChangedEvent(propertyId, 2026));
+
+    events.clear();
+    entries.updateDelivery(
+        delivery.id(),
+        d("2028-01-02"),
+        "Neu",
+        bd("8800"),
+        "kg",
+        Money.of("2000"),
+        version(delivery));
+    assertThat(entries.deliveries(propertyId, 2025)).isEmpty();
+    assertThat(entries.deliveries(propertyId, 2028)).hasSize(1);
+    assertThat(events.stream(CostDataChangedEvent.class).map(CostDataChangedEvent::year))
+        .as("from the former to the new year")
+        .containsExactly(2025, 2026, 2027, 2028);
+  }
+
+  @Test
+  @DisplayName("F-33: a delivery and a reading entered by mistake can be deleted")
+  void deleteEntries() {
+    recordReferenceYear();
+    FuelDeliveryDetails delivery = entries.deliveries(propertyId, 2025).getFirst();
+    FuelStockReadingDetails closing = entries.stockReadings(propertyId, 2025).getLast();
+    events.clear();
+
+    entries.deleteStockReading(closing.id(), closing.version());
+    assertThat(events.stream(CostDataChangedEvent.class).map(CostDataChangedEvent::year))
+        .as("the closing stock was also the opening stock of 2026")
+        .containsExactly(2025, 2026);
+    entries.deleteDelivery(delivery.id(), delivery.version());
+
+    assertThat(entries.deliveries(propertyId, 2025)).isEmpty();
+    assertThat(entries.stockReadings(propertyId, 2025)).hasSize(1);
+    assertThatThrownBy(() -> entries.deleteDelivery(delivery.id(), delivery.version()))
+        .isInstanceOf(BusinessException.class)
+        .hasMessageContaining("nicht gefunden");
+  }
+
+  @Test
+  @DisplayName(
+      "F-33: a corrected reading replaces all values; a second one for the day is rejected")
+  void updateStockReading() {
+    recordReferenceYear();
+    FuelStockReadingDetails opening = entries.stockReadings(propertyId, 2025).getFirst();
+
+    entries.updateStockReading(
+        opening.id(), bd("9000"), null, null, Money.of("2800"), opening.version());
+
+    assertThat(entries.stockReadings(propertyId, 2025).getFirst())
+        .satisfies(r -> {
+          assertThat(r.quantity()).isEqualByComparingTo("9000");
+          assertThat(r.capacity()).isNull();
+          assertThat(r.determinationMethod()).isNull();
+          assertThat(r.value()).isEqualTo(Money.of("2800"));
+        });
+    assertThatThrownBy(
+            () -> entries.addStockReading(propertyId, d("2024-12-31"), bd("1"), null, null, null))
+        .isInstanceOf(BusinessException.class)
+        .hasMessageContaining("schon eine Ablesung");
+    FuelStockReadingDetails closing = entries.stockReadings(propertyId, 2025).getLast();
+    assertThatThrownBy(() ->
+            entries.updateStockReading(
+                closing.id(), bd("17801"), null, null, null, closing.version()))
+        .isInstanceOf(BusinessException.class)
+        .hasMessageContaining("negativer Verbrauch");
+    assertThatThrownBy(() ->
+            entries.updateStockReading(
+                closing.id(), bd("1"), null, null, Money.of("1"), closing.version()))
+        .isInstanceOf(BusinessException.class)
+        .hasMessageContaining("ersten Anfangsbestand");
+  }
+
+  @Test
+  @DisplayName("F-85: a stale version of a delivery or reading is rejected")
+  void staleVersions() {
+    recordReferenceYear();
+    FuelDeliveryDetails delivery = entries.deliveries(propertyId, 2025).getFirst();
+    FuelStockReadingDetails reading = entries.stockReadings(propertyId, 2025).getFirst();
+    long stale = delivery.version() + 1;
+
+    assertThatThrownBy(() ->
+            entries.updateDelivery(
+                delivery.id(), d("2025-03-10"), null, bd("1"), "kg", Money.ZERO, stale))
+        .isInstanceOf(OptimisticLockingFailureException.class);
+    assertThatThrownBy(() -> entries.deleteDelivery(delivery.id(), stale))
+        .isInstanceOf(OptimisticLockingFailureException.class);
+    assertThatThrownBy(() ->
+            entries.updateStockReading(
+                reading.id(), bd("1"), null, null, null, reading.version() + 1))
+        .isInstanceOf(OptimisticLockingFailureException.class);
+    assertThatThrownBy(() -> entries.deleteStockReading(reading.id(), reading.version() + 1))
+        .isInstanceOf(OptimisticLockingFailureException.class);
+  }
+
+  @Test
+  @DisplayName("BR-08: no correction or deletion if a later year is released")
+  void correctionsAreLocked() {
+    recordReferenceYear();
+    FuelDeliveryDetails delivery = entries.deliveries(propertyId, 2025).getFirst();
+    FuelStockReadingDetails reading = entries.stockReadings(propertyId, 2025).getLast();
+    Mockito.doReturn(true).when(lock).isLocked(eq(propertyId), argThat(DateRange::isOpen));
+
+    assertThatThrownBy(() ->
+            entries.updateDelivery(
+                delivery.id(),
+                d("2025-03-10"),
+                null,
+                bd("1"),
+                "kg",
+                Money.ZERO,
+                delivery.version()))
+        .isInstanceOf(SettlementPeriodLockedException.class);
+    assertThatThrownBy(() -> entries.deleteDelivery(delivery.id(), delivery.version()))
+        .isInstanceOf(SettlementPeriodLockedException.class);
+    assertThatThrownBy(() ->
+            entries.updateStockReading(reading.id(), bd("1"), null, null, null, reading.version()))
+        .isInstanceOf(SettlementPeriodLockedException.class);
+    assertThatThrownBy(() -> entries.deleteStockReading(reading.id(), reading.version()))
+        .isInstanceOf(SettlementPeriodLockedException.class);
+  }
+
+  @Test
+  @DisplayName("F-33, BR-11: values the database can't hold get a German message")
+  void limits() {
+    LocalDate day = d("2025-01-10");
+    assertThatThrownBy(
+            () -> fuel.recordDelivery(propertyId, d("0025-01-10"), null, bd("1"), "kg", Money.ZERO))
+        .isInstanceOf(BusinessException.class)
+        .hasMessageContaining("2000 bis 2100");
+    assertThatThrownBy(
+            () -> fuel.recordDelivery(propertyId, day, null, bd("100000000000"), "kg", Money.ZERO))
+        .isInstanceOf(BusinessException.class)
+        .hasMessageContaining("zu groß");
+    assertThatThrownBy(() ->
+            fuel.recordDelivery(propertyId, day, null, bd("1"), "kg", Money.of("1000000000000")))
+        .isInstanceOf(BusinessException.class)
+        .hasMessageContaining("zu groß");
+    assertThatThrownBy(
+            () -> fuel.recordDelivery(propertyId, day, null, bd("1"), "x".repeat(21), Money.ZERO))
+        .isInstanceOf(BusinessException.class)
+        .hasMessageContaining("höchstens 20 Zeichen");
+    assertThatThrownBy(
+            () -> fuel.recordStockReading(propertyId, day, bd("1"), null, "x".repeat(31), null))
+        .isInstanceOf(BusinessException.class)
+        .hasMessageContaining("höchstens 30 Zeichen");
+  }
+
+  private long version(FuelDeliveryDetails delivery) {
+    return jdbc.queryForObject(
+        "SELECT version FROM fuel_delivery WHERE id = ?", Long.class, delivery.id());
   }
 }

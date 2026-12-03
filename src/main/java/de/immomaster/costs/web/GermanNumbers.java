@@ -8,8 +8,8 @@ import java.util.Locale;
 import java.util.regex.Pattern;
 
 /**
- * German number input for the cost item pages, e.g. "1.234,56". Amounts are shown with {@link
- * Money#format()}.
+ * German number input and output for the costs pages, e.g. "1.234,56". Amounts are shown with
+ * {@link Money#format()}.
  */
 final class GermanNumbers {
 
@@ -37,6 +37,16 @@ final class GermanNumbers {
    */
   static String decimal(BigDecimal value) {
     return format("#,##0.0#########", value);
+  }
+
+  /**
+   * Formats a quantity without needless decimal places.
+   *
+   * @param value the value
+   * @return e.g. "9.441" or "812,5"
+   */
+  static String quantity(BigDecimal value) {
+    return format("#,##0.##########", value);
   }
 
   /**
