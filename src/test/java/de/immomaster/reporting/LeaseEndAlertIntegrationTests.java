@@ -31,12 +31,19 @@ class LeaseEndAlertIntegrationTests {
 
   @Autowired AlertService alerts;
 
+  /** Only this source: the fixture's leases also raise settlement deadline alerts. */
+  private List<Alert> leaseEndAlerts(Long propertyId) {
+    return alerts.openAlerts(propertyId, REFERENCE_DATE).stream()
+        .filter(alert -> alert.type().equals("LEASE_END"))
+        .toList();
+  }
+
   @Test
   @DisplayName(
       "F-64: lease ending within 90 days (incl. today and day 90) raises an INFO alert; day 91,"
           + " ended, open-ended, draft and anonymized leases don't")
   void leaseEndWindow() {
-    List<Alert> result = alerts.openAlerts(PROPERTY_A, REFERENCE_DATE);
+    List<Alert> result = leaseEndAlerts(PROPERTY_A);
 
     assertThat(result)
         .extracting(Alert::level, Alert::type, Alert::title, Alert::message, Alert::link)
@@ -65,7 +72,7 @@ class LeaseEndAlertIntegrationTests {
   @Test
   @DisplayName("F-64: a terminated lease alerts with its end date; the property filter applies")
   void terminatedLeaseAndPropertyFilter() {
-    List<Alert> result = alerts.openAlerts(PROPERTY_B, REFERENCE_DATE);
+    List<Alert> result = leaseEndAlerts(PROPERTY_B);
 
     assertThat(result)
         .singleElement()
@@ -80,14 +87,14 @@ class LeaseEndAlertIntegrationTests {
   @DisplayName("F-64/F-01: 'all' covers every active property; a sold one only when chosen")
   void allPropertiesSkipsDeactivated() {
     List<String> all =
-        alerts.openAlerts(null, REFERENCE_DATE).stream()
+        leaseEndAlerts(null).stream()
             .filter(a -> a.propertyId() != null && a.propertyId() >= 9501 && a.propertyId() <= 9503)
             .map(Alert::link)
             .toList();
 
     assertThat(all)
         .containsExactlyInAnyOrder("/leases/9605", "/leases/9609", "/leases/9601", "/leases/9607");
-    assertThat(alerts.openAlerts(SOLD_PROPERTY, REFERENCE_DATE))
+    assertThat(leaseEndAlerts(SOLD_PROPERTY))
         .extracting(Alert::link)
         .containsExactly("/leases/9608");
   }
