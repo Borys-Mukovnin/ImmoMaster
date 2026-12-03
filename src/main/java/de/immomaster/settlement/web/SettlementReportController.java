@@ -1,6 +1,5 @@
 package de.immomaster.settlement.web;
 
-import de.immomaster.common.audit.AuditEvent;
 import de.immomaster.document.PdfRenderer;
 import de.immomaster.settlement.SettlementOverview;
 import de.immomaster.settlement.SettlementPeriodSummary;
@@ -10,7 +9,6 @@ import java.nio.charset.StandardCharsets;
 import java.security.Principal;
 import java.util.HashMap;
 import java.util.Map;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -36,21 +34,18 @@ class SettlementReportController {
   private final WizardFrame frame;
   private final ResultOverviewView view;
   private final PdfRenderer pdf;
-  private final ApplicationEventPublisher events;
 
   SettlementReportController(
       SettlementService settlements,
       SettlementResultService results,
       WizardFrame frame,
       ResultOverviewView view,
-      PdfRenderer pdf,
-      ApplicationEventPublisher events) {
+      PdfRenderer pdf) {
     this.settlements = settlements;
     this.results = results;
     this.frame = frame;
     this.view = view;
     this.pdf = pdf;
-    this.events = events;
   }
 
   /**
@@ -88,12 +83,7 @@ class SettlementReportController {
     byte[] content = pdf.render("settlement/pdf/report", model);
 
     // F-81: exports of financial data are logged with user and time.
-    events.publishEvent(
-        AuditEvent.of("EXPORT_CREATED", "SettlementReport", periodId, principal.getName())
-            .withDetails(
-                Map.of(
-                    "propertyId", Long.toString(period.propertyId()),
-                    "year", Integer.toString(period.year()))));
+    results.recordReportExport(periodId, principal.getName());
     return ResponseEntity.ok()
         .contentType(MediaType.APPLICATION_PDF)
         .header(
@@ -107,7 +97,11 @@ class SettlementReportController {
 
   /** "Prüfbericht 2025 Fachinformatikerstraße 31.pdf", without characters Windows forbids. */
   static String fileName(int year, String propertyName) {
-    String safe = propertyName.replaceAll("[<>:\"/\\\\|?*\\p{Cntrl}]", "_").strip();
+    // "–" is what WizardFrame shows for a missing property
+    String safe =
+        "–".equals(propertyName)
+            ? ""
+            : propertyName.replaceAll("[<>:\"/\\\\|?*\\p{Cntrl}]", "_").strip();
     return "Prüfbericht " + year + (safe.isEmpty() ? "" : " " + safe) + ".pdf";
   }
 }

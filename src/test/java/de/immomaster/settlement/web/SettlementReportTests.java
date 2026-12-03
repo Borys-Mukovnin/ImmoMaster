@@ -1,6 +1,10 @@
 package de.immomaster.settlement.web;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.anonymous;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
@@ -12,7 +16,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import de.immomaster.TestcontainersConfiguration;
 import de.immomaster.common.DateRange;
 import de.immomaster.common.Money;
-import de.immomaster.common.audit.AuditEvent;
 import de.immomaster.costs.AllocationMethod;
 import de.immomaster.costs.CostService;
 import de.immomaster.costs.HeatingCostSplit;
@@ -21,6 +24,7 @@ import de.immomaster.settlement.SettlementDeadlineService;
 import de.immomaster.settlement.SettlementOverview;
 import de.immomaster.settlement.SettlementResultService;
 import de.immomaster.settlement.SettlementService;
+import jakarta.persistence.EntityManager;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.Optional;
@@ -33,10 +37,9 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
-import org.springframework.test.context.event.ApplicationEvents;
-import org.springframework.test.context.event.RecordApplicationEvents;
 import org.springframework.test.context.jdbc.Sql;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
@@ -51,7 +54,6 @@ import org.springframework.transaction.annotation.Transactional;
 @Import(TestcontainersConfiguration.class)
 @Transactional
 @Sql("/settlement/wizard.sql")
-@RecordApplicationEvents
 @WithMockUser(roles = "CLERK")
 class SettlementReportTests {
 
@@ -63,7 +65,8 @@ class SettlementReportTests {
 
   @Autowired MockMvc mvc;
   @Autowired SettlementService settlements;
-  @Autowired ApplicationEvents events;
+  @Autowired JdbcTemplate jdbc;
+  @Autowired EntityManager entityManager;
 
   @MockitoBean SettlementResultService results;
   @MockitoBean CostService costs;
@@ -71,6 +74,9 @@ class SettlementReportTests {
 
   private long calculatedPeriod(List<String> problems, int sharesPassed) {
     long id = settlements.createPeriod(PROPERTY, YEAR);
+    // realistic status for a period with results; the results themselves are mocked
+    jdbc.update("UPDATE settlement_period SET status = 'CALCULATED' WHERE id = ?", id);
+    entityManager.clear();
     when(results.overview(id))
         .thenReturn(
             Optional.of(
@@ -131,7 +137,7 @@ class SettlementReportTests {
             "Prüfbericht Betriebskostenabrechnung 2025",
             "Assistentenhaus",
             "01.01.2025 – 31.12.2025",
-            "Status Offen", // only the results are mocked; the period itself is OPEN
+            "Status Berechnet",
             "Kontrollsummen",
             "Einheiten = Gesamteinheiten (7/7)",
             "Σ Anteile = Kosten (19/19)",
@@ -194,17 +200,8 @@ class SettlementReportTests {
 
     pdfText(id, CLERK);
 
-    assertThat(events.stream(AuditEvent.class))
-        .singleElement()
-        .satisfies(e -> {
-          assertThat(e.action()).isEqualTo("EXPORT_CREATED");
-          assertThat(e.objectType()).isEqualTo("SettlementReport");
-          assertThat(e.objectId()).isEqualTo(Long.toString(id));
-          assertThat(e.actor()).isEqualTo("c");
-          assertThat(e.details())
-              .containsEntry("propertyId", Long.toString(PROPERTY))
-              .containsEntry("year", "2025");
-        });
+    // the audit entry itself: SettlementReportExportAuditTests
+    verify(results).recordReportExport(id, "c");
   }
 
   @Test
@@ -217,7 +214,7 @@ class SettlementReportTests {
         .andExpect(status().isNotFound());
     mvc.perform(get("/settlements/{id}/report.pdf", 999_999).with(CLERK))
         .andExpect(status().isNotFound());
-    assertThat(events.stream(AuditEvent.class)).isEmpty();
+    verify(results, never()).recordReportExport(anyLong(), anyString());
   }
 
   @Test

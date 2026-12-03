@@ -13,4 +13,14 @@ public interface SettlementResultService {
    * @return the overview; empty if the period does not exist or is OPEN (not calculated)
    */
   Optional<SettlementOverview> overview(long periodId);
+
+  /**
+   * Logs in the audit log that the verification report of a period was exported (F-81: exports with
+   * user and time). The entry is written after this method's transaction commits.
+   *
+   * @param periodId the period
+   * @param actor login of the user who downloaded the report
+   * @throws java.util.NoSuchElementException if the period does not exist
+   */
+  void recordReportExport(long periodId, String actor);
 }
