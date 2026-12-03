@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<!--/* Settlement wizard step 3 (UC-10): WVZ values, fuel, CO2 costs and heating split, read-only. */-->
+<html lang="de" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layout/main :: page(|Abrechnung ${period.year} · Verbrauch|, 'settlements',
+                  ~{settlement/wizard :: crumbs('Verbrauch prüfen')}, ~{}, ~{::content})}">
+<body>
+<th:block th:fragment="content">
+  <div th:replace="~{settlement/wizard :: frame('Verbrauch prüfen')}"></div>
+
+  <p>Änderungen nehmen Sie unter <a th:href="@{/costs/heating}">Heizung &amp; Verbrauch</a> vor.</p>
+
+  <div class="row g-4 mb-4">
+    <section class="col-md-6" aria-labelledby="readings-heading">
+      <div class="card h-100"><div class="card-body">
+        <h2 id="readings-heading" class="h5">Verbrauchswerte (WVZ)</h2>
+        <p class="mb-0" th:if="${readings.isEmpty()}">Keine Verbrauchswerte erfasst.</p>
+        <table class="table table-sm mb-0" th:unless="${readings.isEmpty()}">
+          <thead><tr><th scope="col">Schlüssel</th><th scope="col" class="text-end">Werte</th><th scope="col" class="text-end">Summe</th></tr></thead>
+          <tbody>
+          <tr th:each="r : ${readings}">
+            <td th:text="${r.key}">WVZ_W</td>
+            <td class="text-end" th:text="${r.count}">7</td>
+            <td class="text-end" th:text="${#numbers.formatDecimal(r.total, 1, 'POINT', 3, 'COMMA')}">612,000</td>
+          </tr>
+          </tbody>
+        </table>
+      </div></div>
+    </section>
+
+    <section class="col-md-6" aria-labelledby="fuel-heading">
+      <div class="card h-100"><div class="card-body">
+        <h2 id="fuel-heading" class="h5">Brennstoff und CO2</h2>
+        <p th:if="${fuel == null}">Kein Stichtagsbestand Brennstoff erfasst.</p>
+        <table class="table table-sm mb-0" th:if="${fuel != null}">
+          <thead><tr><th scope="col"></th><th scope="col" class="text-end">Menge</th><th scope="col" class="text-end">Wert</th></tr></thead>
+          <tbody>
+          <tr><th scope="row">Anfangsbestand</th>
+            <td class="text-end" th:text="${#numbers.formatDecimal(fuel.openingQuantity, 1, 'POINT', 3, 'COMMA')}">1.000,000</td>
+            <td class="text-end" th:text="${fuel.openingValue.format()}">0,00 €</td></tr>
+          <tr><th scope="row">Lieferungen</th>
+            <td class="text-end" th:text="${#numbers.formatDecimal(fuel.deliveredQuantity, 1, 'POINT', 3, 'COMMA')}">0,000</td>
+            <td class="text-end" th:text="${fuel.deliveredAmount.format()}">0,00 €</td></tr>
+          <tr><th scope="row">Endbestand (Stichtag)</th>
+            <td class="text-end" th:text="${#numbers.formatDecimal(fuel.closingQuantity, 1, 'POINT', 3, 'COMMA')}">0,000</td>
+            <td class="text-end" th:text="${fuel.closingValue.format()}">0,00 €</td></tr>
+          <tr class="fw-semibold"><th scope="row">Verbrauch / Brennstoffkosten</th>
+            <td class="text-end" th:text="${#numbers.formatDecimal(fuel.consumption, 1, 'POINT', 3, 'COMMA')}">0,000</td>
+            <td class="text-end" th:text="${fuel.fuelCosts.format()}">0,00 €</td></tr>
+          </tbody>
+        </table>
+        <p class="mt-3 mb-0" th:if="${co2 == null}">Keine CO2-Kosten erfasst.</p>
+        <dl class="row mt-3 mb-0" th:if="${co2 != null}">
+          <dt class="col-sm-7">CO2-Kosten</dt><dd class="col-sm-5 text-end" th:text="${co2.amount.format()}">0,00 €</dd>
+          <dt class="col-sm-7">CO2-Emissionen</dt>
+          <dd class="col-sm-5 text-end" th:text="|${#numbers.formatDecimal(co2.emissionsKg, 1, 'POINT', 3, 'COMMA')} kg|">0 kg</dd>
+        </dl>
+      </div></div>
+    </section>
+  </div>
+
+  <section class="card mb-4" aria-labelledby="heating-heading">
+    <div class="card-body">
+      <h2 id="heating-heading" class="h5">Heizkostenanteil</h2>
+      <p class="mb-0" th:if="${heating == null}">Die Heizkosten lassen sich noch nicht aufteilen. Bitte Brennstoff und Heizkostenanteil erfassen.</p>
+      <dl class="row mb-0" th:if="${heating != null}">
+        <dt class="col-sm-4">Heizkosten gesamt</dt><dd class="col-sm-8" th:text="${heating.heatingCosts.format()}">2.689,53 €</dd>
+        <dt class="col-sm-4" th:text="|Verbrauchsanteil (${consumptionShare} %)|">Verbrauchsanteil (70 %)</dt>
+        <dd class="col-sm-8" th:text="${heating.consumptionCosts.format()}">1.882,67 €</dd>
+        <dt class="col-sm-4" th:text="|Grundkosten (${baseShare} %, Schlüssel ${heating.baseCostAllocationKey})|">Grundkosten (30 %, Schlüssel NHN)</dt>
+        <dd class="col-sm-8" th:text="${heating.baseCosts.format()}">806,86 €</dd>
+      </dl>
+    </div>
+  </section>
+
+  <div class="d-flex gap-2">
+    <a class="btn btn-outline-primary" th:href="@{/settlements/{id}/costs(id=${period.id})}">‹ Zurück</a>
+  </div>
+</th:block>
+</body>
+</html>
