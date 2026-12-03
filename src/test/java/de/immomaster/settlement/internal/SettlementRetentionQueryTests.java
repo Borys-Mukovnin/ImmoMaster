@@ -6,6 +6,7 @@ import de.immomaster.TestcontainersConfiguration;
 import de.immomaster.common.DateRange;
 import de.immomaster.settlement.SettlementService;
 import de.immomaster.settlement.SettlementStatus;
+import jakarta.persistence.EntityManager;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -33,6 +34,7 @@ class SettlementRetentionQueryTests {
 
   @Autowired SettlementService settlement;
   @Autowired JdbcTemplate jdbc;
+  @Autowired EntityManager entityManager;
 
   private long propertyId;
   private long otherPropertyId;
@@ -108,6 +110,8 @@ class SettlementRetentionQueryTests {
             + " WHERE property_id = ? AND year = 2023",
         Timestamp.from(Instant.parse("2024-10-02T09:00:00Z")),
         propertyId);
+    // the periods loaded above are still in the persistence context
+    entityManager.clear();
 
     assertThat(settlement.lastReleaseDate(propertyId, FORMER_TENANT))
         .contains(LocalDate.of(2024, 10, 2));
@@ -166,6 +170,7 @@ class SettlementRetentionQueryTests {
     jdbc.update(
         "UPDATE settlement_period SET status = 'CALCULATED' WHERE property_id = ? AND year = 2022",
         propertyId);
+    entityManager.clear();
     assertThat(settlement.hasOpenPeriod(propertyId, FORMER_TENANT)).isTrue();
   }
 
