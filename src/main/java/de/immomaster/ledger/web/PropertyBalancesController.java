@@ -13,7 +13,6 @@ import java.time.ZoneId;
 import java.util.List;
 import java.util.Map;
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -37,13 +36,13 @@ class PropertyBalancesController {
   private static final ZoneId BERLIN = ZoneId.of("Europe/Berlin");
 
   private final PropertyBalances balances;
-  private final ApplicationEventPublisher events;
+  private final ExportAudit exportAudit;
   private final Clock clock;
 
   PropertyBalancesController(
-      PropertyBalances balances, ApplicationEventPublisher events, ObjectProvider<Clock> clock) {
+      PropertyBalances balances, ExportAudit exportAudit, ObjectProvider<Clock> clock) {
     this.balances = balances;
-    this.events = events;
+    this.exportAudit = exportAudit;
     this.clock = clock.getIfAvailable(() -> Clock.system(BERLIN));
   }
 
@@ -111,15 +110,15 @@ class PropertyBalancesController {
             q,
             sortBy,
             sortBy.ascending(dir));
-    // F-81: exports of personal and financial data are logged with user and time.
-    events.publishEvent(
+    String csv = PropertyBalancesView.csv(matching, property.name(), date);
+    // F-81: exports of personal and financial data are logged with user and time, once the CSV
+    // exists.
+    exportAudit.record(
         AuditEvent.of("EXPORT_CREATED", "PropertyBalances", propertyId, principal.getName())
             .withDetails(
                 Map.of(
                     "referenceDate", date.toString(), "rows", Integer.toString(matching.size()))));
-    return CsvDownload.of(
-        "salden-" + propertyId + "-" + date + ".csv",
-        PropertyBalancesView.csv(matching, property.name(), date));
+    return CsvDownload.of("salden-" + propertyId + "-" + date + ".csv", csv);
   }
 
   private PropertySummary property(long propertyId) {
