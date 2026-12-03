@@ -69,6 +69,13 @@
       <version>1.23.2</version>
     </dependency>
 
+    <!-- CSV mass data import S-04 (admin) -->
+    <dependency>
+      <groupId>org.apache.commons</groupId>
+      <artifactId>commons-csv</artifactId>
+      <version>1.14.1</version>
+    </dependency>
+
     <!-- Security -->
     <dependency>
       <groupId>org.springframework.boot</groupId>
