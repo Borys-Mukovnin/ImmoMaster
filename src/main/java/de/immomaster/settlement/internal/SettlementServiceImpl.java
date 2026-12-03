@@ -85,6 +85,7 @@ class SettlementServiceImpl implements SettlementService {
         period.getReleaseNumber(),
         period.getReleasedAt(),
         period.getReleasedBy(),
+        period.isControlTotalsPassed(),
         period.getVersion());
   }
 }

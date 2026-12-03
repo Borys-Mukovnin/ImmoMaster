@@ -70,6 +70,8 @@ public class PartySettlement extends SettlementEntity {
    * @param balance VZ_IST − cost share; positive = credit, negative = amount due (R-11)
    * @throws IllegalArgumentException if usage data are inconsistent, an amount is not in whole
    *     cents, or the balance does not equal VZ_IST − cost share
+   * @throws IllegalStateException if the period is released or closed: its results are frozen
+   *     (F-46)
    */
   public PartySettlement(
       SettlementPeriod settlementPeriod,
@@ -81,6 +83,9 @@ public class PartySettlement extends SettlementEntity {
       Money prepaymentDue,
       Money balance) {
     this.settlementPeriod = Objects.requireNonNull(settlementPeriod, "settlementPeriod");
+    if (settlementPeriod.getStatus().isLocked()) {
+      throw new IllegalStateException("the results of a released period are frozen (F-46)");
+    }
     this.leaseId = leaseId;
     Objects.requireNonNull(usagePeriod, "usagePeriod");
     if (usagePeriod.isOpen()) {
