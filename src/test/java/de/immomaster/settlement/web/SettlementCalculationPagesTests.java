@@ -210,7 +210,8 @@ class SettlementCalculationPagesTests {
                         containsString(">Vorauszahlung</th>"),
                         containsString(">Ergebnis</th>"),
                         containsString("‹ Zurück"),
-                        not(containsString("Prüfbericht (PDF)")),
+                        containsString(
+                            "href=\"/settlements/" + id + "/report.pdf\">Prüfbericht (PDF)"),
                         containsString("2.411,12 €"),
                         containsString("2.760,00 €"),
                         containsString("Guthaben 348,88 €"),
