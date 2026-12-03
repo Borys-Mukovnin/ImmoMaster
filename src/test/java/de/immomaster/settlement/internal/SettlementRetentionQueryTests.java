@@ -79,13 +79,61 @@ class SettlementRetentionQueryTests {
   }
 
   @Test
-  @DisplayName("E-11: a period released again after a reopen counts with its new release day")
-  void reReleasedPeriodCountsWithNewDay() {
+  @DisplayName("E-11: the latest release counts, even if it belongs to an older year")
+  void latestReleaseOfAnyYear() {
     period(propertyId, 2022, SettlementStatus.RELEASED, "2024-09-15T09:00:00Z");
     period(propertyId, 2023, SettlementStatus.RELEASED, "2024-04-10T09:00:00Z");
 
     assertThat(settlement.lastReleaseDate(propertyId, FORMER_TENANT))
         .contains(LocalDate.of(2024, 9, 15));
+  }
+
+  @Test
+  @DisplayName(
+      "E-11/F-46: a reopened period keeps released_at but does not count until released again")
+  void reopenedAndReleasedAgain() {
+    period(propertyId, 2022, SettlementStatus.RELEASED, "2023-03-01T09:00:00Z");
+    period(propertyId, 2023, SettlementStatus.RELEASED, "2024-04-10T09:00:00Z");
+    // reopened by the administrator: OPEN, released_at kept (decision 2026-12-03 rule 4)
+    jdbc.update(
+        "UPDATE settlement_period SET status = 'OPEN' WHERE property_id = ? AND year = 2023",
+        propertyId);
+
+    assertThat(settlement.lastReleaseDate(propertyId, FORMER_TENANT))
+        .contains(LocalDate.of(2023, 3, 1));
+    assertThat(settlement.hasOpenPeriod(propertyId, FORMER_TENANT)).isTrue();
+
+    jdbc.update(
+        "UPDATE settlement_period SET status = 'RELEASED', released_at = ?"
+            + " WHERE property_id = ? AND year = 2023",
+        Timestamp.from(Instant.parse("2024-10-02T09:00:00Z")),
+        propertyId);
+
+    assertThat(settlement.lastReleaseDate(propertyId, FORMER_TENANT))
+        .contains(LocalDate.of(2024, 10, 2));
+    assertThat(settlement.hasOpenPeriod(propertyId, FORMER_TENANT)).isFalse();
+  }
+
+  @Test
+  @DisplayName("F-82: period boundaries: a lease ending on 31.12. needs only its own year")
+  void leaseEndingAtYearEnd() {
+    DateRange until2022 = DateRange.of(LocalDate.of(2022, 1, 1), LocalDate.of(2022, 12, 31));
+    period(propertyId, 2022, SettlementStatus.RELEASED, "2023-03-01T09:00:00Z");
+    period(propertyId, 2023, SettlementStatus.OPEN, null);
+
+    assertThat(settlement.hasOpenPeriod(propertyId, until2022)).isFalse();
+    assertThat(settlement.lastReleaseDate(propertyId, until2022))
+        .contains(LocalDate.of(2023, 3, 1));
+  }
+
+  @Test
+  @DisplayName("F-82: a lease that ended before the property's first period stays open (safe side)")
+  void leaseBeforeFirstPeriod() {
+    DateRange old = DateRange.of(LocalDate.of(2020, 1, 1), LocalDate.of(2021, 6, 30));
+    period(propertyId, 2023, SettlementStatus.RELEASED, "2024-04-10T09:00:00Z");
+
+    assertThat(settlement.hasOpenPeriod(propertyId, old)).isTrue();
+    assertThat(settlement.lastReleaseDate(propertyId, old)).isEmpty();
   }
 
   @Test

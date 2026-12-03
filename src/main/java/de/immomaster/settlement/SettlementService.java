@@ -73,7 +73,8 @@ public interface SettlementService {
    * <p>True if the lease has no end, if a period of the property that overlaps the lease is OPEN or
    * CALCULATED, or if no period of the property covers the lease's last day yet (its final year was
    * not settled). Leases that ended before the property's first settlement period therefore stay
-   * "open" until such a period is released; that is the safe side for retention.
+   * "open" until such a period is released; that is the safe side for retention. A year inside the
+   * lease without any period does not count as open: E-11 only depends on the last settlement.
    *
    * @param propertyId the lease's property
    * @param leasePeriod the lease's term; may be open-ended

@@ -87,6 +87,7 @@ class SettlementServiceImpl implements SettlementService {
 
   @Override
   public boolean hasOpenPeriod(long propertyId, DateRange leasePeriod) {
+    Objects.requireNonNull(leasePeriod, "leasePeriod");
     if (leasePeriod.isOpen()) {
       return true;
     }
