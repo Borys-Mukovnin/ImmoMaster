@@ -26,7 +26,10 @@ import org.springframework.transaction.annotation.Transactional;
  * silently not locking.
  */
 @Service
-@Transactional(readOnly = true)
+// Reads: the settlement shows a failed fuel calculation in its pre-check (F-41), so the exception
+// must
+// not mark the caller's transaction rollback-only. Writes declare their own @Transactional.
+@Transactional(readOnly = true, noRollbackFor = BusinessException.class)
 class FuelServiceImpl implements FuelService {
 
   private static final MonthDay YEAR_END = MonthDay.of(12, 31);

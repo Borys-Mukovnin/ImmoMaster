@@ -424,6 +424,39 @@ class CostAllocationTest {
   }
 
   @Test
+  @DisplayName("R-07: non-allocatable heating items are borne by the landlord, not in the check")
+  void nonAllocatableHeatingItem() {
+    CostAllocation allocation =
+        allocate(
+            input(
+                List.of(
+                    item(
+                        1,
+                        "Wartung Heizung",
+                        AllocationMethod.NHN,
+                        "NHN",
+                        "200.00",
+                        "1",
+                        true,
+                        true),
+                    item(
+                        2,
+                        "Tankreinigung",
+                        AllocationMethod.NHN,
+                        "NHN",
+                        "80.00",
+                        "1",
+                        true,
+                        false)),
+                heatingSplit("200.00"),
+                null,
+                heatReadings(),
+                List.of()));
+    assertThat(allocation.problems()).isEmpty();
+    assertThat(allocation.lines()).noneMatch(l -> Long.valueOf(2).equals(l.costItemId()));
+  }
+
+  @Test
   @DisplayName("R-07: heating consumption without heat meter readings (G = 0) blocks release")
   void heatingWithoutReadings() {
     CostAllocation allocation =

@@ -12,6 +12,7 @@ import de.immomaster.costs.DegreeDayTable;
 import de.immomaster.costs.FuelCosts;
 import de.immomaster.costs.FuelService;
 import de.immomaster.costs.HeatingCostSplit;
+import de.immomaster.masterdata.BaseCostAllocationKey;
 import de.immomaster.masterdata.HeatingSettings;
 import de.immomaster.masterdata.PropertyService;
 import java.math.BigDecimal;
@@ -30,7 +31,10 @@ import org.springframework.transaction.annotation.Transactional;
  * (R-12).
  */
 @Service
-@Transactional(readOnly = true)
+// The settlement catches the BusinessExceptions of these reads to show them in the pre-check
+// (F-41),
+// so they must not mark its surrounding transaction rollback-only.
+@Transactional(readOnly = true, noRollbackFor = BusinessException.class)
 class CostServiceImpl implements CostService {
 
   /** Default consumption share v when the property has no heating settings (E-06). */
@@ -84,7 +88,8 @@ class CostServiceImpl implements CostService {
    * {@inheritDoc}
    *
    * <p>H = fuel costs (R-08) + Σ allocation amounts of all items whose cost type is flagged
-   * "Heizkosten", whatever their allocatable flag. v and the base-cost key come from the property;
+   * "Heizkosten" and that may be passed on to tenants; non-allocatable ones are borne by the
+   * landlord like any other non-allocatable item. v and the base-cost key come from the property;
    * without settings the defaults 70 % and AGT apply (E-06).
    *
    * @throws BusinessException if the fuel costs cannot be calculated (e.g. a missing stock reading)
@@ -93,7 +98,9 @@ class CostServiceImpl implements CostService {
   public Optional<HeatingCostSplit> heatingCostSplit(long propertyId, int year) {
     Optional<FuelCosts> fuelCosts = fuel.fuelCosts(propertyId, year);
     List<CostItemSummary> heatingItems =
-        costItems(propertyId, year).stream().filter(CostItemSummary::heating).toList();
+        costItems(propertyId, year).stream()
+            .filter(item -> item.heating() && item.allocatable())
+            .toList();
     if (fuelCosts.isEmpty() && heatingItems.isEmpty()) {
       return Optional.empty();
     }
@@ -105,10 +112,9 @@ class CostServiceImpl implements CostService {
     AllocationMethod baseKey =
         settings
             .map(HeatingSettings::baseCostAllocationKey)
-            .map(key -> AllocationMethod.valueOf(key.name()))
+            .map(CostServiceImpl::toAllocationMethod)
             .orElse(AllocationMethod.AGT);
-    if (share == null
-        || share.compareTo(HeatingCostSplit.MIN_CONSUMPTION_SHARE) < 0
+    if (share.compareTo(HeatingCostSplit.MIN_CONSUMPTION_SHARE) < 0
         || share.compareTo(HeatingCostSplit.MAX_CONSUMPTION_SHARE) > 0) {
       throw new BusinessException(
           "Der Verbrauchsanteil der Heizkosten muss zwischen 50 und 70 % liegen.");
@@ -157,6 +163,13 @@ class CostServiceImpl implements CostService {
   @Override
   public Optional<DegreeDayTable> degreeDayTable(int year) {
     return degreeDays.tableFor(year);
+  }
+
+  private static AllocationMethod toAllocationMethod(BaseCostAllocationKey key) {
+    return switch (key) {
+      case AGT -> AllocationMethod.AGT;
+      case NHN -> AllocationMethod.NHN;
+    };
   }
 
   private static CostItemSummary toSummary(

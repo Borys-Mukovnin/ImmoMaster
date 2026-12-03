@@ -49,10 +49,10 @@ final class CostAllocator {
   CostAllocation allocate() {
     Money heatingItems = Money.ZERO;
     for (CostItemSummary item : input.costItems()) {
-      if (item.heating()) {
+      if (item.heating() && item.allocatable()) {
         // Contained in HeatingCostSplit.heatingAncillaryCosts, never allocated on its own (R-07).
-        // Counted whatever its allocatable flag: costs defines the ancillary costs as all items
-        // flagged "Heizkosten", and the sum is only used to check the split.
+        // The sum is only used to check the split. Non-allocatable heating items are borne by the
+        // landlord like any other non-allocatable item and are in neither.
         heatingItems = heatingItems.plus(item.allocationAmount());
       } else if (item.allocatable()) {
         allocate(

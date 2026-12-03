@@ -183,6 +183,23 @@ class CostServiceTests {
   }
 
   @Test
+  @DisplayName(
+      "F-34: heating items of non-allocatable cost types are borne by the landlord, not in H")
+  void nonAllocatableHeatingItem() {
+    invoice(item(costType(4), "NHN", "Wartung Heizung", "1"), "166.12");
+    long landlordType =
+        jdbc.queryForObject(
+            "INSERT INTO cost_type (name, allocatable, heating) VALUES ('Tankreinigung', false, true)"
+                + " RETURNING id",
+            Long.class);
+    invoice(item(landlordType, "NHN", "Tankreinigung", "1"), "80.00");
+
+    HeatingCostSplit split = costs.heatingCostSplit(propertyId, 2025).orElseThrow();
+
+    assertThat(split.heatingAncillaryCosts()).isEqualTo(Money.of("166.12"));
+  }
+
+  @Test
   @DisplayName("F-34: no fuel data and no heating items means no heating costs")
   void noHeatingData() {
     invoice(item(costType(8), "NHN", "Müllabfuhr", "1"), "400.00");

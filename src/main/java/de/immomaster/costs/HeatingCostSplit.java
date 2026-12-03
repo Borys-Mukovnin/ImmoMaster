@@ -14,8 +14,8 @@ import java.util.Objects;
  * @param propertyId the property
  * @param year the settlement year
  * @param fuelCosts fuel costs per FIFO (F-33, R-08)
- * @param heatingAncillaryCosts Σ {@link CostItemSummary#allocationAmount()} of the year's cost
- *     items flagged "Heizkosten"
+ * @param heatingAncillaryCosts Σ {@link CostItemSummary#allocationAmount()} of the year's
+ *     allocatable cost items flagged "Heizkosten" (non-allocatable ones are borne by the landlord)
  * @param heatingCosts H = fuel costs + heating ancillary costs
  * @param heatingConsumptionShare v in percent, 50–70 (BR-07), from the property (E-06)
  * @param baseCostAllocationKey key for the base costs: {@link AllocationMethod#AGT} or {@link
