@@ -40,7 +40,9 @@ class IncompleteSettlementDataAlertSource implements AlertSource {
     for (SettlementDeadline deadline : deadlines.deadlines(propertyId, referenceDate)) {
       // a calculated period has passed the pre-check; a missing one counts as open
       if (!deadline.warning()
-          || (deadline.status() != null && deadline.status() != SettlementStatus.OPEN)) {
+          || (deadline.status() != null && deadline.status() != SettlementStatus.OPEN)
+          || !SettlementDeadlineAlertSource.inScope(
+              properties, propertyId, deadline.propertyId())) {
         continue;
       }
       List<PrecheckItem> errors =
@@ -49,19 +51,17 @@ class IncompleteSettlementDataAlertSource implements AlertSource {
         result.add(
             toAlert(
                 deadline,
-                SettlementDeadlineAlertSource.propertyName(properties, deadline.propertyId()),
+                SettlementDeadlineAlertSource.prefix(properties, propertyId, deadline.propertyId()),
                 errors));
       }
     }
     return result;
   }
 
-  static Alert toAlert(
-      SettlementDeadline deadline, String propertyName, List<PrecheckItem> errors) {
-    String count = errors.size() == 1 ? "1 Fehler" : errors.size() + " Fehler";
+  static Alert toAlert(SettlementDeadline deadline, String prefix, List<PrecheckItem> errors) {
     String message =
-        "%s: Die Vorprüfung der Betriebskostenabrechnung %d meldet %s, z. B. „%s“."
-            .formatted(propertyName, deadline.year(), count, errors.getFirst().message());
+        "%sDie Vorprüfung der Betriebskostenabrechnung %d meldet %d Fehler, z. B. „%s“."
+            .formatted(prefix, deadline.year(), errors.size(), errors.getFirst().message());
     return new Alert(
         AlertLevel.WARNING,
         TYPE,

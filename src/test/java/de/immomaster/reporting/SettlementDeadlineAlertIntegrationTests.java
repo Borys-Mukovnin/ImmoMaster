@@ -1,9 +1,11 @@
 package de.immomaster.reporting;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 
 import de.immomaster.TestcontainersConfiguration;
 import java.time.LocalDate;
+import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -15,7 +17,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * T-31 end to end: the reference property has leases in 2025 and no released settlement period, so
- * the dashboard shows the deadline alert from 01.10.2026 on.
+ * the dashboard shows the deadline as INFO and from 01.10.2026 on as a warning.
  */
 @SpringBootTest
 @Import(TestcontainersConfiguration.class)
@@ -53,15 +55,24 @@ class SettlementDeadlineAlertIntegrationTests {
         .satisfies(alert -> {
           assertThat(alert.title()).isEqualTo("Unvollständige Abrechnungsdaten 2025");
           assertThat(alert.linkText()).isEqualTo("Zur Vorprüfung ›");
+          assertThat(alert.message()).contains("Gradtagtabelle");
         });
   }
 
   @Test
-  @DisplayName("F-47: no deadline or incomplete-data alert before the warning period (01.09.2026)")
+  @DisplayName(
+      "F-47, F-64: before the warning period an INFO banner as in figure 7 (28.02.2026), no"
+          + " incomplete-data alert")
   void beforeWarning() {
-    assertThat(alerts.openAlerts(PROPERTY, LocalDate.of(2026, 9, 1)))
-        .noneMatch(alert ->
-            alert.type().startsWith("SETTLEMENT_DEADLINE")
-                || alert.type().equals("INCOMPLETE_SETTLEMENT_DATA"));
+    List<Alert> result = alerts.openAlerts(PROPERTY, LocalDate.of(2026, 2, 28));
+    assertThat(result)
+        .filteredOn(alert -> alert.type().equals("SETTLEMENT_DEADLINE"))
+        .extracting(Alert::level, Alert::title, Alert::message)
+        .containsExactly(
+            tuple(
+                AlertLevel.INFO,
+                "Betriebskostenabrechnung 2025",
+                "Frist nach § 556 Abs. 3 BGB endet am 31.12.2026. Status: NICHT ANGELEGT."));
+    assertThat(result).noneMatch(alert -> alert.type().equals("INCOMPLETE_SETTLEMENT_DATA"));
   }
 }
