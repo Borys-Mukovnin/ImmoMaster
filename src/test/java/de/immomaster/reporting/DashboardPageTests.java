@@ -25,6 +25,9 @@ import de.immomaster.masterdata.Address;
 import de.immomaster.masterdata.PropertyService;
 import de.immomaster.masterdata.PropertySummary;
 import de.immomaster.masterdata.UnitType;
+import de.immomaster.settlement.SettlementDeadline;
+import de.immomaster.settlement.SettlementDeadlineService;
+import de.immomaster.settlement.SettlementStatus;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
@@ -74,6 +77,7 @@ class DashboardPageTests {
   @MockitoBean PropertyService properties;
   @MockitoBean ArrearsService arrears;
   @MockitoBean OccupancyOverviewService occupancy;
+  @MockitoBean SettlementDeadlineService deadlines;
 
   @Test
   @DisplayName(
@@ -172,6 +176,37 @@ class DashboardPageTests {
     assertThat(html.indexOf("alert-critical")).isLessThan(html.indexOf("alert-warning"));
     assertThat(html.indexOf("alert-warning")).isLessThan(html.indexOf("alert-info"));
     assertThat(html).doesNotContain("NaN", "null", "Infinity");
+  }
+
+  @Test
+  @DisplayName("F-60: card 'Anstehende Termine' lists charge, deletion run and deadline by date")
+  void upcomingDates() throws Exception {
+    LocalDate march = LocalDate.of(2026, 3, 1);
+    when(dashboard.keyFigures(9001L, march)).thenReturn(t18(9001L));
+    when(deadlines.deadlines(9001L, DATE))
+        .thenReturn(
+            List.of(
+                new SettlementDeadline(
+                    9001L,
+                    2025,
+                    null,
+                    SettlementStatus.OPEN,
+                    LocalDate.of(2026, 12, 31),
+                    false,
+                    false)));
+
+    String html = page("/dashboard?propertyId=9001&referenceDate=2026-02-28", "CLERK");
+
+    assertThat(html)
+        .contains(">01.03.2026</th>", "Automatische Sollstellung März", "6 Verträge · 4.160,00 €")
+        .contains("Monatlicher Löschlauf", "Vorschlagsliste prüfen (3.7)")
+        .contains(">31.12.2026</th>", "Frist Betriebskostenabrechnung 2025", "§ 556 Abs. 3 BGB")
+        .doesNotContain("WVZ-Werte");
+    assertThat(html.indexOf("Automatische Sollstellung"))
+        .isLessThan(html.indexOf("Monatlicher Löschlauf"));
+    assertThat(html.indexOf("Monatlicher Löschlauf"))
+        .isLessThan(html.indexOf("Frist Betriebskostenabrechnung"));
+    verify(dashboard).keyFigures(9001L, march);
   }
 
   @Test

@@ -9,6 +9,7 @@ import de.immomaster.reporting.CashflowMonth;
 import de.immomaster.reporting.CashflowService;
 import de.immomaster.reporting.DashboardFigures;
 import de.immomaster.reporting.DashboardService;
+import de.immomaster.settlement.SettlementDeadlineService;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.LocalDate;
@@ -17,7 +18,10 @@ import java.time.YearMonth;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.function.LongFunction;
+import java.util.stream.Collectors;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.ContentDisposition;
@@ -49,6 +53,7 @@ class DashboardController {
   private final ArrearsService arrears;
   private final PropertyService properties;
   private final OccupancyOverviewService occupancy;
+  private final SettlementDeadlineService deadlines;
   private final Clock clock;
 
   DashboardController(
@@ -58,6 +63,7 @@ class DashboardController {
       ArrearsService arrears,
       PropertyService properties,
       OccupancyOverviewService occupancy,
+      SettlementDeadlineService deadlines,
       ObjectProvider<Clock> clock) {
     this.dashboard = dashboard;
     this.alerts = alerts;
@@ -65,6 +71,7 @@ class DashboardController {
     this.arrears = arrears;
     this.properties = properties;
     this.occupancy = occupancy;
+    this.deadlines = deadlines;
     this.clock = clock.getIfAvailable(() -> Clock.system(BERLIN));
   }
 
@@ -108,6 +115,7 @@ class DashboardController {
       model.addAttribute(
           "occupancy", OccupancyCard.of(occupancy.overview(scope.propertyId(), date)));
     }
+    addUpcomingDates(scope.propertyId(), date, model);
     return "reporting/dashboard";
   }
 
@@ -154,6 +162,29 @@ class DashboardController {
           .forEach(months::add);
     }
     model.addAttribute("rentChart", RentChart.of(months));
+  }
+
+  /**
+   * The card "Anstehende Termine" (figure 7). The charge figures are taken on the day of the next
+   * charge, so a lease that starts then is already counted. With all properties each deadline names
+   * its property.
+   */
+  private void addUpcomingDates(Long propertyId, LocalDate date, Model model) {
+    LocalDate nextCharge = date.withDayOfMonth(1).plusMonths(1);
+    LongFunction<String> names = null;
+    if (propertyId == null) {
+      Map<Long, String> byId =
+          properties.findAll().stream()
+              .collect(Collectors.toMap(PropertySummary::id, PropertySummary::name));
+      names = byId::get;
+    }
+    model.addAttribute(
+        "upcomingDates",
+        UpcomingDates.of(
+            date,
+            dashboard.keyFigures(propertyId, nextCharge),
+            deadlines.deadlines(propertyId, date),
+            names));
   }
 
   /** The chosen property; an unknown ID falls back to all properties. */
