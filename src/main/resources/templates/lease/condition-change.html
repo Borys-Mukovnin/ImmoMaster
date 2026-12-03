@@ -13,27 +13,40 @@
 
   <div th:if="${error}" class="alert alert-danger" role="alert">
     <span th:text="${error}">Fehler</span>
-    <a th:if="${reload != null}" th:href="@{/leases/{id}/conditions/new(id=${lease.id})}">Aktuellen Stand neu laden</a>
+    <a th:if="${reload != null}" th:href="@{/leases/{id}/conditions/new(id=${lease.id},validFrom=${form.validFrom})}">Aktuellen Stand neu laden</a>
   </div>
 
-  <p class="text-body-secondary">Die Felder zeigen die Konditionen, die am gewählten Tag gelten. Ändern Sie nur,
-    was sich ändert. Die bisherige Periode endet am Vortag und bleibt erhalten. Ein leeres Feld entfernt den
-    Betrag ab diesem Tag.</p>
+  <div class="alert alert-info" role="status" th:if="${dateHint}" th:text="${dateHint}">Hinweis</div>
+
+  <section class="card mb-4" aria-labelledby="day-heading">
+    <div class="card-body">
+      <h2 id="day-heading" class="h5">1. Gültig ab</h2>
+      <form method="get" class="row g-2 align-items-end" th:action="@{/leases/{id}/conditions/new(id=${lease.id})}">
+        <div class="col-auto">
+          <label for="day" class="form-label">Datum der Änderung</label>
+          <input type="date" id="day" name="validFrom" class="form-control" th:value="${form.validFrom}" required>
+        </div>
+        <div class="col-auto">
+          <button type="submit" class="btn btn-outline-primary">Konditionen dieses Tages laden</button>
+        </div>
+      </form>
+    </div>
+  </section>
+
+  <p class="text-body-secondary">Die Felder zeigen die Konditionen, die am
+    <strong th:text="${validFromText}">01.11.2025</strong> gelten. Ändern Sie nur, was sich ändert. Die bisherige
+    Periode endet am Vortag und bleibt erhalten. Ein leeres Feld entfernt den Betrag ab diesem Tag.</p>
 
   <section class="card mb-4" aria-labelledby="change-heading">
     <div class="card-body">
-      <h2 id="change-heading" class="h5">Neue Konditionen</h2>
+      <h2 id="change-heading" class="h5" th:text="|2. Neue Konditionen ab ${validFromText}|">2. Neue Konditionen</h2>
       <form method="post" th:object="${form}" novalidate
             th:action="@{/leases/{id}/conditions(id=${lease.id})}">
         <input type="hidden" th:field="*{version}">
         <div class="row g-3">
-          <div class="col-md-4">
-            <label for="validFrom" class="form-label">Gültig ab *</label>
-            <input type="date" id="validFrom" th:field="*{validFrom}" required class="form-control"
-                   th:errorclass="is-invalid" aria-describedby="validFrom-error">
+          <input type="hidden" th:field="*{validFrom}">
+          <div class="col-12" th:if="${#fields.hasErrors('validFrom')}">
             <div th:replace="~{layout/fragments :: fieldError('validFrom')}"></div>
-            <a class="small" th:href="@{/leases/{id}/conditions/new(id=${lease.id},validFrom=${form.validFrom})}">
-              Werte dieses Tages laden</a>
           </div>
           <div class="col-md-4">
             <label for="reason" class="form-label">Änderungsgrund *</label>
@@ -62,6 +75,7 @@
                    th:text="|Zusatzmiete ${u.value} (€)|">Zusatzmiete GA_12 (€)</label>
             <input type="text" th:id="|additionalRents${u.key}|" th:name="|additionalRents[${u.key}]|"
                    th:value="${form.additionalRents[u.key]}" inputmode="decimal" class="form-control"
+                   th:attr="aria-describedby=|additionalRents[${u.key}]-error|"
                    th:classappend="${#fields.hasErrors('additionalRents[__${u.key}__]')} ? 'is-invalid'">
             <div th:replace="~{layout/fragments :: fieldError(|additionalRents[${u.key}]|)}"></div>
           </div>

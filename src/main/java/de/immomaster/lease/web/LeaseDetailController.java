@@ -39,7 +39,6 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.dao.OptimisticLockingFailureException;
-import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Controller;
@@ -111,16 +110,20 @@ class LeaseDetailController {
   @GetMapping("/leases/{leaseId}/conditions/new")
   @PreAuthorize(WRITE_ROLES)
   String newChange(
-      @PathVariable long leaseId,
-      @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
-          LocalDate validFrom,
-      Model model) {
+      @PathVariable long leaseId, @RequestParam(required = false) String validFrom, Model model) {
     LeaseSummary lease = changeable(leaseId);
-    LocalDate day =
-        validFrom != null && lease.term().contains(validFrom) ? validFrom : today(lease);
+    LocalDate chosen = ConditionChangeForm.date(validFrom);
+    LocalDate day = chosen != null && lease.term().contains(chosen) ? chosen : today(lease);
     ConditionPeriodDetails period = periodOn(leases.conditionHistory(leaseId), day);
     if (period == null) {
       throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+    }
+    if (chosen != null && !chosen.equals(day)) {
+      model.addAttribute(
+          "dateHint",
+          "Das Datum liegt außerhalb der Vertragslaufzeit. Gezeigt werden die Konditionen vom "
+              + day.format(GERMAN_DATE)
+              + ".");
     }
     return renderForm(model, lease, ConditionChangeForm.of(period, version(leaseId), day));
   }
@@ -161,15 +164,14 @@ class LeaseDetailController {
   private String renderForm(Model model, LeaseSummary lease, ConditionChangeForm form) {
     Map<Long, String> unitLabels = addLeaseHeader(model, lease);
     // Additional rent only for units still rented from the chosen day (or already filled in).
+    LocalDate day = form.validFromDate();
+    model.addAttribute("validFromText", day == null ? "–" : day.format(GERMAN_DATE));
     Map<Long, String> formUnits = new LinkedHashMap<>();
     @SuppressWarnings("unchecked")
     Map<Long, DateRange> active = (Map<Long, DateRange>) model.getAttribute("unitRanges");
     unitLabels.forEach((id, label) -> {
       DateRange range = active.get(id);
-      boolean current =
-          form.getValidFrom() == null
-              || range.end() == null
-              || !range.end().isBefore(form.getValidFrom());
+      boolean current = day == null || range.end() == null || !range.end().isBefore(day);
       if (current || form.getAdditionalRents().containsKey(id)) {
         formUnits.put(id, label);
       }
@@ -314,7 +316,10 @@ class LeaseDetailController {
           euro(p.baseRent()),
           p.additionalRents().entrySet().stream()
               .sorted(Map.Entry.comparingByKey())
-              .map(e -> unitLabels.getOrDefault(e.getKey(), "Einheit") + ": " + euro(e.getValue()))
+              .map(e ->
+                  unitLabels.getOrDefault(e.getKey(), "Einheit " + e.getKey())
+                      + ": "
+                      + euro(e.getValue()))
               .toList(),
           p.prepayments().entrySet().stream()
               .sorted(Map.Entry.comparingByKey())

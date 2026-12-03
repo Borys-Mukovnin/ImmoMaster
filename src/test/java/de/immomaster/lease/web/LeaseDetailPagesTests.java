@@ -139,6 +139,62 @@ class LeaseDetailPagesTests {
     assertThat(history).hasSize(2);
     assertThat(history.get(1).baseRent()).isEqualTo(Money.of("385"));
     assertThat(history.get(1).prepayments()).hasSize(2);
+
+    mvc.perform(get("/leases/{id}", MIETER12).with(CLERK))
+        .andExpect(
+            content()
+                .string(
+                    allOf(
+                        containsString("01.01.2025 – 31.10.2025"),
+                        containsString("01.11.2025 – unbefristet"),
+                        containsString("360,00 €"),
+                        containsString("385,00 €"),
+                        containsString("Mieterhöhung"))));
+  }
+
+  @Test
+  @DisplayName("BR-09: amounts are read in German notation; a dot separates thousands")
+  void germanAmounts() throws Exception {
+    mvc.perform(change(version(), "1.200", "2")).andExpect(status().is3xxRedirection());
+    em.flush();
+    em.clear();
+    assertThat(leases.conditionHistory(MIETER12).get(1).baseRent()).isEqualTo(Money.of("1200"));
+
+    mvc.perform(change(version(), "1.234,56", "2")).andExpect(status().is3xxRedirection());
+    em.flush();
+    em.clear();
+    assertThat(leases.conditionHistory(MIETER12).get(1).baseRent()).isEqualTo(Money.of("1234.56"));
+  }
+
+  @Test
+  @DisplayName("BR-09: more than two decimals, exponents and negative amounts are field errors")
+  void malformedAmounts() throws Exception {
+    for (String amount : List.of("385,001", "1e3", "385.5", "-10,00")) {
+      mvc.perform(change(version(), amount, "2"))
+          .andExpect(status().isOk())
+          .andExpect(content().string(containsString("id=\"baseRent-error\"")))
+          .andExpect(content().string(containsString("is-invalid")));
+    }
+    assertThat(leases.conditionHistory(MIETER12)).hasSize(1);
+  }
+
+  @Test
+  @DisplayName("UC-05: a missing or unknown reason gets a German message")
+  void reasonRequired() throws Exception {
+    mvc.perform(change(version(), "385,00", "2").param("reason", "BOGUS"))
+        .andExpect(status().isOk())
+        .andExpect(content().string(containsString("Bitte den Grund der Änderung wählen.")));
+  }
+
+  @Test
+  @DisplayName("UC-05: a date outside the lease term loads the first day's values with a hint")
+  void dateOutsideTerm() throws Exception {
+    mvc.perform(
+            get("/leases/{id}/conditions/new", MIETER12)
+                .with(CLERK)
+                .param("validFrom", "2020-01-01"))
+        .andExpect(status().isOk())
+        .andExpect(content().string(containsString("außerhalb der Vertragslaufzeit")));
   }
 
   @Test
@@ -164,7 +220,7 @@ class LeaseDetailPagesTests {
   void unreadableAmount() throws Exception {
     mvc.perform(change(version(), "drei", "2"))
         .andExpect(status().isOk())
-        .andExpect(content().string(containsString("Bitte einen Betrag wie 385,00 eingeben.")));
+        .andExpect(content().string(containsString("Bitte einen Betrag wie 1.234,56 eingeben")));
   }
 
   @Test
@@ -182,7 +238,10 @@ class LeaseDetailPagesTests {
 
     mvc.perform(change(version(), "385,00", "2"))
         .andExpect(status().isOk())
-        .andExpect(content().string(containsString("alert-danger")));
+        .andExpect(content().string(containsString("durch eine freigegebene Abrechnung gesperrt")));
+    em.flush();
+    em.clear();
+    assertThat(leases.conditionHistory(MIETER12)).hasSize(1);
   }
 
   @Test

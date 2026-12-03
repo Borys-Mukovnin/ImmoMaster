@@ -54,6 +54,10 @@
             <dt class="col-sm-6">Zusatzmiete</dt>
             <dd class="col-sm-6" th:text="${a}">GA_12: 40,00 €</dd>
           </th:block>
+          <th:block th:each="v : ${current.prepayments}">
+            <dt class="col-sm-6 fw-normal" th:text="|Vorauszahlung ${#strings.substringBefore(v, ':')}|">Vorauszahlung Betriebskosten</dt>
+            <dd class="col-sm-6" th:text="${#strings.substringAfter(v, ': ')}">150,00 €</dd>
+          </th:block>
           <dt class="col-sm-6">Vorauszahlung gesamt</dt>
           <dd class="col-sm-6" th:text="${current.totalPrepayment}">240,00 €</dd>
           <dt class="col-sm-6">Warmmiete</dt>

@@ -7,10 +7,11 @@ import de.immomaster.lease.ConditionPeriodDetails;
 import de.immomaster.lease.RentComponentType;
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.format.DateTimeParseException;
 import java.util.EnumMap;
 import java.util.LinkedHashMap;
 import java.util.Map;
-import org.springframework.format.annotation.DateTimeFormat;
+import java.util.regex.Pattern;
 import org.springframework.validation.BindingResult;
 
 /**
@@ -23,10 +24,10 @@ public class ConditionChangeForm {
 
   private long version;
 
-  @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
-  private LocalDate validFrom;
+  /** ISO date from the hidden field; text so a bad value gets a German message, not Spring's. */
+  private String validFrom;
 
-  private ConditionChangeReason reason;
+  private String reason;
   private String baseRent;
   private String prepaymentOperating;
   private String prepaymentHeating;
@@ -38,7 +39,7 @@ public class ConditionChangeForm {
   static ConditionChangeForm of(ConditionPeriodDetails period, long version, LocalDate validFrom) {
     ConditionChangeForm form = new ConditionChangeForm();
     form.version = version;
-    form.validFrom = validFrom;
+    form.validFrom = validFrom.toString();
     form.baseRent = Amounts.input(period.baseRent());
     form.prepaymentOperating =
         Amounts.input(period.prepayments().get(RentComponentType.PREPAYMENT_OPERATING));
@@ -58,10 +59,17 @@ public class ConditionChangeForm {
    * {@code null}. Empty prepayments and additional rents are left out (the component is removed).
    */
   ConditionChangeData toData(BindingResult binding) {
-    if (validFrom == null && !binding.hasFieldErrors("validFrom")) {
+    LocalDate day = date(validFrom);
+    if (day == null) {
       binding.rejectValue("validFrom", "required", "Bitte das Datum „gültig ab“ angeben.");
     }
-    if (reason == null && !binding.hasFieldErrors("reason")) {
+    ConditionChangeReason why = null;
+    try {
+      why = reason == null || reason.isBlank() ? null : ConditionChangeReason.valueOf(reason);
+    } catch (IllegalArgumentException e) {
+      // unknown value: same message as none
+    }
+    if (why == null) {
       binding.rejectValue("reason", "required", "Bitte den Grund der Änderung wählen.");
     }
     Money base = Amounts.parse(baseRent, "baseRent", binding);
@@ -107,7 +115,23 @@ public class ConditionChangeForm {
     if (binding.hasErrors()) {
       return null;
     }
-    return new ConditionChangeData(validFrom, reason, base, additional, prepayments, household);
+    return new ConditionChangeData(day, why, base, additional, prepayments, household);
+  }
+
+  /** The chosen day, {@code null} if empty or not an ISO date. */
+  LocalDate validFromDate() {
+    return date(validFrom);
+  }
+
+  static LocalDate date(String text) {
+    if (text == null || text.isBlank()) {
+      return null;
+    }
+    try {
+      return LocalDate.parse(text.strip());
+    } catch (DateTimeParseException e) {
+      return null;
+    }
   }
 
   private static void put(
@@ -132,21 +156,28 @@ public class ConditionChangeForm {
       return amount == null ? "" : amount.amount().setScale(2).toPlainString().replace('.', ',');
     }
 
-    /** Parses "1.234,56", "385" or "385,5"; {@code null} if empty or unreadable (then an error). */
+    /** German notation only: "1.234,56", "1234,5", "385"; a dot is always a thousands separator. */
+    private static final Pattern GERMAN_AMOUNT =
+        Pattern.compile("-?(\\d{1,3}(\\.\\d{3})+|\\d+)(,\\d{1,2})?");
+
+    /** Parses an amount; {@code null} if empty or unreadable (then a field error). */
     static Money parse(String text, String field, BindingResult binding) {
       if (text == null || text.isBlank()) {
         return null;
       }
-      String plain = text.replace("€", "").replace(" ", "").strip();
-      if (plain.contains(",")) {
-        plain = plain.replace(".", "").replace(',', '.');
-      }
-      try {
-        return Money.of(new BigDecimal(plain));
-      } catch (NumberFormatException e) {
-        binding.rejectValue(field, "amount", "Bitte einen Betrag wie 385,00 eingeben.");
+      String plain = text.replace("€", "").replace(" ", "").replace("\u00a0", "").strip();
+      if (!GERMAN_AMOUNT.matcher(plain).matches()) {
+        binding.rejectValue(
+            field,
+            "amount",
+            "Bitte einen Betrag wie 1.234,56 eingeben (höchstens zwei Nachkommastellen).");
         return null;
       }
+      if (plain.startsWith("-")) {
+        binding.rejectValue(field, "amount", "Der Betrag darf nicht negativ sein.");
+        return null;
+      }
+      return Money.of(new BigDecimal(plain.replace(".", "").replace(',', '.')));
     }
   }
 
@@ -158,19 +189,19 @@ public class ConditionChangeForm {
     this.version = version;
   }
 
-  public LocalDate getValidFrom() {
+  public String getValidFrom() {
     return validFrom;
   }
 
-  public void setValidFrom(LocalDate validFrom) {
+  public void setValidFrom(String validFrom) {
     this.validFrom = validFrom;
   }
 
-  public ConditionChangeReason getReason() {
+  public String getReason() {
     return reason;
   }
 
-  public void setReason(ConditionChangeReason reason) {
+  public void setReason(String reason) {
     this.reason = reason;
   }
 
