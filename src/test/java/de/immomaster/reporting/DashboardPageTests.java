@@ -17,6 +17,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import de.immomaster.TestcontainersConfiguration;
 import de.immomaster.common.DateRange;
 import de.immomaster.common.Money;
+import de.immomaster.common.audit.AuditEvent;
 import de.immomaster.lease.OccupancyLease;
 import de.immomaster.lease.OccupancyOverviewService;
 import de.immomaster.lease.UnitOccupancy;
@@ -47,12 +48,15 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.context.event.ApplicationEvents;
+import org.springframework.test.context.event.RecordApplicationEvents;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
 /** F-60: dashboard page of figure 7 and its CSV export, with the services mocked. */
 @SpringBootTest
 @AutoConfigureMockMvc
+@RecordApplicationEvents
 @Import({TestcontainersConfiguration.class, DashboardPageTests.FixedClock.class})
 class DashboardPageTests {
 
@@ -72,6 +76,7 @@ class DashboardPageTests {
       new PropertySummary(9001L, "Fachinformatikerstraße 31", ADDRESS, true);
 
   @Autowired MockMvc mvc;
+  @Autowired ApplicationEvents events;
   @MockitoBean DashboardService dashboard;
   @MockitoBean AlertService alerts;
   @MockitoBean PropertyService properties;
@@ -331,6 +336,40 @@ class DashboardPageTests {
 
     String csv = new String(bytes, 3, bytes.length - 3, StandardCharsets.UTF_8);
     assertThat(csv.split("\r\n")).contains("Liegenschaft;'=1+1;");
+  }
+
+  @Test
+  @DisplayName("F-81: the key-figure export is logged with user, property and reference date")
+  void exportIsAudited() throws Exception {
+    when(dashboard.keyFigures(9001L, DATE)).thenReturn(t18(9001L));
+    mvc.perform(
+            get("/dashboard/export?propertyId=9001&referenceDate=2026-02-28")
+                .with(user("c").roles("CLERK")))
+        .andExpect(status().isOk());
+    mvc.perform(get("/dashboard/export").with(user("m").roles("MANAGEMENT")))
+        .andExpect(status().isOk());
+
+    assertThat(events.stream(AuditEvent.class))
+        .satisfiesExactly(
+            event -> {
+              assertThat(event.action()).isEqualTo("EXPORT_CREATED");
+              assertThat(event.objectType()).isEqualTo("DashboardFigures");
+              assertThat(event.objectId()).isEqualTo("9001");
+              assertThat(event.actor()).isEqualTo("c");
+              assertThat(event.details()).containsEntry("referenceDate", "2026-02-28");
+            },
+            event -> {
+              assertThat(event.objectId()).isNull();
+              assertThat(event.actor()).isEqualTo("m");
+              assertThat(event.details()).containsEntry("referenceDate", "2026-03-15");
+            });
+  }
+
+  @Test
+  @DisplayName("F-81: showing the dashboard is not an export and is not logged")
+  void pageIsNotAudited() throws Exception {
+    page("/dashboard?propertyId=9001&referenceDate=2026-02-28", "CLERK");
+    assertThat(events.stream(AuditEvent.class)).isEmpty();
   }
 
   @Test
