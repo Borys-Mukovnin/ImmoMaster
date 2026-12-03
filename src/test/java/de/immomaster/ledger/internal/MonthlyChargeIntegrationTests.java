@@ -30,7 +30,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * F-20 monthly charges on {@code ledger/monthly-charges.sql}. Committed, because the lease listener
  * runs after commit; every test uses its own lease and the data is removed after the class.
  */
-@SpringBootTest
+@SpringBootTest(properties = "immomaster.ledger.charges-from=2024-01")
 @Import(TestcontainersConfiguration.class)
 @RecordApplicationEvents
 @Sql(scripts = "/ledger/monthly-charges.sql", executionPhase = Sql.ExecutionPhase.BEFORE_TEST_CLASS)

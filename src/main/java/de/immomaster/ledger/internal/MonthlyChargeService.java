@@ -18,6 +18,7 @@ import java.util.Set;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -27,6 +28,9 @@ import org.springframework.transaction.annotation.Transactional;
  * idempotent: a month that already has MONTHLY charges for a lease is skipped, so the scheduler,
  * the lease listener and repeated runs only fill in what is missing (catch-up from the lease
  * start). Changes to months that already have charges are corrections (#12), not handled here.
+ *
+ * <p>Months before {@code immomaster.ledger.charges-from} get no charges: they were settled in the
+ * old Excel solution (decision 2026-12-03-ledger-charges-from-cut-over).
  */
 @Service
 class MonthlyChargeService {
@@ -42,6 +46,7 @@ class MonthlyChargeService {
   private final ApplicationEventPublisher events;
   private final LeaseLock lock;
   private final AllocationService allocation;
+  private final YearMonth chargesFrom;
   private final Clock clock;
 
   MonthlyChargeService(
@@ -50,12 +55,14 @@ class MonthlyChargeService {
       ApplicationEventPublisher events,
       LeaseLock lock,
       AllocationService allocation,
+      @Value("${immomaster.ledger.charges-from}") YearMonth chargesFrom,
       ObjectProvider<Clock> clock) {
     this.leases = leases;
     this.charges = charges;
     this.events = events;
     this.lock = lock;
     this.allocation = allocation;
+    this.chargesFrom = chargesFrom;
     this.clock = clock.getIfAvailable(() -> Clock.system(BERLIN));
   }
 
@@ -65,9 +72,9 @@ class MonthlyChargeService {
   }
 
   /**
-   * Creates the missing monthly charges of one lease from its start up to {@code upTo} (not beyond
-   * the lease end). Drafts and unknown leases get none. Publishes a {@link LedgerChangedEvent} per
-   * generated month.
+   * Creates the missing monthly charges of one lease from its start, but not before the cut-over
+   * month, up to {@code upTo} (not beyond the lease end). Drafts and unknown leases get none.
+   * Publishes a {@link LedgerChangedEvent} per generated month.
    *
    * @return the number of months generated
    */
@@ -90,9 +97,11 @@ class MonthlyChargeService {
         .forEach(d -> done.add(YearMonth.from(d)));
 
     int generated = 0;
-    for (YearMonth month = YearMonth.from(lease.startDate());
-        !month.isAfter(last);
-        month = month.plusMonths(1)) {
+    YearMonth first = YearMonth.from(lease.startDate());
+    if (first.isBefore(chargesFrom)) {
+      first = chargesFrom;
+    }
+    for (YearMonth month = first; !month.isAfter(last); month = month.plusMonths(1)) {
       if (done.contains(month)) {
         continue;
       }

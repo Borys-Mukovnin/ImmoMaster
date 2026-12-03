@@ -6,3 +6,7 @@ immomaster:
     # fills in missing months since the lease start, so a missed run or a failed lease is made up the next day.
     monthly-charges-cron: "0 0 1 * * *"
     monthly-charges-zone: Europe/Berlin
+    # First month with charges, for all leases. Earlier months were settled in the old Excel solution. 2025 is the
+    # first settlement year in ImmoMaster (T-09). Set it before the leases are entered or imported: lowering it
+    # later creates the charges of the added months, raising it removes none.
+    charges-from: "2025-01"
