@@ -151,7 +151,7 @@ class DegreeDayPageTests {
   @DisplayName("F-37: the edit form carries the CSRF token")
   void csrfToken() throws Exception {
     mvc.perform(get("/costs/degree-days").with(user("c").roles("CLERK")))
-        .andExpect(content().string(containsString("name=\"_csrf\"")));
+        .andExpect(content().string(PageMatchers.postFormWithCsrf("/costs/degree-days")));
   }
 
   @Test
