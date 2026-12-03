@@ -3,6 +3,7 @@ package de.immomaster.costs;
 import de.immomaster.common.Money;
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.Optional;
 
 /**
@@ -69,6 +70,63 @@ public interface FuelService {
       BigDecimal capacity,
       String determinationMethod,
       Money value);
+
+  /**
+   * Returns the deliveries of a year.
+   *
+   * @param propertyId the property
+   * @param year the calendar year of the delivery dates
+   * @return oldest first, in the order entered on the same day (FIFO, R-08)
+   */
+  List<FuelDeliveryDetails> deliveries(long propertyId, int year);
+
+  /**
+   * Returns the stock readings that matter for a year: from 31.12. of the previous year (the
+   * opening stock) to 31.12. of the year (the closing stock).
+   *
+   * @param propertyId the property
+   * @param year the settlement year
+   * @return ordered by reading date
+   */
+  List<FuelStockReadingDetails> stockReadings(long propertyId, int year);
+
+  /**
+   * Changes a delivery. The same checks as {@link #recordDelivery} apply, for the old and the new
+   * delivery date.
+   *
+   * @param id the delivery
+   * @param deliveryDate the delivery date
+   * @param supplier the supplier, may be null
+   * @param quantity the delivered quantity, &gt; 0, at most 3 decimal places
+   * @param unit the unit
+   * @param amount the invoice amount in whole cents, ≥ 0
+   * @param expectedVersion the version read before (F-85)
+   * @throws de.immomaster.common.period.SettlementPeriodLockedException if the old or new date or a
+   *     later day lies in a released settlement period (BR-08)
+   * @throws de.immomaster.common.error.BusinessException if the delivery does not exist or a value
+   *     is invalid
+   * @throws org.springframework.dao.OptimisticLockingFailureException if it was changed meanwhile
+   */
+  void updateDelivery(
+      long id,
+      LocalDate deliveryDate,
+      String supplier,
+      BigDecimal quantity,
+      String unit,
+      Money amount,
+      long expectedVersion);
+
+  /**
+   * Deletes a delivery.
+   *
+   * @param id the delivery
+   * @param expectedVersion the version read before (F-85)
+   * @throws de.immomaster.common.period.SettlementPeriodLockedException if its date or a later day
+   *     lies in a released settlement period (BR-08)
+   * @throws de.immomaster.common.error.BusinessException if the delivery does not exist
+   * @throws org.springframework.dao.OptimisticLockingFailureException if it was changed meanwhile
+   */
+  void deleteDelivery(long id, long expectedVersion);
 
   /**
    * Calculates the fuel costs of a year. Nothing is stored; the opening value is derived from the

@@ -391,7 +391,7 @@ final class Precheck {
     }
 
     String heating() {
-      return "/costs/heating?propertyId=" + propertyId + "&year=" + year;
+      return "/costs/heating?property=" + propertyId + "&year=" + year;
     }
 
     /** The occupancy overview of the property, which links to the leases. */

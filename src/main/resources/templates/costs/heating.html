@@ -1,16 +1,204 @@
 <!DOCTYPE html>
 <html lang="de" xmlns:th="http://www.thymeleaf.org"
+      xmlns:sec="http://www.thymeleaf.org/extras/spring-security"
       th:replace="~{layout/main :: page('Heizung &amp; Verbrauch', 'heating', ~{::crumbs}, ~{}, ~{::content})}">
 <body>
 <th:block th:fragment="crumbs">
   <li class="breadcrumb-item active" aria-current="page">Heizung &amp; Verbrauch</li>
 </th:block>
+<th:block th:fragment="actions">
+  <a class="btn btn-outline-primary" th:href="@{/costs/degree-days}">Gradtagtabelle</a>
+</th:block>
 <th:block th:fragment="content">
-  <div th:replace="~{layout/fragments :: pageHeader('Heizung &amp; Verbrauch', null, ~{})}"></div>
-  <ul>
-    <li><a th:href="@{/costs/degree-days}">Gradtagtabelle</a></li>
-  </ul>
-  <p class="alert alert-info">Brennstoff, CO2-Kosten und Verbrauchswerte sind noch in Arbeit.</p>
+  <th:block th:with="subtitle=${property != null} ? |${property.name} · Abrechnungsjahr ${year}| : null">
+    <div th:replace="~{layout/fragments :: pageHeader('Heizung &amp; Verbrauch', ${subtitle}, ~{::actions})}"></div>
+  </th:block>
+  <div th:replace="~{layout/fragments :: messages}"></div>
+
+  <form method="get" th:action="@{/costs/heating}" class="row g-2 align-items-end mb-3" aria-label="Auswahl">
+    <div class="col-auto">
+      <label for="property" class="form-label">Liegenschaft</label>
+      <select id="property" name="property" class="form-select">
+        <option th:each="p : ${properties}" th:value="${p.id}"
+                th:selected="${property != null and p.id == property.id}"
+                th:text="${p.active} ? ${p.name} : |${p.name} (deaktiviert)|">Musterstraße 1</option>
+      </select>
+    </div>
+    <div class="col-auto">
+      <label for="year" class="form-label">Abrechnungsjahr</label>
+      <input type="number" id="year" name="year" min="2000" max="2100" step="1" class="form-control"
+             th:value="${year}">
+    </div>
+    <div class="col-auto">
+      <button type="submit" class="btn btn-outline-primary">Anzeigen</button>
+    </div>
+  </form>
+
+  <p class="alert alert-info" th:if="${properties.isEmpty()}">Es sind noch keine Liegenschaften erfasst.</p>
+
+  <th:block th:if="${property != null}">
+    <!-- F-33: fuel -->
+    <section class="mb-4" aria-labelledby="fuel-heading">
+      <h2 id="fuel-heading" class="h4">Brennstoff</h2>
+
+      <h3 class="h6">Lieferungen</h3>
+      <table class="table table-striped app-table">
+        <thead>
+        <tr>
+          <th>Lieferdatum</th><th>Lieferant</th><th class="text-end">Menge</th><th class="text-end">Betrag</th>
+          <th sec:authorize="hasAnyRole('ADMIN','CLERK')"><span class="visually-hidden">Aktionen</span></th>
+        </tr>
+        </thead>
+        <tbody>
+        <tr th:if="${deliveries.isEmpty()}">
+          <td colspan="5" th:text="|Für ${year} sind keine Lieferungen erfasst.|">Keine Lieferungen</td>
+        </tr>
+        <tr th:each="d : ${deliveries}">
+          <td th:text="${d.date}">10.03.2025</td>
+          <td th:text="${d.supplier}">Pellets GmbH</td>
+          <td class="text-end" th:text="${d.quantity}">8.800 kg</td>
+          <td class="text-end" th:text="${d.amount}">2.587,20 €</td>
+          <td sec:authorize="hasAnyRole('ADMIN','CLERK')" class="text-end text-nowrap">
+            <a class="btn btn-sm btn-outline-primary"
+               th:href="@{/costs/heating(property=${property.id},year=${year},delivery=${d.id})}">Bearbeiten</a>
+            <form method="post" class="d-inline" th:action="@{/costs/heating/deliveries/{id}/delete(id=${d.id})}"
+                  data-confirm="Lieferung löschen?">
+              <input type="hidden" name="property" th:value="${property.id}">
+              <input type="hidden" name="year" th:value="${year}">
+              <input type="hidden" name="version" th:value="${d.version}">
+              <button type="submit" class="btn btn-sm btn-outline-danger">Löschen</button>
+            </form>
+          </td>
+        </tr>
+        </tbody>
+      </table>
+
+      <form sec:authorize="hasAnyRole('ADMIN','CLERK')" method="post" th:action="@{/costs/heating/deliveries}"
+            th:object="${deliveryForm}" class="row g-2 align-items-end mb-4" aria-label="Lieferung">
+        <input type="hidden" name="property" th:value="${property.id}">
+        <input type="hidden" name="year" th:value="${year}">
+        <input type="hidden" th:field="*{id}">
+        <input type="hidden" th:field="*{version}">
+        <div class="col-auto">
+          <label for="deliveryDate" class="form-label">Lieferdatum</label>
+          <input type="date" class="form-control" th:field="*{date}" th:id="deliveryDate" required>
+        </div>
+        <div class="col-auto">
+          <label for="supplier" class="form-label">Lieferant</label>
+          <input type="text" class="form-control" maxlength="200" th:field="*{supplier}">
+        </div>
+        <div class="col-auto">
+          <label for="deliveryQuantity" class="form-label">Menge</label>
+          <input type="text" inputmode="decimal" class="form-control" th:field="*{quantity}"
+                 th:id="deliveryQuantity" required>
+        </div>
+        <div class="col-auto">
+          <label for="unit" class="form-label">Einheit</label>
+          <input type="text" class="form-control" maxlength="20" size="4" th:field="*{unit}" required>
+        </div>
+        <div class="col-auto">
+          <label for="amount" class="form-label">Betrag (€)</label>
+          <input type="text" inputmode="decimal" class="form-control" th:field="*{amount}" required>
+        </div>
+        <div class="col-auto">
+          <button type="submit" class="btn btn-primary"
+                  th:text="*{id} == null ? 'Lieferung hinzufügen' : 'Lieferung speichern'">Lieferung hinzufügen</button>
+          <a class="btn btn-outline-secondary" th:if="*{id} != null"
+             th:href="@{/costs/heating(property=${property.id},year=${year})}">Abbrechen</a>
+        </div>
+      </form>
+
+      <h3 class="h6">Bestandsablesungen</h3>
+      <table class="table table-striped app-table">
+        <thead>
+        <tr>
+          <th>Stichtag</th><th class="text-end">Bestand</th><th class="text-end">Lagerkapazität</th>
+          <th>Ermittlung</th><th class="text-end">Wert</th>
+        </tr>
+        </thead>
+        <tbody>
+        <tr th:if="${readings.isEmpty()}">
+          <td colspan="5" th:text="|Zum 31.12.${year - 1} und 31.12.${year} sind keine Bestände erfasst.|">Keine</td>
+        </tr>
+        <tr th:each="r : ${readings}">
+          <td th:text="${r.date}">31.12.2025</td>
+          <td class="text-end" th:text="${r.quantity}">11.065</td>
+          <td class="text-end" th:text="${r.capacity}">20.000</td>
+          <td th:text="${r.method}">MESSUNG</td>
+          <td class="text-end" th:text="${r.value}"></td>
+        </tr>
+        </tbody>
+      </table>
+
+      <form sec:authorize="hasAnyRole('ADMIN','CLERK')" method="post" th:action="@{/costs/heating/stock-readings}"
+            th:object="${readingForm}" class="row g-2 align-items-end mb-4" aria-label="Bestandsablesung">
+        <input type="hidden" name="property" th:value="${property.id}">
+        <input type="hidden" name="year" th:value="${year}">
+        <div class="col-auto">
+          <label for="readingDate" class="form-label">Stichtag</label>
+          <input type="date" class="form-control" th:field="*{date}" th:id="readingDate" required>
+        </div>
+        <div class="col-auto">
+          <label for="readingQuantity" class="form-label">Bestand</label>
+          <input type="text" inputmode="decimal" class="form-control" th:field="*{quantity}"
+                 th:id="readingQuantity" required>
+        </div>
+        <div class="col-auto">
+          <label for="capacity" class="form-label">Lagerkapazität</label>
+          <input type="text" inputmode="decimal" class="form-control" th:field="*{capacity}">
+        </div>
+        <div class="col-auto">
+          <label for="method" class="form-label">Ermittlung</label>
+          <input type="text" class="form-control" maxlength="30" th:field="*{method}">
+        </div>
+        <div class="col-auto">
+          <label for="value" class="form-label">Wert (€)</label>
+          <input type="text" inputmode="decimal" class="form-control" th:field="*{value}"
+                 aria-describedby="value-help">
+        </div>
+        <div class="col-auto">
+          <button type="submit" class="btn btn-primary">Bestand speichern</button>
+        </div>
+        <div class="col-12 form-text" id="value-help">
+          Ein Wert wird nur für den ersten Anfangsbestand erfasst; spätere Werte ergeben sich aus der
+          FIFO-Bewertung. Eine Ablesung zum selben Stichtag wird ersetzt.
+        </div>
+      </form>
+
+      <h3 class="h6">Brennstoffkosten <span th:text="${year}">2025</span> (FIFO)</h3>
+      <p class="alert alert-warning" th:if="${fuelError != null}" th:text="${fuelError}">Ablesung fehlt</p>
+      <p th:if="${fuelError == null and fuelCosts == null}">Für dieses Jahr sind keine Brennstoffdaten erfasst.</p>
+      <table class="table table-sm app-table w-auto" th:if="${fuelCosts != null}" aria-label="Brennstoffkosten">
+        <tbody>
+        <tr th:each="l, s : ${fuelCosts}" th:classappend="${s.last} ? 'fw-semibold'">
+          <th scope="row" class="fw-normal" th:text="${l.label}">Verbrauch</th>
+          <td class="text-end" th:text="${l.value}">7.176</td>
+        </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <!-- F-34: heating cost split, read-only -->
+    <section class="mb-4" aria-labelledby="heating-heading">
+      <h2 id="heating-heading" class="h4">Heizkostenaufteilung</h2>
+      <p class="alert alert-warning" th:if="${heatingError != null}" th:text="${heatingError}">Fehler</p>
+      <p th:if="${heatingError == null and heating == null}">
+        Für dieses Jahr gibt es weder Brennstoffdaten noch Heiznebenkosten.</p>
+      <table class="table table-sm app-table w-auto" th:if="${heating != null}" aria-label="Heizkostenaufteilung">
+        <tbody>
+        <tr th:each="l : ${heating}">
+          <th scope="row" class="fw-normal" th:text="${l.label}">Heizkosten (H)</th>
+          <td class="text-end" th:text="${l.value}">2.689,53 €</td>
+        </tr>
+        </tbody>
+      </table>
+      <p class="form-text">
+        Den Verbrauchsanteil und den Schlüssel der Grundkosten pflegen Sie in den Stammdaten der
+        <a th:href="@{/properties}">Liegenschaft</a>. Heiznebenkosten sind die Kostenpositionen mit einer
+        Kostenart „Heizkosten“ unter <a th:href="@{/costs(property=${property.id},year=${year})}">Kosten &amp; Belege</a>.
+      </p>
+    </section>
+  </th:block>
 </th:block>
 </body>
 </html>

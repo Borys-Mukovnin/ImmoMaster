@@ -16,7 +16,9 @@ import de.immomaster.common.period.SettlementLock;
 import de.immomaster.common.period.SettlementPeriodLockedException;
 import de.immomaster.costs.CostDataChangedEvent;
 import de.immomaster.costs.FuelCosts;
+import de.immomaster.costs.FuelDeliveryDetails;
 import de.immomaster.costs.FuelService;
+import de.immomaster.costs.FuelStockReadingDetails;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import org.junit.jupiter.api.BeforeEach;
@@ -26,6 +28,7 @@ import org.mockito.Mockito;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.test.context.support.WithMockUser;
@@ -271,5 +274,108 @@ class FuelServiceTests {
     assertThatThrownBy(
             () -> fuel.recordStockReading(propertyId, d("2025-12-31"), bd("1"), null, null, null))
         .isInstanceOf(AccessDeniedException.class);
+  }
+
+  @Test
+  @DisplayName("F-33: deliveries and the stock readings of a year are listed for the page")
+  void listsDeliveriesAndReadings() {
+    recordReferenceYear();
+    fuel.recordStockReading(propertyId, d("2026-12-31"), bd("5000"), null, null, null);
+
+    assertThat(fuel.deliveries(propertyId, 2025))
+        .singleElement()
+        .satisfies(delivery -> {
+          assertThat(delivery.deliveryDate()).isEqualTo(d("2025-03-10"));
+          assertThat(delivery.supplier()).isEqualTo("Pellets GmbH");
+          assertThat(delivery.quantity()).isEqualByComparingTo("8800");
+          assertThat(delivery.amount()).isEqualTo(Money.of("2587.20"));
+        });
+    assertThat(fuel.deliveries(propertyId, 2026)).isEmpty();
+    assertThat(fuel.stockReadings(propertyId, 2025))
+        .extracting(FuelStockReadingDetails::readingDate)
+        .containsExactly(d("2024-12-31"), d("2025-12-31"));
+    assertThat(fuel.stockReadings(propertyId, 2025).getFirst().stockValue())
+        .isEqualTo(Money.of("2862.23"));
+  }
+
+  @Test
+  @DisplayName("F-33/F-85: a delivery is changed with its version and the costs follow")
+  void updateDelivery() {
+    recordReferenceYear();
+    FuelDeliveryDetails delivery = fuel.deliveries(propertyId, 2025).getFirst();
+
+    fuel.updateDelivery(
+        delivery.id(),
+        d("2025-03-11"),
+        null,
+        bd("8800"),
+        "kg",
+        Money.of("2687.20"),
+        delivery.version());
+
+    FuelDeliveryDetails changed = fuel.deliveries(propertyId, 2025).getFirst();
+    assertThat(changed.deliveryDate()).isEqualTo(d("2025-03-11"));
+    assertThat(changed.supplier()).isNull();
+    assertThat(fuel.fuelCosts(propertyId, 2025).orElseThrow().deliveredAmount())
+        .isEqualTo(Money.of("2687.20"));
+    assertThatThrownBy(() ->
+            fuel.updateDelivery(
+                delivery.id(),
+                d("2025-03-11"),
+                null,
+                bd("1"),
+                "kg",
+                Money.ZERO,
+                delivery.version() - 1))
+        .isInstanceOf(OptimisticLockingFailureException.class);
+    assertThatThrownBy(() ->
+            fuel.updateDelivery(
+                delivery.id(),
+                d("2025-03-11"),
+                null,
+                bd("0"),
+                "kg",
+                Money.ZERO,
+                fuel.deliveries(propertyId, 2025).getFirst().version()))
+        .isInstanceOf(BusinessException.class);
+  }
+
+  @Test
+  @DisplayName("F-33: a delivery is deleted and the change is announced")
+  void deleteDelivery() {
+    recordReferenceYear();
+    FuelDeliveryDetails delivery = fuel.deliveries(propertyId, 2025).getFirst();
+
+    fuel.deleteDelivery(delivery.id(), delivery.version());
+
+    assertThat(fuel.deliveries(propertyId, 2025)).isEmpty();
+    assertThat(events.stream(CostDataChangedEvent.class))
+        .contains(new CostDataChangedEvent(propertyId, 2025));
+    assertThatThrownBy(() -> fuel.deleteDelivery(delivery.id(), delivery.version()))
+        .isInstanceOf(BusinessException.class)
+        .hasMessage("Die Lieferung wurde nicht gefunden.");
+  }
+
+  @Test
+  @DisplayName("BR-08: changing or deleting a delivery in a released year is refused")
+  void lockedDeliveryChange() {
+    recordReferenceYear();
+    FuelDeliveryDetails delivery = fuel.deliveries(propertyId, 2025).getFirst();
+    Mockito.doReturn(true)
+        .when(lock)
+        .isLocked(eq(propertyId), argThat((DateRange r) -> r.contains(d("2025-06-01"))));
+
+    assertThatThrownBy(() ->
+            fuel.updateDelivery(
+                delivery.id(),
+                d("2026-03-11"),
+                null,
+                bd("1"),
+                "kg",
+                Money.ZERO,
+                delivery.version()))
+        .isInstanceOf(SettlementPeriodLockedException.class);
+    assertThatThrownBy(() -> fuel.deleteDelivery(delivery.id(), delivery.version()))
+        .isInstanceOf(SettlementPeriodLockedException.class);
   }
 }

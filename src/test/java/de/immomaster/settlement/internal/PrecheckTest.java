@@ -17,7 +17,9 @@ import de.immomaster.costs.CostItemSummary;
 import de.immomaster.costs.CostService;
 import de.immomaster.costs.DegreeDayTable;
 import de.immomaster.costs.FuelCosts;
+import de.immomaster.costs.FuelDeliveryDetails;
 import de.immomaster.costs.FuelService;
+import de.immomaster.costs.FuelStockReadingDetails;
 import de.immomaster.costs.HeatingCostSplit;
 import de.immomaster.costs.InMemoryCostService;
 import de.immomaster.lease.ConditionPeriodSummary;
@@ -216,7 +218,7 @@ class PrecheckTest {
           assertThat(i.status()).isEqualTo(PrecheckStatus.ERROR);
           assertThat(i.message())
               .isEqualTo("Für den Leerstand der Einheit W2 fehlt der Verbrauchswert (KW).");
-          assertThat(i.correctionLink()).isEqualTo("/costs/heating?propertyId=1&year=2025");
+          assertThat(i.correctionLink()).isEqualTo("/costs/heating?property=1&year=2025");
           assertThat(i.key()).isEqualTo("CONSUMPTION_READINGS:KW:vacancy:12");
         });
   }
@@ -640,6 +642,27 @@ class PrecheckTest {
     @Override
     public long recordStockReading(
         long propertyId, LocalDate date, BigDecimal q, BigDecimal c, String m, Money v) {
+      throw new UnsupportedOperationException();
+    }
+
+    @Override
+    public List<FuelDeliveryDetails> deliveries(long propertyId, int year) {
+      throw new UnsupportedOperationException();
+    }
+
+    @Override
+    public List<FuelStockReadingDetails> stockReadings(long propertyId, int year) {
+      throw new UnsupportedOperationException();
+    }
+
+    @Override
+    public void updateDelivery(
+        long id, LocalDate date, String supplier, BigDecimal q, String unit, Money a, long v) {
+      throw new UnsupportedOperationException();
+    }
+
+    @Override
+    public void deleteDelivery(long id, long expectedVersion) {
       throw new UnsupportedOperationException();
     }
 

@@ -53,12 +53,26 @@ public class FuelDelivery extends CostsEntity {
       String unit,
       Money amount) {
     this.propertyId = propertyId;
-    this.deliveryDate = Objects.requireNonNull(deliveryDate, "deliveryDate");
-    this.supplier = supplier;
+    change(deliveryDate, supplier, quantity, unit, amount);
+  }
+
+  /**
+   * Replaces the values of the delivery.
+   *
+   * @param deliveryDate the delivery date
+   * @param supplier the supplier, may be null
+   * @param quantity the delivered quantity, greater than 0
+   * @param unit the unit, e.g. "kg" or "l"
+   * @param amount the invoice amount, at least 0
+   */
+  public void change(
+      LocalDate deliveryDate, String supplier, BigDecimal quantity, String unit, Money amount) {
     Objects.requireNonNull(quantity, "quantity");
     if (quantity.signum() <= 0) {
       throw new IllegalArgumentException("quantity must be > 0: " + quantity);
     }
+    this.deliveryDate = Objects.requireNonNull(deliveryDate, "deliveryDate");
+    this.supplier = supplier;
     this.quantity = quantity;
     this.unit = Objects.requireNonNull(unit, "unit");
     this.amount = requireNonNegativeCents(amount, "amount");

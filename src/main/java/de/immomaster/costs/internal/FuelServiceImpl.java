@@ -5,13 +5,16 @@ import de.immomaster.common.Money;
 import de.immomaster.common.error.BusinessException;
 import de.immomaster.common.period.SettlementLock;
 import de.immomaster.costs.FuelCosts;
+import de.immomaster.costs.FuelDeliveryDetails;
 import de.immomaster.costs.FuelService;
+import de.immomaster.costs.FuelStockReadingDetails;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.MonthDay;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -27,8 +30,7 @@ import org.springframework.transaction.annotation.Transactional;
  */
 @Service
 // Reads: the settlement shows a failed fuel calculation in its pre-check (F-41), so the exception
-// must
-// not mark the caller's transaction rollback-only. Writes declare their own @Transactional.
+// must not mark the caller's transaction rollback-only. Writes declare their own @Transactional.
 @Transactional(readOnly = true, noRollbackFor = BusinessException.class)
 class FuelServiceImpl implements FuelService {
 
@@ -62,6 +64,91 @@ class FuelServiceImpl implements FuelService {
       BigDecimal quantity,
       String unit,
       Money amount) {
+    validateDelivery(propertyId, deliveryDate, quantity, unit, amount);
+    FuelDelivery delivery =
+        deliveries.save(
+            new FuelDelivery(
+                propertyId, deliveryDate, supplier, quantity, unit, centsOnly(amount)));
+    publishFrom(propertyId, deliveryDate.getYear());
+    return delivery.getId();
+  }
+
+  @Override
+  public List<FuelDeliveryDetails> deliveries(long propertyId, int year) {
+    return deliveriesOf(propertyId, year).stream()
+        .map(d ->
+            new FuelDeliveryDetails(
+                d.getId(),
+                d.getPropertyId(),
+                d.getDeliveryDate(),
+                d.getSupplier(),
+                d.getQuantity(),
+                d.getUnit(),
+                d.getAmount(),
+                d.getVersion()))
+        .toList();
+  }
+
+  @Override
+  public List<FuelStockReadingDetails> stockReadings(long propertyId, int year) {
+    LocalDate from = YEAR_END.atYear(year - 1);
+    LocalDate to = YEAR_END.atYear(year);
+    return readings.findByPropertyIdOrderByReadingDateAsc(propertyId).stream()
+        .filter(r -> !r.getReadingDate().isBefore(from) && !r.getReadingDate().isAfter(to))
+        .map(r ->
+            new FuelStockReadingDetails(
+                r.getId(),
+                r.getPropertyId(),
+                r.getReadingDate(),
+                r.getQuantity(),
+                r.getCapacity(),
+                r.getDeterminationMethod(),
+                r.getStockValue()))
+        .toList();
+  }
+
+  @Override
+  @Transactional
+  @PreAuthorize(WRITE_ROLES)
+  public void updateDelivery(
+      long id,
+      LocalDate deliveryDate,
+      String supplier,
+      BigDecimal quantity,
+      String unit,
+      Money amount,
+      long expectedVersion) {
+    FuelDelivery delivery = loadDelivery(id, expectedVersion);
+    LocalDate oldDate = delivery.getDeliveryDate();
+    assertFromDateNotLocked(delivery.getPropertyId(), oldDate);
+    validateDelivery(delivery.getPropertyId(), deliveryDate, quantity, unit, amount);
+    delivery.change(deliveryDate, supplier, quantity, unit, centsOnly(amount));
+    publishFrom(delivery.getPropertyId(), Math.min(oldDate.getYear(), deliveryDate.getYear()));
+  }
+
+  @Override
+  @Transactional
+  @PreAuthorize(WRITE_ROLES)
+  public void deleteDelivery(long id, long expectedVersion) {
+    FuelDelivery delivery = loadDelivery(id, expectedVersion);
+    assertFromDateNotLocked(delivery.getPropertyId(), delivery.getDeliveryDate());
+    deliveries.delete(delivery);
+    publishFrom(delivery.getPropertyId(), delivery.getDeliveryDate().getYear());
+  }
+
+  private FuelDelivery loadDelivery(long id, long expectedVersion) {
+    FuelDelivery delivery =
+        deliveries
+            .findById(id)
+            .orElseThrow(() -> new BusinessException("Die Lieferung wurde nicht gefunden."));
+    if (delivery.getVersion() != expectedVersion) {
+      throw new OptimisticLockingFailureException("fuel delivery " + id + " was changed meanwhile");
+    }
+    return delivery;
+  }
+
+  private void validateDelivery(
+      long propertyId, LocalDate deliveryDate, BigDecimal quantity, String unit, Money amount) {
     if (deliveryDate == null) {
       throw new BusinessException("Bitte das Lieferdatum angeben.");
     }
@@ -76,12 +163,6 @@ class FuelServiceImpl implements FuelService {
     if (unit == null || unit.isBlank()) {
       throw new BusinessException("Bitte die Einheit der Liefermenge angeben.");
     }
-    FuelDelivery delivery =
-        deliveries.save(
-            new FuelDelivery(
-                propertyId, deliveryDate, supplier, quantity, unit, centsOnly(amount)));
-    publishFrom(propertyId, deliveryDate.getYear());
-    return delivery.getId();
   }
 
   @Override
