@@ -122,6 +122,30 @@ class LeaseWizardFormTest {
   }
 
   @Test
+  @DisplayName("BR-11: an end date with „unbefristeter Vertrag“ ticked is not dropped silently")
+  void endDateWhileOpenEnded() {
+    LeaseWizardForm form = complete();
+    form.setEndDate("2026-11-30");
+    BindingResult binding = new BeanPropertyBindingResult(form, "form");
+
+    form.toData(binding, 1, true);
+
+    assertThat(message(binding, "endDate")).contains("nicht beides");
+  }
+
+  @Test
+  @DisplayName("3.5: German dates also reach the side panels")
+  void germanDatesForPanels() {
+    LeaseWizardForm form = complete();
+    form.setStartDate("01.12.2025");
+    form.setOpenEnded(false);
+    form.setEndDate("30.11.2026");
+
+    assertThat(form.startDateOrNull()).isEqualTo(LocalDate.of(2025, 12, 1));
+    assertThat(form.endDateOrNull()).isEqualTo(LocalDate.of(2026, 11, 30));
+  }
+
+  @Test
   @DisplayName("F-10: a draft may be incomplete; later steps are left out")
   void draftMayBeIncomplete() {
     LeaseWizardForm form = new LeaseWizardForm();

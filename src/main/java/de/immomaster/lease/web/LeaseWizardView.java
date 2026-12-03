@@ -98,7 +98,7 @@ class LeaseWizardView {
       String to) {}
 
   /** The figures of the summary (UC-04 step 8, F-11 derived values). */
-  record Figures(Money prepayments, Money grossRent, String rentPerSquareMetre) {}
+  record Figures(Money baseRent, Money prepayments, Money grossRent, String rentPerSquareMetre) {}
 
   /** What the confirmation after creating shows (UC-04 step 8). */
   record Created(
@@ -366,7 +366,11 @@ class LeaseWizardView {
             ? null
             : format(baseRent.amount().divide(area, AREA_SCALE, RoundingMode.HALF_UP), 2, 2)
                 + " €/m²";
-    return new Figures(prepaymentTotal.rounded(), gross.rounded(), perSquareMetre);
+    return new Figures(
+        baseRent == null ? null : baseRent.rounded(),
+        prepaymentTotal.rounded(),
+        gross.rounded(),
+        perSquareMetre);
   }
 
   static String format(BigDecimal value, int minDecimals, int maxDecimals) {

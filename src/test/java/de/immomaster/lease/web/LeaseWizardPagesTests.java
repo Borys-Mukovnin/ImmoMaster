@@ -1,6 +1,9 @@
 package de.immomaster.lease.web;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -8,6 +11,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import de.immomaster.TestcontainersConfiguration;
+import de.immomaster.common.DateRange;
 import de.immomaster.common.period.SettlementLock;
 import java.nio.charset.StandardCharsets;
 import java.util.LinkedHashMap;
@@ -112,7 +116,12 @@ class LeaseWizardPagesTests {
         .contains("3 Monate (§ 573c BGB)", "unbefristeter Vertrag", "Bemerkung");
 
     Map<String, String> fields = residentialBeforeOccupant();
-    assertThat(page(step(1, "next", fields))).contains("Schritt 2 von 4", "Person suchen");
+    fields.put("leaseNumber", "");
+    assertThat(page(step(1, "next", fields)))
+        .contains("Schritt 2 von 4", "Person suchen")
+        .as("no draft yet")
+        .doesNotContain("· Entwurf");
+    fields.remove("leaseNumber");
 
     assertThat(page(step(2, "search", fields).param("personQuery", "Anlege")))
         .contains("Anna Anlegemieterin", "Bernd Anlegemieter", "hinzufügen");
@@ -247,7 +256,7 @@ class LeaseWizardPagesTests {
     Map<String, String> fields = residentialBeforeOccupant();
     MvcResult saved = mvc.perform(step(2, "saveDraft", fields)).andReturn();
     String location = saved.getResponse().getRedirectedUrl();
-    assertThat(location).startsWith(NEW + "?draft=").endsWith("&step=2");
+    assertThat(location).startsWith(NEW + "?draft=").endsWith("&step=2&propertyId=8701");
     long draftId =
         jdbc.queryForObject(
             "SELECT id FROM lease WHERE lease_number = 'V-2025-014' AND draft", Long.class);
@@ -297,5 +306,54 @@ class LeaseWizardPagesTests {
   void csrfRequired() throws Exception {
     mvc.perform(post(NEW).with(user("clerk").roles("CLERK")).param("action", "next"))
         .andExpect(status().isForbidden());
+  }
+
+  @Test
+  @DisplayName(
+      "F-16, UC-04 7a: a conflict that only appears when creating leads back to step 1 with the unit marked")
+  void conflictAtCreate() throws Exception {
+    Map<String, String> fields = withPartyAndConditions(residentialBeforeOccupant());
+    // another user books EG_L for the same months in the meantime
+    jdbc.update(
+        "INSERT INTO lease (id, lease_number, lease_type, start_date, end_date, draft)"
+            + " OVERRIDING SYSTEM VALUE VALUES (8739, 'V-2025-099', 'RESIDENTIAL', '2025-02-01',"
+            + " '2025-05-31', FALSE)");
+    jdbc.update(
+        "INSERT INTO lease_unit (lease_id, rental_unit_id, share, valid_from, valid_to)"
+            + " VALUES (8739, 8711, 1, '2025-02-01', '2025-05-31')");
+
+    assertThat(page(step(4, "create", fields)))
+        .contains("Schritt 1 von 4", "Die Einheit ist im gewählten Zeitraum bereits belegt.")
+        .contains("V-2025-099", "Belegung EG_L", "planned conflict");
+    assertThat(leaseCount()).isEqualTo(4);
+  }
+
+  @Test
+  @DisplayName(
+      "BR-08, F-85: finishing a draft whose term is locked keeps the draft unchanged and the form usable")
+  void draftFinishRejectedLeavesDraftUnchanged() throws Exception {
+    Map<String, String> fields = residentialBeforeOccupant();
+    mvc.perform(step(2, "saveDraft", fields)).andReturn();
+    Map<String, Object> stored =
+        jdbc.queryForMap("SELECT id, version FROM lease WHERE lease_number = 'V-2025-014'");
+    when(lock.isLocked(eq(8701L), any(DateRange.class))).thenReturn(true);
+
+    withPartyAndConditions(fields);
+    fields.put("draftId", stored.get("id").toString());
+    fields.put("version", stored.get("version").toString());
+    String page = page(step(4, "create", fields));
+
+    assertThat(page).contains("Schritt 4 von 4", "freigegebene Abrechnung gesperrt");
+    assertThat(page).contains("name=\"version\" value=\"" + stored.get("version") + "\"");
+    assertThat(jdbc.queryForMap("SELECT version, draft FROM lease WHERE id = ?", stored.get("id")))
+        .containsEntry("version", stored.get("version"))
+        .containsEntry("draft", true);
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT count(*) FROM lease_party WHERE lease_id = ?",
+                Integer.class,
+                stored.get("id")))
+        .as("the draft was not overwritten")
+        .isZero();
   }
 }

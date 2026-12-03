@@ -204,6 +204,13 @@ public class LeaseWizardForm {
     if (start == null && required && !binding.hasFieldErrors("startDate")) {
       reject(binding, "startDate", "Bitte den Mietbeginn angeben.");
     }
+    if (openEnded && endDate != null && !endDate.isBlank()) {
+      reject(
+          binding,
+          "endDate",
+          "Bitte entweder ein Mietende angeben oder „unbefristeter Vertrag“ ankreuzen, nicht"
+              + " beides.");
+    }
     LocalDate end = openEnded ? null : parseDate(endDate, "endDate", binding);
     if (!openEnded && end == null && required && !binding.hasFieldErrors("endDate")) {
       reject(
@@ -414,8 +421,16 @@ public class LeaseWizardForm {
 
   /** The start date if it is valid, for the side panels; otherwise {@code null}. */
   LocalDate startDateOrNull() {
+    return lenientDate(startDate);
+  }
+
+  private static LocalDate lenientDate(String text) {
+    if (text == null || text.isBlank()) {
+      return null;
+    }
+    String value = text.strip();
     try {
-      return startDate == null || startDate.isBlank() ? null : LocalDate.parse(startDate.strip());
+      return value.contains(".") ? LocalDate.parse(value, GERMAN_DATE) : LocalDate.parse(value);
     } catch (DateTimeParseException e) {
       return null;
     }
@@ -423,13 +438,7 @@ public class LeaseWizardForm {
 
   /** The end date if the lease has one and it is valid; otherwise {@code null}. */
   LocalDate endDateOrNull() {
-    try {
-      return openEnded || endDate == null || endDate.isBlank()
-          ? null
-          : LocalDate.parse(endDate.strip());
-    } catch (DateTimeParseException e) {
-      return null;
-    }
+    return openEnded ? null : lenientDate(endDate);
   }
 
   /** The property ID if it is a number; otherwise {@code null}. */
@@ -470,7 +479,8 @@ public class LeaseWizardForm {
   }
 
   public void setLeaseNumber(String leaseNumber) {
-    this.leaseNumber = leaseNumber;
+    // the hidden field sends "" before the first save
+    this.leaseNumber = blankToNull(leaseNumber);
   }
 
   public String getPropertyId() {

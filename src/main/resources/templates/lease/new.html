@@ -76,7 +76,7 @@
       th:with="stepNames=${ {'Einheit &amp; Zeitraum', 'Mietparteien', 'Konditionen', 'Zusammenfassung'} }">
   <!--/* Enter in a field: step 2 searches, every other step goes on */-->
   <button type="submit" name="action" class="default-action" tabindex="-1" aria-hidden="true"
-          th:value="*{step == 2} ? 'search' : (*{step == 4} ? 'create' : 'next')">Weiter</button>
+          th:value="*{step == 2} ? 'search' : 'next'">Weiter</button>
 
   <div class="wizard-head">
     <div class="page-header">
@@ -345,7 +345,8 @@
             <dd th:text="*{leaseType == 'RESIDENTIAL'} ? 'Wohnraum' : 'Stellplatz / Garage'">Wohnraum</dd>
             <dt>Zeitraum</dt>
             <dd th:text="|${startLabel} bis ${endLabel ?: 'unbefristet'}|">01.12.2025 bis unbefristet</dd>
-            <dt>Kündigungsfrist</dt><dd th:text="|*{noticePeriodMonths} Monate|">3 Monate</dd>
+            <dt>Kündigungsfrist</dt>
+            <dd th:text="*{noticePeriodMonths == '1'} ? '1 Monat' : (*{noticePeriodMonths == '3'} ? '3 Monate (§ 573c BGB)' : |*{noticePeriodMonths} Monate|)">3 Monate</dd>
             <dt>Mieteinheiten</dt>
             <dd>
               <th:block th:each="unit, it : *{units}" th:with="o=${unitsById[unit.rentalUnitId]}">
@@ -362,7 +363,7 @@
             <th:block th:if="*{remark}">
               <dt>Bemerkung</dt><dd th:text="*{remark}">Übergabe am 30.11.</dd>
             </th:block>
-            <dt>Kaltmiete</dt><dd th:text="|*{baseRent} €|">650,00 €</dd>
+            <dt>Kaltmiete</dt><dd th:text="${figures.baseRent != null} ? ${figures.baseRent.format()} : '–'">650,00 €</dd>
             <dt>Vorauszahlungen gesamt</dt><dd th:text="${figures.prepayments.format()}">150,00 €</dd>
             <dt class="total">Warmmiete</dt><dd class="total" th:text="${figures.grossRent.format()}">800,00 €</dd>
             <dt>Kaltmiete je m²</dt><dd th:text="${figures.rentPerSquareMetre} ?: '–'">11,21 €/m²</dd>

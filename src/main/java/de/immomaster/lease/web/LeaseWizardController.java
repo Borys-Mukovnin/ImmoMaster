@@ -92,7 +92,9 @@ class LeaseWizardController {
             "error", "Der Entwurf existiert nicht mehr oder ist bereits ein aktiver Vertrag.");
         return "redirect:" + URL;
       }
-      form = LeaseWizardForm.of(stored, stored.lease().propertyId());
+      Long property =
+          stored.lease().propertyId() != null ? stored.lease().propertyId() : propertyId;
+      form = LeaseWizardForm.of(stored, property);
     } else {
       form = new LeaseWizardForm();
       form.setPropertyId(propertyId == null ? null : propertyId.toString());
@@ -200,7 +202,14 @@ class LeaseWizardController {
     redirect.addFlashAttribute(
         "success", "Entwurf " + saved.lease().leaseNumber() + " wurde gespeichert.");
     redirect.addFlashAttribute("warnings", saved.warnings());
-    return "redirect:" + URL + "?draft=" + saved.lease().id() + "&step=" + form.getStep();
+    Long propertyId = form.propertyIdOrNull();
+    return "redirect:"
+        + URL
+        + "?draft="
+        + saved.lease().id()
+        + "&step="
+        + form.getStep()
+        + (propertyId == null ? "" : "&propertyId=" + propertyId);
   }
 
   private String create(LeaseWizardForm form, BindingResult binding, Model model) {
@@ -215,7 +224,11 @@ class LeaseWizardController {
       if (form.getDraftId() == null) {
         result = writes.create(data);
       } else {
+        // Check everything first: saveDraft commits on its own, and a failing activation would
+        // otherwise leave the stored draft changed.
+        writes.check(form.getDraftId(), data, true);
         LeaseSaveResult draft = writes.saveDraft(form.getDraftId(), form.getVersion(), data);
+        form.setVersion(draft.version());
         result = writes.activate(form.getDraftId(), draft.version());
       }
     } catch (BusinessException e) {
@@ -318,10 +331,6 @@ class LeaseWizardController {
     }
   }
 
-  private static String trim(String text) {
-    return text == null ? null : text.strip();
-  }
-
   private static int number(String[] parts, int index, int fallback) {
     try {
       return parts.length > index ? Integer.parseInt(parts[index]) : fallback;
@@ -352,7 +361,9 @@ class LeaseWizardController {
     LocalDate start = form.startDateOrNull();
     LocalDate end = form.endDateOrNull();
     int focusRow = focusRow(form, binding);
-    UnitOption focus = optionsById.get(trim(form.getUnits().get(focusRow).getRentalUnitId()));
+    UnitOption focus =
+        optionsById.get(
+            String.valueOf(LeaseWizardView.id(form.getUnits().get(focusRow).getRentalUnitId())));
     boolean conflict =
         binding != null
             && binding.getFieldErrors("units[" + focusRow + "].rentalUnitId").stream()

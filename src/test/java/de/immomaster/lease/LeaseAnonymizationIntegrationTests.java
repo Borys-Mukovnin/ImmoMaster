@@ -104,11 +104,16 @@ class LeaseAnonymizationIntegrationTests {
   @Test
   @WithMockUser(roles = "ADMIN")
   @DisplayName(
-      "F-82/T-24: anonymizing clears the offset note, also in the history; amounts and other"
+      "F-82/T-24: anonymizing clears the offset note and the remark, also in the history; amounts and other"
           + " leases stay")
   void anonymizeLease() {
+    jdbc.update("UPDATE lease SET remark = 'Übergabe an Frau Mieter11' WHERE id = ?", LEASE_11);
     assertThat(anonymization.anonymizeLease(LEASE_11, RUN_DAY)).isTrue();
     em.flush();
+
+    assertThat(jdbc.queryForObject("SELECT remark FROM lease WHERE id = ?", String.class, LEASE_11))
+        .as("the remark may name persons")
+        .isNull();
 
     assertThat(jdbc.queryForMap("SELECT anonymized_on, end_date FROM lease WHERE id = ?", LEASE_11))
         .containsEntry("anonymized_on", Date.valueOf(RUN_DAY))
