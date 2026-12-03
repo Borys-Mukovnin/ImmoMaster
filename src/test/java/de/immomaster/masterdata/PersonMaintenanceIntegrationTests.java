@@ -91,6 +91,9 @@ class PersonMaintenanceIntegrationTests {
         .hasMessageContaining("Bitte einen Nachnamen angeben.");
     assertThatThrownBy(() -> persons.update(id, invalid, version))
         .isInstanceOf(ConstraintViolationException.class);
+    assertThatThrownBy(() -> persons.create(withIban("DE88370400440532013000")))
+        .isInstanceOf(ConstraintViolationException.class)
+        .hasMessageContaining("Bitte eine gültige IBAN angeben");
   }
 
   @Test
@@ -178,6 +181,25 @@ class PersonMaintenanceIntegrationTests {
             "Frau Ohne Adresse, Herr Mit Adresse", "Fachinformatikerstraße 31", "42651 Solingen");
     assertThat(persons.letterRecipient(List.of(without)).addressBlock())
         .containsExactly("Frau Ohne Adresse");
+
+    long onlyCity = persons.create(cityOnly());
+    assertThat(persons.letterRecipient(List.of(onlyCity, with)).addressBlock())
+        .containsExactly(
+            "Nur Ort, Herr Mit Adresse", "Fachinformatikerstraße 31", "42651 Solingen");
+    assertThat(persons.letterRecipient(List.of(onlyCity)).addressBlock())
+        .containsExactly("Nur Ort", "Köln");
+  }
+
+  @Test
+  @DisplayName("F-04: neutral and gendered salutations can be mixed in one letter")
+  void mixedSalutations() {
+    long first = persons.create(tenant("Frau", null, "Ada", "Muster"));
+    long second = persons.create(tenant(null, null, "Kim", "Beispiel"));
+
+    assertThat(persons.letterRecipient(List.of(first, second)).letterSalutation())
+        .isEqualTo("Sehr geehrte Frau Muster, guten Tag Kim Beispiel,");
+    assertThat(persons.letterRecipient(List.of(second, first)).letterSalutation())
+        .isEqualTo("Guten Tag Kim Beispiel, sehr geehrte Frau Muster,");
   }
 
   @Test
@@ -382,6 +404,18 @@ class PersonMaintenanceIntegrationTests {
         false,
         null,
         null);
+  }
+
+  private static PersonData withIban(String iban) {
+    return new PersonData(
+        null, null, null, null, "Mieter4", null, null, null, null, null, null, null, null, iban,
+        null, false, null, null);
+  }
+
+  private static PersonData cityOnly() {
+    return new PersonData(
+        null, null, null, "Nur", "Ort", null, null, null, null, null, null, null, "Köln", null,
+        null, false, null, null);
   }
 
   private static PersonData tenant(

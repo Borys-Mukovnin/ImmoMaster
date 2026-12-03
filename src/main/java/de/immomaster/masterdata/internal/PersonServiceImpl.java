@@ -109,11 +109,7 @@ class PersonServiceImpl implements PersonService {
     }
     List<String> addressBlock = new ArrayList<>();
     addressBlock.add(recipients.stream().map(Person::nameLine).collect(Collectors.joining(", ")));
-    recipients.stream()
-        .map(p -> p.address().lines())
-        .filter(lines -> !lines.isEmpty())
-        .findFirst()
-        .ifPresent(addressBlock::addAll);
+    addressBlock.addAll(firstUsableAddress(recipients));
     return new LetterRecipient(addressBlock, LetterSalutation.of(recipients));
   }
 
@@ -161,6 +157,16 @@ class PersonServiceImpl implements PersonService {
               + " ehemaliger Mieter werden nach Ablauf der Frist im Löschlauf anonymisiert.",
           e);
     }
+  }
+
+  /** Prefers an address with street and city, because a letter with only a city can't arrive. */
+  private static List<String> firstUsableAddress(List<Person> persons) {
+    List<List<String>> addresses = persons.stream().map(p -> p.address().lines()).toList();
+    return addresses.stream()
+        .filter(lines -> lines.size() == 2)
+        .findFirst()
+        .or(() -> addresses.stream().filter(lines -> !lines.isEmpty()).findFirst())
+        .orElse(List.of());
   }
 
   private Person load(long personId, long expectedVersion) {

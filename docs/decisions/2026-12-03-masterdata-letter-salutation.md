@@ -19,7 +19,8 @@ The CSV import (`docs/spec/05-schnittstellen-csv.md`, PDF p. 52) refers to perso
 - **Everything else:** "Guten Tag Kim Muster,": title, first and last name, no salutation.
 - **Several persons:** joined by commas in the order given by the caller; only the first letter of the whole line is
   upper case.
-- **Address block for several persons:** all names in one line, then the address of the first person who has one.
+- **Address block for several persons:** all names in one line, then the address of the first person with street
+  and city.
 - **Person number:** the import may give any text of up to 30 characters without `|` and `;`, because those separate
   values in the CSV files. Otherwise it is generated as `P-<number>`, starting at 1001. Numbers that are already taken
   are skipped.

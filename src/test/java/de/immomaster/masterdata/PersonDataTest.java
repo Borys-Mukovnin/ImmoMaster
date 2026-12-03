@@ -95,6 +95,18 @@ class PersonDataTest {
     assertThat(messages(data)).hasSize(2).allMatch(m -> m.endsWith("nicht in der Zukunft liegen."));
   }
 
+  @ParameterizedTest
+  @CsvSource({"frau, Frau", "HERR, Herr", "Firma, Firma"})
+  @DisplayName("F-04: the known salutations get their usual spelling")
+  void normalizesSalutation(String typed, String stored) {
+    PersonData data =
+        new PersonData(
+            null, typed, null, null, "Mieter4", null, null, null, null, null, null, null, null,
+            null, null, false, null, null);
+
+    assertThat(data.salutation()).isEqualTo(stored);
+  }
+
   @Test
   @DisplayName("E-12: there is no field for the number of an ID card")
   void noIdCardNumber() {

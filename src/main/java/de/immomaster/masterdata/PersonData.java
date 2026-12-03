@@ -83,6 +83,12 @@ public record PersonData(
   public PersonData {
     personNumber = clean(personNumber);
     salutation = clean(salutation);
+    // "frau" from a CSV file would otherwise be printed like that in the address block.
+    if ("Frau".equalsIgnoreCase(salutation)) {
+      salutation = "Frau";
+    } else if ("Herr".equalsIgnoreCase(salutation)) {
+      salutation = "Herr";
+    }
     title = clean(title);
     firstName = clean(firstName);
     lastName = clean(lastName);
