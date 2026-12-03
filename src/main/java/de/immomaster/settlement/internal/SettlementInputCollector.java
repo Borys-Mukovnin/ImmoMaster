@@ -40,8 +40,8 @@ class SettlementInputCollector {
   private final FuelService fuel;
   private final Supplier<CostService> costs;
 
-  // costs has no production CostService yet (its parts arrive with #72 and the related issues), so
-  // it is looked up when used; until then the pre-check reports that the cost data is unavailable.
+  // The CostService is looked up when used, so a context without one (e.g. a slice test) still
+  // starts; the pre-check then reports that the cost data is unavailable.
   @Autowired
   SettlementInputCollector(
       RentalUnitService rentalUnits,

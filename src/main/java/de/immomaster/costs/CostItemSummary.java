@@ -15,8 +15,9 @@ import java.util.Objects;
  * @param costTypeName the cost type's name, e.g. "Wasserversorgung"
  * @param betrkvNumber the number in § 2 BetrKV (1–17), or null for a custom cost type
  * @param allocatable whether the cost type may be passed on to tenants
- * @param heating whether the cost type counts as heating ancillary cost (F-34); such items are part
- *     of {@link HeatingCostSplit} and must not be allocated on their own
+ * @param heating whether the cost type counts as heating ancillary cost (F-34); if allocatable,
+ *     such items are part of {@link HeatingCostSplit} and must not be allocated on their own; if
+ *     not, the landlord bears them
  * @param name the item's name, shown in the letter's cost table
  * @param costGroup the cost group for the letter, may be null
  * @param contractor the contractor, may be null

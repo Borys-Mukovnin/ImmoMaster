@@ -16,7 +16,7 @@ public interface CostService {
    * including items with 0 € and items whose cost type is not allocatable.
    *
    * <p>Items flagged {@link CostItemSummary#heating() heating} are listed for display and the
-   * pre-check only. Their allocation amounts are already contained in {@link
+   * pre-check only. The allocation amounts of the allocatable ones are already contained in {@link
    * HeatingCostSplit#heatingAncillaryCosts()}, so the engine must allocate them through {@link
    * #heatingCostSplit} and not item by item.
    *
