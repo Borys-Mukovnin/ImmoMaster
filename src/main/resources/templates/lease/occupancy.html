@@ -54,7 +54,7 @@
             <thead><tr><th scope="col">Vertrag</th><th scope="col">Mieter</th><th scope="col">Zeitraum</th><th scope="col" class="text-end">Anteil</th></tr></thead>
             <tbody>
             <tr th:each="h : ${r.history}">
-              <td th:text="${h.leaseNumber}">V-2019-001</td>
+              <td><a th:href="@{/leases/{id}(id=${h.leaseId})}" th:text="${h.leaseNumber}">V-2019-001</a></td>
               <td th:text="${h.tenants}">Mieter1</td>
               <td th:text="${h.period}">01.01.2019 – unbefristet</td>
               <td class="text-end" th:text="${h.share}">1</td>

@@ -38,3 +38,6 @@ INSERT INTO rent_component (condition_period_id, lease_unit_id, component_type, 
   (8462, NULL, 'BASE_RENT', 500), (8462, NULL, 'PREPAYMENT_OPERATING', 100),
   (8463, NULL, 'BASE_RENT', 550), (8463, NULL, 'PREPAYMENT_OPERATING', 100),
   (8464, NULL, 'BASE_RENT', 400);
+
+INSERT INTO lease_party (lease_id, person_id, party_role, valid_from, valid_to) VALUES
+  (8431, 8421, 'MAIN_TENANT', '2025-01-01', NULL);
