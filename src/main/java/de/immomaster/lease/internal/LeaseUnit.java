@@ -67,4 +67,9 @@ public class LeaseUnit extends LeaseEntity {
   public LocalDate getValidTo() {
     return validTo;
   }
+
+  /** Sets the last day the lease holds the unit, e.g. when the lease ends (F-13). */
+  void endOn(LocalDate validTo) {
+    this.validTo = validTo;
+  }
 }

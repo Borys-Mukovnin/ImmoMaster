@@ -1,6 +1,8 @@
 package de.immomaster.lease.internal;
 
+import de.immomaster.lease.LeaseStatus;
 import de.immomaster.lease.LeaseType;
+import de.immomaster.lease.TerminatingParty;
 import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -169,6 +171,60 @@ public class Lease extends LeaseEntity {
 
   public boolean isDraft() {
     return draft;
+  }
+
+  /**
+   * Records the termination (F-13) and moves the end of the lease to {@code endDate}. Lease units,
+   * parties and condition periods that ran to the former end (or open-ended, or beyond the new end)
+   * end with the lease, so occupancy and charges stop there (F-16: the occupancy counts the stored
+   * validity). Parts that ended earlier keep their end. Check before that no part starts after
+   * {@code endDate}.
+   */
+  void terminate(LocalDate receivedOn, TerminatingParty terminatedBy, LocalDate endDate) {
+    LocalDate formerEnd = this.endDate;
+    leaseUnits.forEach(u -> u.endOn(followEnd(u.getValidTo(), formerEnd, endDate)));
+    parties.forEach(p -> p.endOn(followEnd(p.getValidTo(), formerEnd, endDate)));
+    conditionPeriods.forEach(cp -> cp.endOn(followEnd(cp.getValidTo(), formerEnd, endDate)));
+    this.terminationReceivedOn = receivedOn;
+    this.terminatedBy = terminatedBy.name();
+    this.endDate = endDate;
+  }
+
+  /**
+   * The end of a part (lease unit, party, condition period) after the lease end moved from {@code
+   * formerEnd} to {@code newEnd}: a part that ran to the former end, was open-ended or ran beyond
+   * the new end follows the lease; one that ended earlier keeps its end.
+   */
+  static LocalDate followEnd(LocalDate partEnd, LocalDate formerEnd, LocalDate newEnd) {
+    if (partEnd == null || partEnd.equals(formerEnd) || partEnd.isAfter(newEnd)) {
+      return newEnd;
+    }
+    return partEnd;
+  }
+
+  /** Who terminated; {@code null} if the lease was not terminated. */
+  public TerminatingParty getTerminatingParty() {
+    return terminatedBy == null ? null : TerminatingParty.valueOf(terminatedBy);
+  }
+
+  /** The status at the reference date, derived from the data (spec 2.3.3). */
+  public LeaseStatus statusOn(LocalDate referenceDate) {
+    if (anonymizedOn != null) {
+      return LeaseStatus.ANONYMIZED;
+    }
+    if (draft) {
+      return LeaseStatus.DRAFT;
+    }
+    if (referenceDate.isBefore(startDate)) {
+      return LeaseStatus.FUTURE;
+    }
+    if (endDate != null && endDate.isBefore(referenceDate)) {
+      return LeaseStatus.ENDED;
+    }
+    if (terminationReceivedOn != null && !terminationReceivedOn.isAfter(referenceDate)) {
+      return LeaseStatus.TERMINATED;
+    }
+    return LeaseStatus.ACTIVE;
   }
 
   /**
