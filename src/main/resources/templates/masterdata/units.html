@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="de" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layout/main :: page('Mieteinheiten', 'units', ~{::crumbs}, ~{}, ~{::content})}">
+<body>
+<th:block th:fragment="crumbs">
+  <li class="breadcrumb-item active" aria-current="page">Mieteinheiten</li>
+</th:block>
+<th:block th:fragment="content">
+  <div th:replace="~{layout/fragments :: pageHeader('Mieteinheiten', ${total == 1 ? '1 Mieteinheit' : total + ' Mieteinheiten'}, ~{})}"></div>
+  <div th:replace="~{layout/fragments :: messages}"></div>
+  <p class="form-text">Neue Mieteinheiten legen Sie auf der Seite ihrer Liegenschaft an.</p>
+
+  <form class="row g-2 align-items-end mb-3" method="get" th:action="@{/units}">
+    <div class="col-auto"><label class="form-label" for="property">Liegenschaft</label>
+      <select class="form-select" id="property" name="property">
+        <option value="">alle</option>
+        <option th:each="p : ${properties}" th:value="${p.id}" th:selected="${p.id == property}"
+                th:text="${p.active} ? ${p.name} : ${p.name + ' (deaktiviert)'}">Haus Blumenweg</option>
+      </select></div>
+    <div class="col-auto"><label class="form-label" for="type">Typ</label>
+      <select class="form-select" id="type" name="type">
+        <option value="">alle</option>
+        <option th:each="t : ${typeOptions}" th:value="${t.value}" th:selected="${t.value == type}" th:text="${t.label}">Wohnung</option>
+      </select></div>
+    <div class="col-auto"><label class="form-label" for="q">Suche</label>
+      <input class="form-control" type="search" id="q" name="q" th:value="${q}" size="20" placeholder="Kürzel oder Lage"></div>
+    <input type="hidden" name="sort" th:value="${sort}">
+    <input type="hidden" name="dir" th:value="${dir}">
+    <div class="col-auto"><button class="btn btn-outline-primary" type="submit">Anzeigen</button></div>
+  </form>
+
+  <table class="table table-striped app-table">
+    <thead><tr>
+      <th scope="col" th:each="c : ${columns}" th:attr="aria-sort=${c.aria}"><a
+          th:href="@{/units(property=${property},type=${type},q=${q},sort=${c.sort},dir=${c.dir})}"
+          th:text="${c.label + c.mark}">Kürzel</a></th>
+    </tr></thead>
+    <tbody>
+    <tr th:each="r : ${rows}">
+      <td><a th:href="@{/properties/{id}(id=${r.propertyId})}" th:text="${r.propertyName}">Haus Blumenweg</a></td>
+      <td><a th:href="@{/units/{id}(id=${r.id})}" th:text="${r.code}">EG_L</a></td>
+      <td th:text="${typeLabels[r.unitType.name()]}">Wohnung</td>
+      <td th:text="${r.location}">EG links</td>
+      <td class="text-end" th:text="${r.livingArea == null} ? '' : |${#numbers.formatDecimal(r.livingArea, 1, 'POINT', 2, 'COMMA')} m²|">65,50 m²</td>
+      <td th:text="${r.rentableFrom == null} ? '' : ${r.rentableFrom.format(dateFormat)}">01.01.2020</td>
+      <td th:text="${r.rentableUntil == null} ? '' : ${r.rentableUntil.format(dateFormat)}"></td>
+    </tr>
+    <tr th:if="${total == 0}"><td colspan="7">Keine Mieteinheiten für diese Auswahl.</td></tr>
+    </tbody>
+  </table>
+  <nav th:replace="~{layout/fragments :: pagination(${page}, ${pageSize}, ${total}, @{/units(property=${property},type=${type},q=${q},sort=${sort},dir=${dir})})}"></nav>
+</th:block>
+</body>
+</html>

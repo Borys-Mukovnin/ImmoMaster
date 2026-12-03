@@ -32,4 +32,15 @@ interface RentalUnitRepository extends JpaRepository<RentalUnit, Long> {
         and (u.rentableUntil is null or u.rentableUntil >= :date)
       """)
   BigDecimal sumLivingAreaRentableOn(long propertyId, LocalDate date);
+
+  /**
+   * Number of units and sum of the living areas per property; properties without units are missing.
+   */
+  @Query(
+      """
+      select new de.immomaster.masterdata.internal.UnitStatistics(
+        u.propertyId, count(u), sum(u.livingArea))
+      from RentalUnit u group by u.propertyId
+      """)
+  List<UnitStatistics> statisticsByProperty();
 }

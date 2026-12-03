@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="de" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layout/main :: page(${heading}, 'units', ~{::crumbs}, ~{}, ~{::content})}">
+<body>
+<th:block th:fragment="crumbs">
+  <li class="breadcrumb-item"><a th:href="@{/properties}">Liegenschaften</a></li>
+  <li class="breadcrumb-item"><a th:href="@{/properties/{id}(id=${property.id})}" th:text="${property.name}">Haus Blumenweg</a></li>
+  <li class="breadcrumb-item active" aria-current="page" th:text="${heading}">Mieteinheit EG_L</li>
+</th:block>
+<th:block th:fragment="actions">
+  <form method="post" th:if="${editable and unit != null}" th:action="@{/units/{id}/delete(id=${unit.id})}"
+        data-confirm="Mieteinheit wirklich löschen? Das kann nicht rückgängig gemacht werden.">
+    <input type="hidden" name="version" th:value="${unit.version}">
+    <button type="submit" class="btn btn-outline-danger">Löschen</button>
+  </form>
+</th:block>
+<th:block th:fragment="content">
+  <div th:replace="~{layout/fragments :: pageHeader(${heading}, ${property.name}, ~{::actions})}"></div>
+  <div th:replace="~{layout/fragments :: messages}"></div>
+  <p th:if="${reload != null}"><a th:href="@{/units/{id}(id=${unit.id})}">Aktuellen Stand neu laden</a></p>
+
+  <form method="post" th:if="${editable}" th:object="${form}"
+        th:action="${unit == null} ? @{/properties/{id}/units(id=${property.id})} : @{/units/{id}(id=${unit?.id})}">
+    <input type="hidden" th:field="*{version}" th:if="${unit != null}">
+    <section class="card mb-4" aria-labelledby="unit-heading">
+      <div class="card-body">
+        <h2 id="unit-heading" class="h5">Mieteinheit</h2>
+        <div class="row g-3">
+          <div th:replace="~{masterdata/fields :: textField('code', 'Kürzel', 'col-md-3', 'text', true)}"></div>
+          <div class="col-md-3">
+            <label for="unitType" class="form-label">Typ *</label>
+            <select th:field="*{unitType}" class="form-select" th:errorclass="is-invalid" required
+                    aria-describedby="unitType-error">
+              <option value="">bitte auswählen</option>
+              <option th:each="t : ${typeOptions}" th:value="${t.value}" th:text="${t.label}">Wohnung</option>
+            </select>
+            <div th:replace="~{layout/fragments :: fieldError('unitType')}"></div>
+          </div>
+          <div th:replace="~{masterdata/fields :: textField('location', 'Lage', 'col-md-3', 'text', false)}"></div>
+          <div class="col-md-3">
+            <label for="livingArea" class="form-label"
+                   th:text="${form.unitType == 'APARTMENT'} ? 'Wohnfläche *' : 'Wohnfläche'">Wohnfläche</label>
+            <div class="input-group has-validation">
+              <input type="text" inputmode="decimal" th:field="*{livingArea}" class="form-control" th:errorclass="is-invalid"
+                     th:required="${form.unitType == 'APARTMENT'}" aria-describedby="livingArea-error livingArea-hint">
+              <span class="input-group-text">m²</span>
+            </div>
+            <div th:replace="~{layout/fragments :: fieldError('livingArea')}"></div>
+            <div id="livingArea-hint" class="form-text">Pflicht bei Wohnungen.</div>
+          </div>
+          <div th:replace="~{masterdata/fields :: textField('meterNumbers', 'Zählernummern', 'col-md-6', 'text', false)}"></div>
+          <div th:replace="~{masterdata/fields :: textField('rentableFrom', 'Vermietbar ab', 'col-md-3', 'date', false)}"></div>
+          <div th:replace="~{masterdata/fields :: textField('rentableUntil', 'Vermietbar bis', 'col-md-3', 'date', false)}"></div>
+        </div>
+      </div>
+    </section>
+    <script th:src="@{/js/masterdata/unit-form.js}" defer></script>
+    <div class="d-flex gap-2 mb-4">
+      <button type="submit" class="btn btn-primary">Speichern</button>
+      <a class="btn btn-outline-secondary"
+         th:href="${unit == null} ? @{/properties/{id}(id=${property.id})} : @{/units}">Abbrechen</a>
+    </div>
+  </form>
+
+  <section class="card mb-4" aria-labelledby="data-heading" th:if="${not editable}">
+    <div class="card-body">
+      <h2 id="data-heading" class="h5">Angaben</h2>
+      <dl class="row mb-0">
+        <th:block th:replace="~{masterdata/fields :: row('Kürzel', ${unit.data.code})}"></th:block>
+        <th:block th:replace="~{masterdata/fields :: row('Typ', ${typeLabels[unit.data.unitType.name()]})}"></th:block>
+        <th:block th:replace="~{masterdata/fields :: row('Lage', ${unit.data.location})}"></th:block>
+        <th:block th:replace="~{masterdata/fields :: row('Wohnfläche', ${unit.data.livingArea == null} ? null : |${#numbers.formatDecimal(unit.data.livingArea, 1, 'POINT', 2, 'COMMA')} m²|)}"></th:block>
+        <th:block th:replace="~{masterdata/fields :: row('Zählernummern', ${unit.data.meterNumbers})}"></th:block>
+        <th:block th:replace="~{masterdata/fields :: row('Vermietbar ab', ${unit.data.rentableFrom == null} ? null : ${unit.data.rentableFrom.format(dateFormat)})}"></th:block>
+        <th:block th:replace="~{masterdata/fields :: row('Vermietbar bis', ${unit.data.rentableUntil == null} ? null : ${unit.data.rentableUntil.format(dateFormat)})}"></th:block>
+      </dl>
+    </div>
+  </section>
+
+  <section class="card mb-4" aria-labelledby="blocks-heading" th:if="${unit != null}">
+    <div class="card-body">
+      <h2 id="blocks-heading" class="h5">Sperren</h2>
+      <p class="form-text">Während einer Sperre (z. B. Renovierung) kann die Einheit nicht vermietet werden.</p>
+
+      <th:block th:unless="${editable}">
+        <table class="table table-striped app-table mb-0" th:unless="${unit.blocks.isEmpty()}">
+          <thead><tr><th scope="col">Von</th><th scope="col">Bis</th><th scope="col">Grund</th></tr></thead>
+          <tbody>
+          <tr th:each="b : ${unit.blocks}">
+            <td th:text="${b.data.validFrom.format(dateFormat)}">01.04.2026</td>
+            <td th:text="${b.data.validTo == null} ? 'offen' : ${b.data.validTo.format(dateFormat)}">30.06.2026</td>
+            <td th:text="${b.data.reason}">Renovierung</td>
+          </tr>
+          </tbody>
+        </table>
+        <p class="mb-0" th:if="${unit.blocks.isEmpty()}">Keine Sperren.</p>
+      </th:block>
+
+      <th:block th:if="${editable}">
+        <form method="post" class="row g-2 align-items-start border-bottom pb-3 mb-3" th:each="b : ${blocks}"
+              th:action="@{/units/{id}/blocks/{blockId}(id=${unit.id},blockId=${b.id})}"
+              th:with="p=|block-${b.id}-|">
+          <input type="hidden" name="version" th:value="${b.version}">
+          <th:block th:replace="~{masterdata/fields :: blockFields(${b}, ${p})}"></th:block>
+          <div class="col-md-3 d-flex gap-2 align-self-end">
+            <button type="submit" class="btn btn-outline-primary">Speichern</button>
+            <button type="submit" class="btn btn-outline-danger" formnovalidate
+                    th:formaction="@{/units/{id}/blocks/{blockId}/delete(id=${unit.id},blockId=${b.id})}"
+                    data-confirm="Sperre entfernen? Die Einheit ist in diesem Zeitraum dann wieder vermietbar.">Entfernen</button>
+          </div>
+        </form>
+        <form method="post" class="row g-2 align-items-start" th:action="@{/units/{id}/blocks(id=${unit.id})}"
+              th:with="b=${newBlock}, p='block-new-'">
+          <th:block th:replace="~{masterdata/fields :: blockFields(${b}, ${p})}"></th:block>
+          <div class="col-md-3 align-self-end">
+            <button type="submit" class="btn btn-primary">Sperre hinzufügen</button>
+          </div>
+        </form>
+      </th:block>
+    </div>
+  </section>
+
+</th:block>
+</body>
+</html>

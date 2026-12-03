@@ -6,9 +6,6 @@ import de.immomaster.masterdata.PersonDetails;
 import jakarta.validation.ConstraintViolation;
 import jakarta.validation.Validator;
 import java.time.LocalDate;
-import java.time.format.DateTimeFormatter;
-import java.time.format.DateTimeParseException;
-import java.time.format.ResolverStyle;
 import java.util.Comparator;
 import java.util.List;
 import org.springframework.validation.BindingResult;
@@ -18,14 +15,6 @@ import org.springframework.validation.BindingResult;
  * everything entered stays in the form (BR-11, T-32).
  */
 public class PersonForm {
-
-  private static final DateTimeFormatter GERMAN_INPUT =
-      DateTimeFormatter.ofPattern("d.M.uuuu").withResolverStyle(ResolverStyle.STRICT);
-
-  /** Catches two-digit years: browsers send 06.10.85 as year 0085. */
-  private static final int MIN_YEAR = 1900;
-
-  private static final int MAX_YEAR = 2099;
 
   private Long version;
   private String personNumber;
@@ -111,23 +100,8 @@ public class PersonForm {
     return data;
   }
 
-  /** Browsers send a date field as 2025-10-06; without one, people type 06.10.2025. */
   private static LocalDate date(String field, String value, BindingResult binding) {
-    if (value == null || value.isBlank()) {
-      return null;
-    }
-    String text = value.strip();
-    try {
-      LocalDate date =
-          text.contains(".") ? LocalDate.parse(text, GERMAN_INPUT) : LocalDate.parse(text);
-      if (date.getYear() >= MIN_YEAR && date.getYear() <= MAX_YEAR) {
-        return date;
-      }
-    } catch (DateTimeParseException e) {
-      // same message as for an implausible year
-    }
-    binding.rejectValue(field, "invalid", "Bitte ein gültiges Datum angeben, z. B. 06.10.1985.");
-    return null;
+    return FormValues.date(field, value, "06.10.1985", binding);
   }
 
   private static String text(LocalDate date) {
