@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="de" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layout/main :: page(${'Belegung ' + property.name}, 'leases', ~{::crumbs}, ~{}, ~{::content})}">
+<body>
+<th:block th:fragment="crumbs">
+  <li class="breadcrumb-item"><a th:href="@{/leases}">Mietverträge</a></li>
+  <li class="breadcrumb-item active" aria-current="page" th:text="${'Belegung ' + property.name}">Belegung</li>
+</th:block>
+<th:block th:fragment="content">
+  <div th:replace="~{layout/fragments :: pageHeader(${'Belegung ' + property.name}, ${'Stichtag ' + referenceDateText + ' · ' + counts}, ~{})}"></div>
+
+  <form class="row g-2 align-items-end mb-3" method="get" th:action="@{/properties/{id}/occupancy(id=${property.id})}">
+    <div class="col-auto"><label class="form-label" for="referenceDate">Stichtag</label>
+      <input class="form-control" type="date" id="referenceDate" name="referenceDate" th:value="${referenceDate}"></div>
+    <div class="col-auto"><label class="form-label" for="type">Typ</label>
+      <select class="form-select" id="type" name="type">
+        <option value="">alle</option>
+        <option th:each="o : ${types}" th:value="${o.value}" th:text="${o.label}" th:selected="${o.value == type}">Wohnung</option>
+      </select></div>
+    <div class="col-auto"><label class="form-label" for="status">Status</label>
+      <select class="form-select" id="status" name="status">
+        <option value="">alle</option>
+        <option th:each="o : ${statuses}" th:value="${o.value}" th:text="${o.label}" th:selected="${o.value == status}">frei</option>
+      </select></div>
+    <div class="col-auto"><label class="form-label" for="q">Suche</label>
+      <input class="form-control" type="search" id="q" name="q" th:value="${q}" placeholder="Einheit, Mieter, Vertrag"></div>
+    <div class="col-auto"><button class="btn btn-outline-primary" type="submit">Anzeigen</button></div>
+  </form>
+
+  <table class="table app-table">
+    <thead><tr>
+      <th scope="col">Einheit</th><th scope="col">Typ</th><th scope="col">Lage</th>
+      <th scope="col" class="text-end">Fläche</th><th scope="col">Status</th>
+      <th scope="col">Mieter</th><th scope="col">Vertrag</th><th scope="col">Vertragsende</th>
+    </tr></thead>
+    <tbody th:each="r : ${rows}">
+    <tr>
+      <td th:text="${r.code}">EG_L</td>
+      <td th:text="${r.type}">Wohnung</td>
+      <td th:text="${r.location}">EG links</td>
+      <td class="text-end" th:text="${r.livingArea}">58 m²</td>
+      <td><span class="badge" th:classappend="${r.statusCss}" th:text="${r.statusLabel}">vermietet</span>
+        <small class="d-block text-body-secondary" th:if="${r.note}" th:text="${r.note}">Sanierung</small></td>
+      <td th:text="${r.tenants}">Mieter1</td>
+      <td th:text="${r.leaseNumbers}">V-2019-001</td>
+      <td th:text="${r.leaseEnds}">unbefristet</td>
+    </tr>
+    <tr>
+      <td colspan="8" class="pt-0">
+        <details>
+          <summary th:text="|Vertragshistorie (${#lists.size(r.history)})|">Vertragshistorie (2)</summary>
+          <p class="mb-0 mt-2" th:if="${#lists.isEmpty(r.history)}">Diese Einheit war noch nie vermietet.</p>
+          <table class="table table-sm mb-0 mt-2" th:unless="${#lists.isEmpty(r.history)}">
+            <thead><tr><th scope="col">Vertrag</th><th scope="col">Mieter</th><th scope="col">Zeitraum</th><th scope="col" class="text-end">Anteil</th></tr></thead>
+            <tbody>
+            <tr th:each="h : ${r.history}">
+              <td th:text="${h.leaseNumber}">V-2019-001</td>
+              <td th:text="${h.tenants}">Mieter1</td>
+              <td th:text="${h.period}">01.01.2019 – unbefristet</td>
+              <td class="text-end" th:text="${h.share}">1</td>
+            </tr>
+            </tbody>
+          </table>
+        </details>
+      </td>
+    </tr>
+    </tbody>
+    <tbody th:if="${#lists.isEmpty(rows)}">
+    <tr><td colspan="8">Keine Einheiten für diese Auswahl.</td></tr>
+    </tbody>
+  </table>
+  <p class="text-body-secondary">Der Status wird zum Stichtag aus den Verträgen abgeleitet: gekündigt = Vertragsende steht fest,
+    frei = kein Vertrag (Leerstand), gesperrt = Sperre oder außerhalb „vermietbar ab/bis“. Entwürfe zählen nicht.</p>
+</th:block>
+</body>
+</html>
