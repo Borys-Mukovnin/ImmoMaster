@@ -46,7 +46,7 @@ class LeaseServiceImpl implements LeaseService {
   @Override
   public Optional<LeaseSummary> findById(long leaseId) {
     return Optional.ofNullable(em.find(Lease.class, leaseId))
-        .map(l -> summaries(List.of(l)).get(0));
+        .map(l -> summaries(List.of(l), rentalUnits).get(0));
   }
 
   @Override
@@ -59,7 +59,7 @@ class LeaseServiceImpl implements LeaseService {
                 "SELECT l FROM Lease l WHERE upper(l.leaseNumber) = upper(:number)", Lease.class)
             .setParameter("number", leaseNumber.strip())
             .getResultList();
-    return found.isEmpty() ? Optional.empty() : Optional.of(summaries(found).get(0));
+    return found.isEmpty() ? Optional.empty() : Optional.of(summaries(found, rentalUnits).get(0));
   }
 
   @Override
@@ -74,13 +74,13 @@ class LeaseServiceImpl implements LeaseService {
             .setParameter("start", period.start())
             .setParameter("end", end(period))
             .getResultList();
-    return summaries(found);
+    return summaries(found, rentalUnits);
   }
 
   @Override
   public List<LeaseSummary> leasesOfProperty(long propertyId, DateRange period) {
     Objects.requireNonNull(period, "period");
-    return summaries(leaseEntitiesOfProperty(unitIdsOf(propertyId), period));
+    return summaries(leaseEntitiesOfProperty(unitIdsOf(propertyId), period), rentalUnits);
   }
 
   @Override
@@ -108,7 +108,7 @@ class LeaseServiceImpl implements LeaseService {
             .getResultList()
             .stream()
             .collect(Collectors.groupingBy(p -> p.getLease().getId()));
-    List<LeaseSummary> summaries = summaries(leases);
+    List<LeaseSummary> summaries = summaries(leases, rentalUnits);
     List<LeaseDetails> result = new ArrayList<>(leases.size());
     for (int i = 0; i < leases.size(); i++) {
       Lease lease = leases.get(i);
@@ -306,22 +306,26 @@ class LeaseServiceImpl implements LeaseService {
                 Comparator.comparing(Lease::getStartDate)
                     .reversed()
                     .thenComparing(Lease::getId, Comparator.reverseOrder()))
-            .toList());
+            .toList(),
+        rentalUnits);
   }
 
   private static LocalDate end(DateRange period) {
     return period.end() == null ? OPEN_END : period.end();
   }
 
-  /** Maps leases to summaries; the properties of all their units are looked up in one call. */
-  private List<LeaseSummary> summaries(List<Lease> leases) {
+  /**
+   * Maps leases to summaries; the properties of all their units are looked up in one call. Also
+   * used by {@link LeaseAnonymizationServiceImpl}, hence static and package-private.
+   */
+  static List<LeaseSummary> summaries(List<Lease> leases, RentalUnitService rentalUnits) {
     Map<Lease, Long> firstUnitOf = new HashMap<>();
     for (Lease lease : leases) {
       lease.getLeaseUnits().stream()
           .min(Comparator.comparing(LeaseUnit::getValidFrom).thenComparing(LeaseUnit::getId))
           .ifPresent(u -> firstUnitOf.put(lease, u.getRentalUnitId()));
     }
-    Map<Long, Long> propertyOfUnit = propertiesOf(Set.copyOf(firstUnitOf.values()));
+    Map<Long, Long> propertyOfUnit = propertiesOf(Set.copyOf(firstUnitOf.values()), rentalUnits);
     return leases.stream()
         .map(l ->
             new LeaseSummary(
@@ -335,7 +339,8 @@ class LeaseServiceImpl implements LeaseService {
         .toList();
   }
 
-  private Map<Long, Long> propertiesOf(Collection<Long> unitIds) {
+  private static Map<Long, Long> propertiesOf(
+      Collection<Long> unitIds, RentalUnitService rentalUnits) {
     if (unitIds.isEmpty()) {
       return new HashMap<>(); // allows get(null) for leases without units
     }

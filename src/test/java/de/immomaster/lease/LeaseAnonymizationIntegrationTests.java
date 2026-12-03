@@ -87,6 +87,21 @@ class LeaseAnonymizationIntegrationTests {
   }
 
   @Test
+  @DisplayName("F-82/E-11: a former tenant whose new lease starts after the run day rents again")
+  void rentsAgainLater() {
+    jdbc.update(
+        "INSERT INTO lease (id, lease_number, lease_type, start_date, end_date, draft)"
+            + " OVERRIDING SYSTEM VALUE VALUES (9735, 'V-A-AGAIN', 'RESIDENTIAL', '2027-03-01',"
+            + " NULL, FALSE)");
+    jdbc.update(
+        "INSERT INTO lease_party (lease_id, person_id, party_role, valid_from)"
+            + " VALUES (9735, ?, 'MAIN_TENANT', '2027-03-01')",
+        MIETER_11);
+
+    assertThat(anonymization.hasActiveLease(MIETER_11, RUN_DAY)).isTrue();
+  }
+
+  @Test
   @WithMockUser(roles = "ADMIN")
   @DisplayName(
       "F-82/T-24: anonymizing clears the offset note, also in the history; amounts and other"

@@ -12,8 +12,11 @@ import java.util.List;
 public interface LeaseAnonymizationService {
 
   /**
-   * Leases that ended on or before a date and are not anonymized yet, e.g. all leases whose end
-   * lies at least 24 months back. Drafts are not included.
+   * Leases that ended on or before a date and are not anonymized yet. Drafts are not included.
+   *
+   * <p>The 24 months of E-11 run per person from the later of all their lease ends and settlement
+   * releases. So pass the day of the run, not a date 24 months back: a filter on the end date alone
+   * would miss a person's more recent second lease and make the person look due.
    *
    * @param endedOnOrBefore the latest end date
    * @return ordered by end date, then lease ID
@@ -37,6 +40,10 @@ public interface LeaseAnonymizationService {
    * note of its deposits, also in their change history (history is kept only as long as the data it
    * belongs to). Amounts, periods, units and the links to the parties stay, so settlements and
    * account statements remain correct. Administrators only (spec 3.3.1, deletion run).
+   *
+   * <p>Joins the caller's transaction: an exception marks it for rollback even if the caller
+   * catches it. Skip leases that are no longer due by checking {@link #endedLeases} and {@link
+   * #hasActiveLease} beforehand, not by catching.
    *
    * @param leaseId the lease
    * @param anonymizedOn the day of the deletion run
