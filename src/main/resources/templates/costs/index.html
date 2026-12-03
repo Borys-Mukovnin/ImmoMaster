@@ -1,0 +1,16 @@
+<!DOCTYPE html>
+<html lang="de" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layout/main :: page('Kosten &amp; Belege', 'costs', ~{::crumbs}, ~{}, ~{::content})}">
+<body>
+<th:block th:fragment="crumbs">
+  <li class="breadcrumb-item active" aria-current="page">Kosten &amp; Belege</li>
+</th:block>
+<th:block th:fragment="content">
+  <div th:replace="~{layout/fragments :: pageHeader('Kosten &amp; Belege', null, ~{})}"></div>
+  <ul>
+    <li><a th:href="@{/costs/cost-types}">Kostenarten</a></li>
+  </ul>
+  <p class="alert alert-info">Kostenpositionen und Belege sind noch in Arbeit.</p>
+</th:block>
+</body>
+</html>

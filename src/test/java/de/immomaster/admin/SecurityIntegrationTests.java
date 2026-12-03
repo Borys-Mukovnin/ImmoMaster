@@ -96,6 +96,19 @@ class SecurityIntegrationTests {
   }
 
   @Test
+  @DisplayName("3.5: after login the page header shows the display name of the account")
+  void showsDisplayNameInHeader() throws Exception {
+    var session =
+        mvc.perform(formLogin().user("clerk").password(PASSWORD))
+            .andReturn()
+            .getRequest()
+            .getSession();
+    mvc.perform(get("/persons").session((org.springframework.mock.web.MockHttpSession) session))
+        .andExpect(status().isOk())
+        .andExpect(content().string(org.hamcrest.Matchers.containsString(">Sachbearbeiter<")));
+  }
+
+  @Test
   @DisplayName("F-80: login with a wrong password fails with a generic message")
   void rejectsWrongPassword() throws Exception {
     mvc.perform(formLogin().user("clerk").password("wrong-password"))
