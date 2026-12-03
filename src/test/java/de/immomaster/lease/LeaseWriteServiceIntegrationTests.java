@@ -13,6 +13,8 @@ import de.immomaster.common.Money;
 import de.immomaster.common.error.BusinessException;
 import de.immomaster.common.period.SettlementLock;
 import de.immomaster.common.period.SettlementPeriodLockedException;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.YearMonth;
@@ -56,6 +58,13 @@ class LeaseWriteServiceIntegrationTests {
   @Autowired LeaseService leases;
   @Autowired JdbcTemplate jdbc;
   @Autowired ApplicationEvents events;
+  @PersistenceContext EntityManager em;
+
+  /** Each call runs in its own transaction in the app; start the next one with a fresh context. */
+  private void nextCall() {
+    em.flush();
+    em.clear();
+  }
 
   @MockitoBean(answers = Answers.CALLS_REAL_METHODS)
   SettlementLock lock;
@@ -382,13 +391,16 @@ class LeaseWriteServiceIntegrationTests {
                 List.of(new LeaseUnitData(SP_1, null, null)),
                 null));
     long id = first.lease().id();
+    nextCall();
 
     LeaseSaveResult second = writes.saveDraft(id, first.version(), garageLease());
     assertThat(second.version()).isGreaterThan(first.version());
     assertThat(second.lease().leaseNumber()).isEqualTo(first.lease().leaseNumber());
+    nextCall();
     assertThatThrownBy(() -> writes.saveDraft(id, first.version(), garageLease()))
         .as("F-85: stale version")
         .isInstanceOf(OptimisticLockingFailureException.class);
+    em.clear();
 
     LeaseSaveResult active = writes.activate(id, second.version());
 
@@ -415,10 +427,135 @@ class LeaseWriteServiceIntegrationTests {
   }
 
   @Test
+  @DisplayName("F-10: notice period defaults to 3 months and must not be negative")
+  void noticePeriod() {
+    long id = writes.create(garageLease()).lease().id();
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT notice_period_months FROM lease WHERE id = ?", Integer.class, id))
+        .isEqualTo(3);
+
+    LeaseData negative =
+        new LeaseData(
+            LeaseType.RESIDENTIAL,
+            START,
+            LocalDate.of(2025, 7, 31),
+            -1,
+            List.of(new LeasePartyData(ANNA, PartyRole.MAIN_TENANT)),
+            List.of(new LeaseUnitData(EG_L, null, null)),
+            conditions("650", 2));
+    assertThatThrownBy(() -> writes.create(negative))
+        .hasMessage("Die Kündigungsfrist muss zwischen 0 und 120 Monaten liegen.");
+  }
+
+  @Test
+  @DisplayName("F-10/BR-09: additional rent per unit, ≥ 0, and only together with conditions")
+  void additionalRent() {
+    LeaseData twoGarageRents =
+        with(
+            garageLease(),
+            garageLease().parties(),
+            List.of(
+                new LeaseUnitData(GA_1, null, Money.of("45")),
+                new LeaseUnitData(SP_1, new BigDecimal("0.50000"), Money.of("20"))));
+    long id = writes.create(twoGarageRents).lease().id();
+    assertThat(leases.rentComponentsFor(id, YearMonth.of(2025, 3)))
+        .filteredOn(c -> c.type() == RentComponentType.ADDITIONAL_RENT)
+        .extracting(MonthlyRentComponent::monthlyAmount)
+        .containsExactlyInAnyOrder(Money.of("45"), Money.of("20"));
+
+    assertThatThrownBy(() ->
+            writes.create(
+                with(
+                    flatLease(conditions("650", 2)),
+                    flatLease(conditions("650", 2)).parties(),
+                    List.of(new LeaseUnitData(EG_L, null, Money.of("-1"))))))
+        .hasMessage("Die Zusatzmiete darf nicht negativ sein.");
+    assertThatThrownBy(() ->
+            writes.saveDraft(
+                null,
+                null,
+                new LeaseData(
+                    LeaseType.GARAGE_PARKING,
+                    START.plusYears(3),
+                    null,
+                    null,
+                    List.of(),
+                    List.of(new LeaseUnitData(OG_OTHER_PROPERTY, null, Money.of("45"))),
+                    null)))
+        .hasMessage(
+            "Die Zusatzmiete kann erst zusammen mit den Konditionen (Kaltmiete, Personen)"
+                + " gespeichert werden.");
+  }
+
+  @Test
+  @DisplayName("F-10: activation needs conditions; unknown leases and stale versions are rejected")
+  void activationEdges() {
+    LeaseSaveResult draft =
+        writes.saveDraft(
+            null,
+            null,
+            new LeaseData(
+                LeaseType.GARAGE_PARKING,
+                START,
+                null,
+                null,
+                garageLease().parties(),
+                List.of(new LeaseUnitData(GA_1, null, null)),
+                null));
+    long id = draft.lease().id();
+
+    assertThatThrownBy(() -> writes.activate(id, draft.version()))
+        .hasMessage("Bitte die Konditionen (Kaltmiete, Personen) erfassen.");
+    assertThatThrownBy(() -> writes.activate(id, draft.version() + 1))
+        .isInstanceOf(OptimisticLockingFailureException.class);
+    assertThatThrownBy(() -> writes.activate(-1, 0)).hasMessage("Der Mietvertrag existiert nicht.");
+  }
+
+  @Test
+  @DisplayName("F-85: saveDraft and activate return the version that is stored")
+  void returnedVersionMatchesStoredVersion() {
+    LeaseSaveResult draft = writes.saveDraft(null, null, garageLease());
+    long id = draft.lease().id();
+    LeaseSaveResult replaced = writes.saveDraft(id, draft.version(), garageLease());
+    assertThat(replaced.version()).isEqualTo(storedVersion(id));
+
+    LeaseSaveResult active = writes.activate(id, replaced.version());
+
+    assertThat(active.version()).isEqualTo(storedVersion(id)).isGreaterThan(replaced.version());
+  }
+
+  private long storedVersion(long leaseId) {
+    return jdbc.queryForObject("SELECT version FROM lease WHERE id = ?", Long.class, leaseId);
+  }
+
+  @Test
+  @DisplayName("BR-08: activation is locked like creation; saving a draft is not")
+  void br08OnActivation() {
+    LeaseSaveResult draft = writes.saveDraft(null, null, garageLease());
+    when(lock.isLocked(eq(PROPERTY), any(DateRange.class))).thenReturn(true);
+
+    LeaseSaveResult saved = writes.saveDraft(draft.lease().id(), draft.version(), garageLease());
+
+    assertThatThrownBy(() -> writes.activate(draft.lease().id(), saved.version()))
+        .isInstanceOf(SettlementPeriodLockedException.class);
+  }
+
+  @Test
+  @WithMockUser(roles = "ADMIN")
+  @DisplayName("3.3.1: an administrator may create leases")
+  void adminAllowed() {
+    assertThat(writes.create(garageLease()).lease().draft()).isFalse();
+  }
+
+  @Test
   @WithMockUser(roles = "MANAGEMENT")
-  @DisplayName("3.3.1: management may not create leases")
+  @DisplayName("3.3.1: management may not create, save or activate leases")
   void managementDenied() {
     assertThatThrownBy(() -> writes.create(garageLease()))
         .isInstanceOf(AccessDeniedException.class);
+    assertThatThrownBy(() -> writes.saveDraft(null, null, garageLease()))
+        .isInstanceOf(AccessDeniedException.class);
+    assertThatThrownBy(() -> writes.activate(-1, 0)).isInstanceOf(AccessDeniedException.class);
   }
 }

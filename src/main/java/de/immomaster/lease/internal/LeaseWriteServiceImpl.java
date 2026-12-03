@@ -21,6 +21,7 @@ import de.immomaster.masterdata.PersonSummary;
 import de.immomaster.masterdata.RentalUnitService;
 import de.immomaster.masterdata.RentalUnitSummary;
 import jakarta.persistence.EntityManager;
+import jakarta.persistence.LockModeType;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -93,9 +94,8 @@ class LeaseWriteServiceImpl implements LeaseWriteService {
             checked.data().startDate(),
             checked.data().endDate(),
             checked.noticePeriodMonths());
-    addParts(lease, checked.data());
     lease.finishDraft();
-    leases.saveAndFlush(lease);
+    addParts(lease, checked.data());
     publish(lease, checked.propertyId());
     return result(lease, checked);
   }
@@ -114,7 +114,6 @@ class LeaseWriteServiceImpl implements LeaseWriteService {
               checked.data().endDate(),
               checked.noticePeriodMonths());
       addParts(lease, checked.data());
-      leases.saveAndFlush(lease);
       return result(lease, checked);
     }
     Lease lease = loadDraft(leaseId, expectedVersion);
@@ -124,11 +123,13 @@ class LeaseWriteServiceImpl implements LeaseWriteService {
         checked.data().startDate(),
         checked.data().endDate(),
         checked.noticePeriodMonths());
-    lease.clearDraftParts();
-    // Delete the old parts first: rent components of the old units must be gone before the units.
+    // Delete in FK order with a flush in between: rent components (with the condition periods)
+    // reference the lease units, and that FK is not deferred.
+    lease.clearDraftConditionPeriods();
+    em.flush();
+    lease.clearDraftUnitsAndParties();
     em.flush();
     addParts(lease, checked.data());
-    leases.saveAndFlush(lease);
     return result(lease, checked);
   }
 
@@ -139,7 +140,7 @@ class LeaseWriteServiceImpl implements LeaseWriteService {
     Lease lease = loadDraft(leaseId, expectedVersion);
     Checked checked = check(StoredLease.toData(lease), leaseId, true);
     lease.finishDraft();
-    leases.saveAndFlush(lease);
+    em.flush();
     publish(lease, checked.propertyId());
     return result(lease, checked);
   }
@@ -147,11 +148,15 @@ class LeaseWriteServiceImpl implements LeaseWriteService {
   private Lease loadDraft(long leaseId, Long expectedVersion) {
     Lease lease =
         leases
-            .findForChangeById(leaseId)
+            .findById(leaseId)
             .orElseThrow(() -> new BusinessException("Der Mietvertrag existiert nicht."));
     if (expectedVersion == null || lease.getVersion() != expectedVersion) {
       throw new ObjectOptimisticLockingFailureException(Lease.class, leaseId);
     }
+    // F-85: the lease version locks the whole aggregate. Raise it now (not at commit like
+    // OPTIMISTIC_FORCE_INCREMENT), so the version returned to the form is the committed one. The
+    // UPDATE checks the version, so a concurrent change is rejected here.
+    em.lock(lease, LockModeType.PESSIMISTIC_FORCE_INCREMENT);
     if (!lease.isDraft()) {
       throw new BusinessException(
           "Vertrag "
@@ -251,7 +256,9 @@ class LeaseWriteServiceImpl implements LeaseWriteService {
         throw new BusinessException("Eine Mieteinheit ist mehrfach im Vertrag angegeben.");
       }
       BigDecimal share = share(unit);
-      if (share.signum() <= 0 || share.compareTo(BigDecimal.ONE) > 0 || share.scale() > 4) {
+      if (share.signum() <= 0
+          || share.compareTo(BigDecimal.ONE) > 0
+          || share.stripTrailingZeros().scale() > 4) {
         throw new BusinessException(
             "Der Anteil einer Mieteinheit muss größer als 0 und höchstens 1 sein (bis zu vier"
                 + " Nachkommastellen).");
@@ -273,6 +280,12 @@ class LeaseWriteServiceImpl implements LeaseWriteService {
     if (conditions == null) {
       if (complete) {
         throw new BusinessException("Bitte die Konditionen (Kaltmiete, Personen) erfassen.");
+      }
+      // Additional rent is a component of the condition period, so it can't be kept without one.
+      if (data.leaseUnits().stream().anyMatch(u -> u != null && u.additionalRent() != null)) {
+        throw new BusinessException(
+            "Die Zusatzmiete kann erst zusammen mit den Konditionen (Kaltmiete, Personen)"
+                + " gespeichert werden.");
       }
       return List.of();
     }
@@ -320,10 +333,12 @@ class LeaseWriteServiceImpl implements LeaseWriteService {
   }
 
   /**
-   * Adds parties, lease units and the first condition period (BR-04: it starts with the lease).
-   * Parties and units hold for the whole term.
+   * Adds parties, lease units and the first condition period (BR-04: it starts with the lease) and
+   * flushes. Parties and units hold for the whole term. The units are written before the condition
+   * period, so the additional rent rows get their lease unit ID on insert (the unique key of
+   * rent_component is not deferred).
    */
-  private static void addParts(Lease lease, LeaseData data) {
+  private void addParts(Lease lease, LeaseData data) {
     LocalDate start = data.startDate();
     LocalDate end = data.endDate();
     for (LeasePartyData party : data.parties()) {
@@ -333,6 +348,12 @@ class LeaseWriteServiceImpl implements LeaseWriteService {
     for (LeaseUnitData unit : data.leaseUnits()) {
       units.add(lease.addLeaseUnit(new LeaseUnit(unit.rentalUnitId(), share(unit), start, end)));
     }
+    // persist + flush, never save(): for a lease with an ID, save() merges and the new parts
+    // would become copies, so the rent components below would point at unsaved units.
+    if (lease.getId() == null) {
+      em.persist(lease);
+    }
+    em.flush();
     ConditionData conditions = data.conditions();
     if (conditions == null) {
       return;
@@ -352,6 +373,7 @@ class LeaseWriteServiceImpl implements LeaseWriteService {
     conditions
         .prepayments()
         .forEach((type, amount) -> period.addRentComponent(new RentComponent(type, amount, null)));
+    em.flush();
   }
 
   private void publish(Lease lease, Long propertyId) {

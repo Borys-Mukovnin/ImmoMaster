@@ -54,7 +54,7 @@ final class StoredLease {
     }
     return period.getRentComponents().stream()
         .filter(c -> c.getComponentType() == RentComponentType.ADDITIONAL_RENT)
-        .filter(c -> c.getLeaseUnit() == unit)
+        .filter(c -> c.getLeaseUnit() != null && c.getLeaseUnit().getId().equals(unit.getId()))
         .map(RentComponent::getMonthlyAmount)
         .findFirst()
         .orElse(null);

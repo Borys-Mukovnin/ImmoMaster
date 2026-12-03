@@ -15,6 +15,10 @@ public interface LeaseRepository extends JpaRepository<Lease, Long> {
   /**
    * Loads a lease for a change to it or any of its parts (F-85): its version is raised on commit
    * even if only a part changed, so concurrent changes to the same lease conflict.
+   *
+   * <p>Not for services that return the new version to a form: the raise happens at commit, after
+   * any flush, so {@code getVersion()} is one too low then. Those lock with {@code
+   * PESSIMISTIC_FORCE_INCREMENT} instead (see {@link Lease}).
    */
   @Lock(LockModeType.OPTIMISTIC_FORCE_INCREMENT)
   @Query("SELECT l FROM Lease l WHERE l.id = :id")
