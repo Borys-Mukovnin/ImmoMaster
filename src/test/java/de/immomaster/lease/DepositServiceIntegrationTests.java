@@ -60,7 +60,9 @@ class DepositServiceIntegrationTests {
   }
 
   @Test
-  @DisplayName("BR-05, E-22: the limit is 3 base rents at the lease start, not the current rent")
+  @DisplayName(
+      "BR-05, E-22: the limit is 3 base rents at the lease start, without later rent, additional"
+          + " rent or prepayments")
   void limitFromStartRent() {
     assertThat(deposits.depositLimit(RESIDENTIAL)).contains(Money.of("1500"));
   }
@@ -243,8 +245,48 @@ class DepositServiceIntegrationTests {
   }
 
   @Test
+  @DisplayName("BR-05: at or below the limit a given reason is not stored")
+  void reasonDroppedAtLimit() {
+    save(RESIDENTIAL, cash("1500", "unnötig"));
+    assertThat(deposits.deposit(RESIDENTIAL).orElseThrow().excessReason()).isNull();
+  }
+
+  @Test
+  @DisplayName("F-14: a refund above the received payments is saved with a hint")
+  void refundAboveReceived() {
+    LeaseSaveResult result =
+        save(
+            RESIDENTIAL,
+            new DepositData(
+                DepositType.CASH,
+                Money.of("1000"),
+                List.of(new DepositPaymentData(JAN, Money.of("800"))),
+                LocalDate.of(2026, 1, 15),
+                Money.of("900"),
+                null,
+                null));
+    assertThat(result.warnings())
+        .containsExactly(
+            "Hinweis: Die Rückzahlung (900,00 €) ist höher als die eingegangene Kaution"
+                + " (800,00 €).");
+  }
+
+  @Test
+  @DisplayName("F-82: anonymized leases get no deposit changes")
+  void anonymizedRejected() {
+    jdbc.update("UPDATE lease SET anonymized_on = '2026-01-01' WHERE id = ?", WITH_DEPOSIT);
+    assertThat(deposits.depositEditable(WITH_DEPOSIT)).isFalse();
+    assertThat(deposits.depositEditable(RESIDENTIAL)).isTrue();
+    assertThatThrownBy(
+            () -> deposits.saveDeposit(WITH_DEPOSIT, version(WITH_DEPOSIT), cash("100", null)))
+        .isInstanceOf(BusinessException.class)
+        .hasMessageContaining("ist anonymisiert");
+  }
+
+  @Test
   @DisplayName("F-14: drafts get no deposit; the wizard offers it after creating the lease")
   void draftRejected() {
+    assertThat(deposits.depositEditable(DRAFT)).isFalse();
     assertThatThrownBy(() -> deposits.saveDeposit(DRAFT, version(DRAFT), cash("100", null)))
         .isInstanceOf(BusinessException.class)
         .hasMessageContaining("ist ein Entwurf");

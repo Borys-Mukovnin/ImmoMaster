@@ -26,6 +26,15 @@ public interface DepositService {
   Optional<Money> depositLimit(long leaseId);
 
   /**
+   * Whether a deposit can be recorded or changed: the lease exists and is neither a draft nor
+   * anonymized (F-82).
+   *
+   * @param leaseId the lease
+   * @return true if {@link #saveDeposit} may be called for it
+   */
+  boolean depositEditable(long leaseId);
+
+  /**
    * Records or changes the deposit of a lease (F-14): type, amount, payments (also instalments),
    * refund and offset note. The list of payments replaces the stored one. A residential lease's
    * deposit above {@link #depositLimit} is saved only with a reason and then returns a warning

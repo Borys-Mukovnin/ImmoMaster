@@ -119,13 +119,14 @@ class LeaseDetailController {
     model.addAttribute(
         "history", history.reversed().stream().map(p -> PeriodView.of(p, unitLabels)).toList());
     model.addAttribute("deposit", deposits.deposit(leaseId).map(DepositView::of).orElse(null));
+    model.addAttribute("depositEditable", deposits.depositEditable(leaseId));
     return "lease/detail";
   }
 
   @GetMapping("/leases/{leaseId}/deposit")
   @PreAuthorize(WRITE_ROLES)
   String editDeposit(@PathVariable long leaseId, Model model) {
-    LeaseSummary lease = changeable(leaseId);
+    LeaseSummary lease = depositEditable(leaseId);
     long version = version(leaseId);
     DepositForm form =
         deposits
@@ -143,7 +144,7 @@ class LeaseDetailController {
       BindingResult binding,
       Model model,
       RedirectAttributes redirect) {
-    LeaseSummary lease = changeable(leaseId);
+    LeaseSummary lease = depositEditable(leaseId);
     DepositData data = form.toData(binding);
     if (data == null) {
       model.addAttribute("error", "Bitte die markierten Felder prüfen.");
@@ -332,6 +333,15 @@ class LeaseDetailController {
   private LeaseSummary changeable(long leaseId) {
     LeaseSummary lease = lease(leaseId);
     if (lease.draft()) {
+      throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+    }
+    return lease;
+  }
+
+  /** Drafts and anonymized leases have no deposit form (F-14, F-82). */
+  private LeaseSummary depositEditable(long leaseId) {
+    LeaseSummary lease = changeable(leaseId);
+    if (!deposits.depositEditable(leaseId)) {
       throw new ResponseStatusException(HttpStatus.NOT_FOUND);
     }
     return lease;

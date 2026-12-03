@@ -187,4 +187,15 @@ class DepositPagesTests {
         .andExpect(status().isForbidden());
     mvc.perform(get("/leases/{id}/deposit", DRAFT).with(CLERK)).andExpect(status().isNotFound());
   }
+
+  @Test
+  @DisplayName("F-82: anonymized leases have no deposit form and no edit button")
+  void anonymizedHasNoForm() throws Exception {
+    jdbc.update("UPDATE lease SET anonymized_on = '2026-01-01' WHERE id = ?", WITH_DEPOSIT);
+    mvc.perform(get("/leases/{id}/deposit", WITH_DEPOSIT).with(CLERK))
+        .andExpect(status().isNotFound());
+    mvc.perform(get("/leases/{id}", WITH_DEPOSIT).with(CLERK))
+        .andExpect(status().isOk())
+        .andExpect(content().string(not(containsString("Kaution bearbeiten"))));
+  }
 }

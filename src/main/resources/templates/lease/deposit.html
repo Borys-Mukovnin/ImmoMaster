@@ -18,7 +18,7 @@
   </div>
 
   <p class="text-body-secondary" th:if="${depositLimit != null}">
-    Höchstbetrag ohne Begründung (3 Nettokaltmieten bei Mietbeginn, § 551 BGB):
+    Höchstbetrag ohne Begründung (Nettokaltmieten bei Mietbeginn, § 551 BGB):
     <strong th:text="${depositLimit}">1.500,00 €</strong></p>
 
   <form method="post" th:object="${form}" novalidate th:action="@{/leases/{id}/deposit(id=${lease.id})}">

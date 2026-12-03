@@ -68,6 +68,15 @@ class DepositServiceImpl implements DepositService {
   }
 
   @Override
+  @Transactional(readOnly = true)
+  public boolean depositEditable(long leaseId) {
+    return leases
+        .findById(leaseId)
+        .filter(l -> !l.isDraft() && l.getAnonymizedOn() == null)
+        .isPresent();
+  }
+
+  @Override
   @Transactional
   @PreAuthorize("hasAnyRole('ADMIN', 'CLERK')")
   public LeaseSaveResult saveDeposit(long leaseId, long expectedVersion, DepositData data) {
@@ -91,8 +100,6 @@ class DepositServiceImpl implements DepositService {
               + " ist anonymisiert und kann nicht geändert werden.");
     }
     List<String> warnings = new ArrayList<>(check(lease, data));
-    // F-85: the deposit belongs to the lease aggregate; raise its version (see Lease).
-    em.lock(lease, LockModeType.PESSIMISTIC_FORCE_INCREMENT);
     String reason = text(data.excessReason());
     Optional<Money> limit = limitOf(lease);
     if (limit.isPresent() && data.amount().isGreaterThan(limit.get())) {
@@ -112,6 +119,9 @@ class DepositServiceImpl implements DepositService {
     } else {
       reason = null;
     }
+    // F-85: the deposit belongs to the lease aggregate; raise its version (see Lease). Only after
+    // the checks, so a rejected save writes nothing.
+    em.lock(lease, LockModeType.PESSIMISTIC_FORCE_INCREMENT);
 
     Deposit deposit =
         depositOf(lease)
@@ -178,6 +188,14 @@ class DepositServiceImpl implements DepositService {
               + data.amount().format()
               + ").");
     }
+    if (data.refundAmount() != null && data.refundAmount().isGreaterThan(received)) {
+      warnings.add(
+          "Hinweis: Die Rückzahlung ("
+              + data.refundAmount().format()
+              + ") ist höher als die eingegangene Kaution ("
+              + received.format()
+              + ").");
+    }
     return warnings;
   }
 
@@ -199,6 +217,7 @@ class DepositServiceImpl implements DepositService {
     return parameters.getInt(LIMIT_PARAMETER);
   }
 
+  /** One deposit per lease: this service only ever adds the first one (no DB constraint). */
   private static Optional<Deposit> depositOf(Lease lease) {
     return lease.getDeposits().stream().findFirst();
   }
