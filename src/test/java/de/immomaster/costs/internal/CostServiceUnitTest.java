@@ -7,6 +7,7 @@ import static org.mockito.Mockito.when;
 
 import de.immomaster.common.Money;
 import de.immomaster.common.error.BusinessException;
+import de.immomaster.common.parameter.SystemParameters;
 import de.immomaster.costs.AllocationMethod;
 import de.immomaster.costs.DegreeDayService;
 import de.immomaster.costs.FuelCosts;
@@ -17,6 +18,7 @@ import de.immomaster.masterdata.HeatingSettings;
 import de.immomaster.masterdata.PropertyService;
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -43,7 +45,8 @@ class CostServiceUnitTest {
             mock(Co2CostRepository.class),
             fuel,
             mock(DegreeDayService.class),
-            properties);
+            properties,
+            SystemParameters.of(Map.of()));
     when(items.findByPropertyIdAndYearOrderByNameAsc(PROPERTY, 2025)).thenReturn(List.of());
     when(invoices.totalsPerCostItem(PROPERTY, 2025)).thenReturn(List.of());
     when(fuel.fuelCosts(PROPERTY, 2025)).thenReturn(Optional.of(fuelCosts("1000.00")));

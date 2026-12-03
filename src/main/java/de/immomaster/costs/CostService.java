@@ -42,8 +42,12 @@ public interface CostService {
    *
    * @param propertyId the property
    * @param year the settlement year
-   * @return the split; a split with 0 € for fuels without CO2 price such as wood pellets (E-07, so
-   *     the letter can show it); empty only if no CO2 data was recorded
+   * @return the split; a split with 0 € for wood fuels such as wood pellets (E-07, so the letter
+   *     can show it, also without a record); empty if no CO2 data was recorded and the fuel is not
+   *     wood
+   * @throws de.immomaster.common.error.BusinessException if the tier table (system parameter {@code
+   *     costs.co2-tiers}) is invalid, emissions are recorded for a property without living area, or
+   *     an amount above 0 € is recorded for a wood fuel
    */
   Optional<Co2CostSplit> co2CostSplit(long propertyId, int year);
 
