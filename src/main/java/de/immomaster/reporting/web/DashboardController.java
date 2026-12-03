@@ -1,5 +1,6 @@
 package de.immomaster.reporting.web;
 
+import de.immomaster.lease.OccupancyOverviewService;
 import de.immomaster.masterdata.PropertyService;
 import de.immomaster.masterdata.PropertySummary;
 import de.immomaster.reporting.AlertService;
@@ -31,7 +32,8 @@ import org.springframework.web.bind.annotation.RequestParam;
 
 /**
  * Dashboard of figure 7 (F-60): alerts and key figures for one property or all properties at a
- * reference date, plus the key figures as CSV. Readable by every role (modules.md role table).
+ * reference date, the occupancy of the chosen property (F-03), plus the key figures as CSV.
+ * Readable by every role (modules.md role table).
  */
 @Controller
 @PreAuthorize("hasAnyRole('ADMIN', 'CLERK', 'MANAGEMENT')")
@@ -46,6 +48,7 @@ class DashboardController {
   private final CashflowService cashflow;
   private final ArrearsService arrears;
   private final PropertyService properties;
+  private final OccupancyOverviewService occupancy;
   private final Clock clock;
 
   DashboardController(
@@ -54,12 +57,14 @@ class DashboardController {
       CashflowService cashflow,
       ArrearsService arrears,
       PropertyService properties,
+      OccupancyOverviewService occupancy,
       ObjectProvider<Clock> clock) {
     this.dashboard = dashboard;
     this.alerts = alerts;
     this.cashflow = cashflow;
     this.arrears = arrears;
     this.properties = properties;
+    this.occupancy = occupancy;
     this.clock = clock.getIfAvailable(() -> Clock.system(BERLIN));
   }
 
@@ -98,6 +103,11 @@ class DashboardController {
         "banners", DashboardView.banners(alerts.openAlerts(scope.propertyId(), date)));
     addRentChart(scope.propertyId(), date, model);
     model.addAttribute("arrearsRows", ArrearsView.card(arrears.arrears(scope.propertyId(), date)));
+    if (scope.propertyId() != null) {
+      // Only per property: across all properties the table would list up to 500 units (spec 3.4).
+      model.addAttribute(
+          "occupancy", OccupancyCard.of(occupancy.overview(scope.propertyId(), date)));
+    }
     return "reporting/dashboard";
   }
 

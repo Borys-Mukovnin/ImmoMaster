@@ -56,6 +56,10 @@
     .level-critical{background:#fde8e8;color:#8a1c1c}
     .level-warning{background:#fff5d6;color:#6b4e00}
     .level-info{background:#eaf2fb;color:#174a7c}
+    .status-rented{background:#e3f4e8;color:#1d6b35}
+    .status-terminated{background:#fff5d6;color:#6b4e00}
+    .status-vacant{background:#eceff3;color:#3d4652}
+    .status-blocked{background:#fde8e8;color:#8a1c1c}
     .msg{padding:.6rem;border-radius:4px;margin:1rem 0}
     .err{background:#fde8e8;color:#8a1c1c}
     .info{background:#eaf2fb}
@@ -155,8 +159,30 @@
         </th:block>
       </section>
       <section class="card" id="occupancy" style="margin-top:.75rem">
-        <h2>Belegung zum Stichtag</h2>
-        <p class="placeholder">Diese Übersicht wird noch ergänzt.</p>
+        <div class="card-head">
+          <h2>Belegung zum Stichtag</h2>
+          <a th:if="${propertyId != null}"
+             th:href="@{/properties/{id}/occupancy(id=${propertyId},referenceDate=${referenceDate})}">Mieteinheiten ›</a>
+        </div>
+        <p th:if="${propertyId == null}" class="placeholder">
+          Bitte oben eine Liegenschaft wählen, um die Belegung ihrer Mieteinheiten zu sehen.</p>
+        <th:block th:if="${occupancy != null}">
+          <p th:if="${occupancy.empty}" class="placeholder">Diese Liegenschaft hat keine Mieteinheiten.</p>
+          <table th:unless="${occupancy.rows.isEmpty()}" class="mini">
+            <thead><tr><th scope="col">Einheit</th><th scope="col" class="num">Fläche</th><th scope="col">Mietpartei</th>
+              <th scope="col">Vertrag</th><th scope="col">Status</th></tr></thead>
+            <tbody>
+            <tr th:each="r : ${occupancy.rows}">
+              <td><strong th:text="${r.code}">EG_L</strong></td>
+              <td class="num" th:text="${r.area}">58 m²</td>
+              <td th:text="${r.party}">Mieter15</td>
+              <td th:text="${r.leases}">V-2025-014</td>
+              <td><span th:class="'badge ' + ${r.statusCss}" th:text="${r.statusLabel}">vermietet</span></td>
+            </tr>
+            </tbody>
+          </table>
+          <p th:if="${occupancy.others != null}" class="legend" th:text="${occupancy.others}">Weitere 9 Einheiten: 9 vermietet</p>
+        </th:block>
       </section>
     </div>
     <div>
