@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<!--/*
+  Settlement wizard step 5 "Freigeben" (UC-10): release with a confirmation dialog (F-46, F-25), blocked while the
+  control totals are violated (4b); reopening by an administrator with a reason (5a).
+*/-->
+<html lang="de" xmlns:th="http://www.thymeleaf.org"
+      xmlns:sec="http://www.thymeleaf.org/extras/spring-security"
+      th:replace="~{layout/main :: page(|Abrechnung ${period.year} · Freigeben|, 'settlements',
+                  ~{settlement/wizard :: crumbs('Freigeben')}, ~{}, ~{::content})}">
+<body>
+<th:block th:fragment="content">
+  <div th:replace="~{settlement/wizard :: frame('Freigeben')}"></div>
+
+  <p class="alert alert-info" th:if="${result == null}">Für diese Periode liegt noch keine Berechnung vor.
+    Bitte zuerst in Schritt 4 berechnen.</p>
+
+  <p class="alert alert-success" role="status" th:if="${locked}">
+    <strong>Freigegeben.</strong> Die Periode ist gesperrt, die Ergebnisse sind ins Mietkonto gebucht.
+    <span th:text="${releaseInfo}">Freigabe Nr. 1 am 03.12.2026 um 14:05 Uhr durch sb1.</span></p>
+
+  <div class="alert alert-danger" role="alert" th:if="${calculated and !canRelease}">
+    <strong>Freigabe gesperrt:</strong> Die Kontrollsummen sind verletzt. Bitte die Probleme in Schritt 4 beheben und
+    neu berechnen.
+    <ul class="mb-0" th:if="${result != null and !result.problems.isEmpty()}">
+      <li th:each="p : ${result.problems}" th:text="${p}">Problem</li></ul>
+  </div>
+
+  <section class="card mb-4" aria-labelledby="booking-heading" th:if="${result != null}">
+    <div class="card-body">
+      <h2 id="booking-heading" class="h5" th:text="${locked} ? 'Gebuchte Ergebnisse' : 'Das wird gebucht'">Das wird gebucht</h2>
+      <dl class="row mb-0">
+        <dt class="col-8 fw-normal">Umlagefähige Kosten</dt><dd class="col-4 text-end fw-semibold" th:text="${result.costs}">11.294,96 €</dd>
+        <dt class="col-8 fw-normal">Vorauszahlungen (IST)</dt><dd class="col-4 text-end fw-semibold" th:text="${result.prepayments}">14.560,00 €</dd>
+        <dt class="col-8 fw-normal">Saldo gesamt</dt><dd class="col-4 text-end fw-semibold" th:text="${result.balance}">3.265,04 €</dd>
+        <dt class="col-8 fw-normal">Mietparteien</dt><dd class="col-4 text-end fw-semibold" th:text="${result.parties}">7</dd>
+        <dt class="col-8 fw-normal">Mietparteien mit Guthaben</dt><dd class="col-4 text-end fw-semibold" th:text="${result.credits}">5</dd>
+        <dt class="col-8 fw-normal">Summe der Guthaben</dt><dd class="col-4 text-end fw-semibold text-success" th:text="${result.creditTotal}">3.512,40 €</dd>
+        <dt class="col-8 fw-normal">Mietparteien mit Nachzahlung</dt><dd class="col-4 text-end fw-semibold" th:text="${result.additionalPayments}">2</dd>
+        <dt class="col-8 fw-normal">Summe der Nachzahlungen</dt><dd class="col-4 text-end fw-semibold text-danger" th:text="${result.additionalPaymentTotal}">247,36 €</dd>
+      </dl>
+      <p class="mt-3 mb-0 text-body-secondary" th:unless="${locked}">Mit der Freigabe wird die Periode gesperrt
+        (keine Änderungen mit Wirkung im Abrechnungszeitraum) und jedes Ergebnis wird als Forderung oder Gutschrift
+        ins Mietkonto gebucht, fällig 30 Tage nach der Freigabe.</p>
+    </div>
+  </section>
+
+  <section class="card mb-4" aria-labelledby="reopen-heading" th:if="${locked}" sec:authorize="hasRole('ADMIN')">
+    <div class="card-body">
+      <h2 id="reopen-heading" class="h5">Wieder öffnen</h2>
+      <form method="post" th:action="@{/settlements/{id}/reopen(id=${period.id})}"
+            data-confirm="Periode wirklich wieder öffnen? Die Ergebnisse werden verworfen und die Schreiben bekommen eine neue Version.">
+        <input type="hidden" name="version" th:value="${period.version}">
+        <label for="reason" class="form-label">Begründung</label>
+        <textarea id="reason" name="reason" class="form-control mb-2" rows="2" maxlength="500" required></textarea>
+        <button type="submit" class="btn btn-outline-danger">Wieder öffnen</button>
+      </form>
+    </div>
+  </section>
+
+  <div class="d-flex flex-wrap gap-2 mt-3">
+    <a class="btn btn-outline-primary" th:href="@{/settlements/{id}/calculation(id=${period.id})}">‹ Zurück</a>
+    <form method="post" class="ms-auto" th:action="@{/settlements/{id}/release(id=${period.id})}"
+          th:if="${calculated}" sec:authorize="hasAnyRole('ADMIN','CLERK')"
+          th:attr="data-confirm=|Abrechnung ${period.year} wirklich freigeben? Die Periode wird gesperrt und die Ergebnisse werden ins Mietkonto gebucht.|">
+      <input type="hidden" name="version" th:value="${period.version}">
+      <button type="submit" class="btn btn-primary" th:disabled="${!canRelease}">Freigeben</button>
+    </form>
+  </div>
+</th:block>
+</body>
+</html>
