@@ -97,6 +97,16 @@ public interface LeaseService {
   List<MonthlyRentComponent> rentComponentsFor(long leaseId, YearMonth month);
 
   /**
+   * The condition periods of a lease with their amounts and derived values (F-11): total
+   * prepayment, gross rent (Warmmiete, T-18) and base rent per m² of living area of the lease's
+   * rental units in the period.
+   *
+   * @param leaseId the lease
+   * @return ordered by valid from; empty for an unknown lease
+   */
+  List<ConditionPeriodDetails> conditionHistory(long leaseId);
+
+  /**
    * All parties of a lease, past and current (F-12), e.g. for matching the payer's IBAN (F-21).
    *
    * @param leaseId the lease
