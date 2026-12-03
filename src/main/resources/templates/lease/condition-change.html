@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="de" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layout/main :: page(${'Änderung ab Datum · ' + lease.leaseNumber}, 'leases', ~{::crumbs}, ~{}, ~{::content})}">
+<body>
+<th:block th:fragment="crumbs">
+  <li class="breadcrumb-item"><a th:href="@{/leases}">Mietverträge</a></li>
+  <li class="breadcrumb-item"><a th:href="@{/leases/{id}(id=${lease.id})}" th:text="${lease.leaseNumber}">V-2025-001</a></li>
+  <li class="breadcrumb-item active" aria-current="page">Änderung ab Datum</li>
+</th:block>
+<th:block th:fragment="content">
+  <div th:replace="~{layout/fragments :: pageHeader('Änderung ab Datum',
+       |${lease.leaseNumber} · ${leaseType} · ${term}|, ~{})}"></div>
+
+  <div th:if="${error}" class="alert alert-danger" role="alert">
+    <span th:text="${error}">Fehler</span>
+    <a th:if="${reload != null}" th:href="@{/leases/{id}/conditions/new(id=${lease.id},validFrom=${form.validFrom})}">Aktuellen Stand neu laden</a>
+  </div>
+
+  <div class="alert alert-info" role="status" th:if="${dateHint}" th:text="${dateHint}">Hinweis</div>
+
+  <section class="card mb-4" aria-labelledby="day-heading">
+    <div class="card-body">
+      <h2 id="day-heading" class="h5">1. Gültig ab</h2>
+      <form method="get" class="row g-2 align-items-end" th:action="@{/leases/{id}/conditions/new(id=${lease.id})}">
+        <div class="col-auto">
+          <label for="day" class="form-label">Datum der Änderung</label>
+          <input type="date" id="day" name="validFrom" class="form-control" th:value="${form.validFrom}" required>
+        </div>
+        <div class="col-auto">
+          <button type="submit" class="btn btn-outline-primary">Konditionen dieses Tages laden</button>
+        </div>
+      </form>
+    </div>
+  </section>
+
+  <p class="text-body-secondary">Die Felder zeigen die Konditionen, die am
+    <strong th:text="${validFromText}">01.11.2025</strong> gelten. Ändern Sie nur, was sich ändert. Die bisherige
+    Periode endet am Vortag und bleibt erhalten. Ein leeres Feld entfernt den Betrag ab diesem Tag.</p>
+
+  <section class="card mb-4" aria-labelledby="change-heading">
+    <div class="card-body">
+      <h2 id="change-heading" class="h5" th:text="|2. Neue Konditionen ab ${validFromText}|">2. Neue Konditionen</h2>
+      <form method="post" th:object="${form}" novalidate
+            th:action="@{/leases/{id}/conditions(id=${lease.id})}">
+        <input type="hidden" th:field="*{version}">
+        <div class="row g-3">
+          <input type="hidden" th:field="*{validFrom}">
+          <div class="col-12" th:if="${#fields.hasErrors('validFrom')}">
+            <div th:replace="~{layout/fragments :: fieldError('validFrom')}"></div>
+          </div>
+          <div class="col-md-4">
+            <label for="reason" class="form-label">Änderungsgrund *</label>
+            <select id="reason" th:field="*{reason}" required class="form-select"
+                    th:errorclass="is-invalid" aria-describedby="reason-error">
+              <option value="">Bitte wählen</option>
+              <option th:each="r : ${reasons}" th:value="${r}" th:text="${r.label()}">Mieterhöhung</option>
+            </select>
+            <div th:replace="~{layout/fragments :: fieldError('reason')}"></div>
+          </div>
+          <div class="col-md-4">
+            <label for="householdSize" class="form-label">Personen im Haushalt *</label>
+            <input type="text" id="householdSize" th:field="*{householdSize}" inputmode="numeric" required
+                   class="form-control" th:errorclass="is-invalid" aria-describedby="householdSize-error">
+            <div th:replace="~{layout/fragments :: fieldError('householdSize')}"></div>
+          </div>
+
+          <div class="col-md-4">
+            <label for="baseRent" class="form-label">Kaltmiete (€) *</label>
+            <input type="text" id="baseRent" th:field="*{baseRent}" inputmode="decimal" required
+                   class="form-control" th:errorclass="is-invalid" aria-describedby="baseRent-error">
+            <div th:replace="~{layout/fragments :: fieldError('baseRent')}"></div>
+          </div>
+          <div class="col-md-4" th:each="u : ${unitLabels}">
+            <label th:for="|additionalRents${u.key}|" class="form-label"
+                   th:text="|Zusatzmiete ${u.value} (€)|">Zusatzmiete GA_12 (€)</label>
+            <input type="text" th:id="|additionalRents${u.key}|" th:name="|additionalRents[${u.key}]|"
+                   th:value="${form.additionalRents[u.key]}" inputmode="decimal" class="form-control"
+                   th:attr="aria-describedby=|additionalRents[${u.key}]-error|"
+                   th:classappend="${#fields.hasErrors('additionalRents[__${u.key}__]')} ? 'is-invalid'">
+            <div th:replace="~{layout/fragments :: fieldError(|additionalRents[${u.key}]|)}"></div>
+          </div>
+        </div>
+
+        <fieldset class="row g-3 mt-1">
+          <legend class="h6 mb-0">Vorauszahlungen (€ je Monat)</legend>
+          <div class="col-md-4">
+            <label for="prepaymentOperating" class="form-label">Betriebskosten</label>
+            <input type="text" id="prepaymentOperating" th:field="*{prepaymentOperating}" inputmode="decimal"
+                   class="form-control" th:errorclass="is-invalid" aria-describedby="prepaymentOperating-error">
+            <div th:replace="~{layout/fragments :: fieldError('prepaymentOperating')}"></div>
+          </div>
+          <div class="col-md-4">
+            <label for="prepaymentHeating" class="form-label">Heizkosten</label>
+            <input type="text" id="prepaymentHeating" th:field="*{prepaymentHeating}" inputmode="decimal"
+                   class="form-control" th:errorclass="is-invalid" aria-describedby="prepaymentHeating-error">
+            <div th:replace="~{layout/fragments :: fieldError('prepaymentHeating')}"></div>
+          </div>
+          <div class="col-md-4">
+            <label for="prepaymentUtilities" class="form-label">Hausstrom/Wasser</label>
+            <input type="text" id="prepaymentUtilities" th:field="*{prepaymentUtilities}" inputmode="decimal"
+                   class="form-control" th:errorclass="is-invalid" aria-describedby="prepaymentUtilities-error">
+            <div th:replace="~{layout/fragments :: fieldError('prepaymentUtilities')}"></div>
+          </div>
+        </fieldset>
+
+        <div class="mt-4 d-flex gap-2">
+          <button type="submit" class="btn btn-primary">Speichern</button>
+          <a class="btn btn-outline-secondary" th:href="@{/leases/{id}(id=${lease.id})}">Abbrechen</a>
+        </div>
+      </form>
+    </div>
+  </section>
+</th:block>
+</body>
+</html>

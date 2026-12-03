@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="de" xmlns:th="http://www.thymeleaf.org"
+      xmlns:sec="http://www.thymeleaf.org/extras/spring-security"
+      th:replace="~{layout/main :: page(${'Mietvertrag ' + lease.leaseNumber}, 'leases', ~{::crumbs}, ~{}, ~{::content})}">
+<body>
+<th:block th:fragment="crumbs">
+  <li class="breadcrumb-item"><a th:href="@{/leases}">Mietverträge</a></li>
+  <li class="breadcrumb-item" th:if="${lease.propertyId != null}">
+    <a th:href="@{/properties/{id}/occupancy(id=${lease.propertyId})}" th:text="${propertyName}">Haus</a></li>
+  <li class="breadcrumb-item active" aria-current="page" th:text="${lease.leaseNumber}">V-2025-001</li>
+</th:block>
+<th:block th:fragment="actions">
+  <a class="btn btn-primary" sec:authorize="hasAnyRole('ADMIN','CLERK')" th:if="${!lease.draft and current != null}"
+     th:href="@{/leases/{id}/conditions/new(id=${lease.id})}">Änderung ab Datum</a>
+</th:block>
+<th:block th:fragment="content">
+  <div th:replace="~{layout/fragments :: pageHeader(${'Mietvertrag ' + lease.leaseNumber},
+       |${leaseType} · ${term}|, ~{::actions})}"></div>
+
+  <div th:replace="~{layout/fragments :: messages}"></div>
+  <div class="alert alert-warning" role="status" th:each="w : ${warnings}" th:text="${w}">Hinweis</div>
+  <p class="alert alert-secondary" th:if="${lease.draft}">
+    Dieser Vertrag ist ein Entwurf. Seine Konditionen werden im Assistenten bearbeitet.</p>
+
+  <div class="row g-4 mb-4">
+    <section class="col-md-6" aria-labelledby="parties-heading">
+      <div class="card h-100"><div class="card-body">
+        <h2 id="parties-heading" class="h5">Vertrag</h2>
+        <dl class="row mb-0">
+          <dt class="col-sm-4">Liegenschaft</dt>
+          <dd class="col-sm-8" th:text="${propertyName ?: '–'}">Haus</dd>
+          <dt class="col-sm-4">Mieter</dt>
+          <dd class="col-sm-8">
+            <span class="d-block" th:each="t : ${tenants}" th:text="${t}">Mieter12 (Hauptmieter)</span>
+            <span th:if="${#lists.isEmpty(tenants)}">–</span></dd>
+          <dt class="col-sm-4">Einheiten</dt>
+          <dd class="col-sm-8">
+            <span class="d-block" th:each="u : ${units}" th:text="${u}">W12</span>
+            <span th:if="${#lists.isEmpty(units)}">–</span></dd>
+        </dl>
+      </div></div>
+    </section>
+
+    <section class="col-md-6" aria-labelledby="current-heading">
+      <div class="card h-100"><div class="card-body">
+        <h2 id="current-heading" class="h5">Aktuelle Konditionen</h2>
+        <p class="mb-0" th:if="${current == null}">Keine Konditionen erfasst.</p>
+        <dl class="row mb-0" th:if="${current != null}">
+          <dt class="col-sm-6">Gültig</dt>
+          <dd class="col-sm-6" th:text="${current.period}">01.11.2025 – unbefristet</dd>
+          <dt class="col-sm-6">Kaltmiete</dt>
+          <dd class="col-sm-6" th:text="${current.baseRent}">385,00 €</dd>
+          <th:block th:each="a : ${current.additionalRents}">
+            <dt class="col-sm-6">Zusatzmiete</dt>
+            <dd class="col-sm-6" th:text="${a}">GA_12: 40,00 €</dd>
+          </th:block>
+          <th:block th:each="v : ${current.prepayments}">
+            <dt class="col-sm-6 fw-normal" th:text="|Vorauszahlung ${#strings.substringBefore(v, ':')}|">Vorauszahlung Betriebskosten</dt>
+            <dd class="col-sm-6" th:text="${#strings.substringAfter(v, ': ')}">150,00 €</dd>
+          </th:block>
+          <dt class="col-sm-6">Vorauszahlung gesamt</dt>
+          <dd class="col-sm-6" th:text="${current.totalPrepayment}">240,00 €</dd>
+          <dt class="col-sm-6">Warmmiete</dt>
+          <dd class="col-sm-6 fw-semibold" th:text="${current.grossRent}">665,00 €</dd>
+          <dt class="col-sm-6">Kaltmiete je m²</dt>
+          <dd class="col-sm-6" th:text="${current.baseRentPerSquareMeter}">6,42 €</dd>
+          <dt class="col-sm-6">Personen im Haushalt</dt>
+          <dd class="col-sm-6" th:text="${current.householdSize}">2</dd>
+        </dl>
+      </div></div>
+    </section>
+  </div>
+
+  <section aria-labelledby="history-heading">
+    <h2 id="history-heading" class="h5">Konditionsperioden</h2>
+    <table class="table table-striped app-table">
+      <thead><tr>
+        <th scope="col">Zeitraum</th><th scope="col">Grund</th>
+        <th scope="col" class="text-end">Kaltmiete</th><th scope="col">Zusatzmiete</th>
+        <th scope="col">Vorauszahlungen</th><th scope="col" class="text-end">Warmmiete</th>
+        <th scope="col" class="text-end">je m²</th><th scope="col" class="text-end">Personen</th>
+      </tr></thead>
+      <tbody>
+      <tr th:each="p : ${history}">
+        <td th:text="${p.period}">01.01.2025 – 31.10.2025</td>
+        <td th:text="${p.reason}">Neuvertrag</td>
+        <td class="text-end" th:text="${p.baseRent}">360,00 €</td>
+        <td><span class="d-block" th:each="a : ${p.additionalRents}" th:text="${a}">GA_12: 40,00 €</span>
+          <span th:if="${#lists.isEmpty(p.additionalRents)}">–</span></td>
+        <td><span class="d-block" th:each="v : ${p.prepayments}" th:text="${v}">Betriebskosten: 150,00 €</span>
+          <span th:if="${#lists.isEmpty(p.prepayments)}">–</span></td>
+        <td class="text-end" th:text="${p.grossRent}">640,00 €</td>
+        <td class="text-end" th:text="${p.baseRentPerSquareMeter}">6,00 €</td>
+        <td class="text-end" th:text="${p.householdSize}">2</td>
+      </tr>
+      <tr th:if="${#lists.isEmpty(history)}"><td colspan="8">Keine Konditionen erfasst.</td></tr>
+      </tbody>
+    </table>
+  </section>
+</th:block>
+</body>
+</html>
