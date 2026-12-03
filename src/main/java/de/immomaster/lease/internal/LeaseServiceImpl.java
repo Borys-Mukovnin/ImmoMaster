@@ -6,6 +6,7 @@ import de.immomaster.lease.LeaseDetails;
 import de.immomaster.lease.LeasePartySummary;
 import de.immomaster.lease.LeaseService;
 import de.immomaster.lease.LeaseSummary;
+import de.immomaster.lease.LeaseUnitDetails;
 import de.immomaster.lease.LeaseUnitSummary;
 import de.immomaster.lease.MonthlyRentComponent;
 import de.immomaster.masterdata.RentalUnitService;
@@ -143,6 +144,44 @@ class LeaseServiceImpl implements LeaseService {
               partySummaries(partiesOf.getOrDefault(lease.getId(), List.of()))));
     }
     return result;
+  }
+
+  @Override
+  public List<LeaseUnitDetails> leaseUnitsOfProperty(long propertyId, DateRange period) {
+    return leaseDetailsOfProperty(propertyId, period).stream()
+        .flatMap(d ->
+            d.leaseUnits().stream()
+                .map(
+                    u -> new LeaseUnitDetails(u, d.lease().leaseNumber(), propertyId, d.parties())))
+        .sorted(
+            Comparator.comparing((LeaseUnitDetails u) -> u.leaseUnit().rentalUnitId())
+                .thenComparing(u -> u.leaseUnit().active().start())
+                .thenComparing(u -> u.leaseUnit().leaseUnitId()))
+        .toList();
+  }
+
+  @Override
+  public Optional<LeaseUnitDetails> findLeaseUnit(long leaseUnitId) {
+    LeaseUnit unit = em.find(LeaseUnit.class, leaseUnitId);
+    if (unit == null || unit.getLease().isDraft()) {
+      return Optional.empty();
+    }
+    Lease lease = unit.getLease();
+    Optional<DateRange> active =
+        new DateRange(unit.getValidFrom(), unit.getValidTo())
+            .intersection(new DateRange(lease.getStartDate(), lease.getEndDate()));
+    Optional<Long> propertyId =
+        rentalUnits.findById(unit.getRentalUnitId()).map(RentalUnitSummary::propertyId);
+    if (active.isEmpty() || propertyId.isEmpty()) {
+      return Optional.empty();
+    }
+    return Optional.of(
+        new LeaseUnitDetails(
+            new LeaseUnitSummary(
+                unit.getId(), lease.getId(), unit.getRentalUnitId(), unit.getShare(), active.get()),
+            lease.getLeaseNumber(),
+            propertyId.get(),
+            partySummaries(lease.getParties())));
   }
 
   /**

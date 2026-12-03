@@ -14,6 +14,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.jdbc.Sql;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -33,6 +34,7 @@ class LeaseServiceIntegrationTests {
   private static final long GARAGE_LEASE_UNIT = 9852;
 
   @Autowired LeaseService leases;
+  @Autowired JdbcTemplate jdbc;
 
   @Test
   @DisplayName("F-21: a lease is found by ID and by number, ignoring case and spaces")
@@ -223,6 +225,102 @@ class LeaseServiceIntegrationTests {
               .extracting(ConditionPeriodSummary::conditionPeriodId)
               .containsExactly(9842L);
         });
+  }
+
+  @Test
+  @DisplayName("F-36: lease units of a property in a settlement year, one row each with lease data")
+  void leaseUnitsOfProperty() {
+    List<LeaseUnitDetails> units = leases.leaseUnitsOfProperty(9801, DateRange.ofYear(2025));
+
+    assertThat(units)
+        .extracting(
+            u -> u.leaseUnit().leaseUnitId(),
+            u -> u.leaseUnit().leaseId(),
+            LeaseUnitDetails::leaseNumber,
+            LeaseUnitDetails::propertyId,
+            u -> u.leaseUnit().rentalUnitId())
+        .containsExactly(
+            tuple(9851L, RENT, "V-L-RENT", 9801L, 9811L),
+            tuple(GARAGE_LEASE_UNIT, RENT, "V-L-RENT", 9801L, 9812L));
+    assertThat(units.get(0).parties())
+        .extracting(LeasePartySummary::personId)
+        .containsExactly(PERSON_A, 9822L);
+    assertThat(units.get(0).activeIn(DateRange.ofYear(2025)))
+        .as("open-ended lease unit, cut to the settlement year")
+        .contains(DateRange.ofYear(2025));
+    assertThat(units.get(1).activeIn(DateRange.ofYear(2025)))
+        .as("garage given back on 30.06.")
+        .contains(DateRange.of(LocalDate.of(2025, 1, 1), LocalDate.of(2025, 6, 30)));
+  }
+
+  @Test
+  @DisplayName("F-36: lease units end with the lease; drafts and unknown properties give nothing")
+  void leaseUnitsOfPropertyEdges() {
+    assertThat(leases.leaseUnitsOfProperty(9802, DateRange.ofYear(2024)))
+        .singleElement()
+        .satisfies(u -> {
+          assertThat(u.leaseUnit().leaseUnitId()).isEqualTo(9854L);
+          assertThat(u.leaseUnit().active())
+              .as("open-ended lease unit of V-L-OLD ends with the lease")
+              .isEqualTo(DateRange.ofYear(2024));
+        });
+    assertThat(leases.leaseUnitsOfProperty(9802, DateRange.ofYear(2025)))
+        .as("only the draft holds a unit there in 2025")
+        .isEmpty();
+    assertThat(
+            leases.leaseUnitsOfProperty(
+                9801, DateRange.of(LocalDate.of(2025, 7, 1), LocalDate.of(2025, 12, 31))))
+        .as("garage not in force in the second half year")
+        .extracting(u -> u.leaseUnit().leaseUnitId())
+        .containsExactly(9851L);
+    assertThat(leases.leaseUnitsOfProperty(-1, DateRange.ofYear(2025))).isEmpty();
+  }
+
+  @Test
+  @DisplayName("F-36: a lease unit is found by ID with its property and rental unit")
+  void findLeaseUnit() {
+    LeaseUnitDetails garage = leases.findLeaseUnit(GARAGE_LEASE_UNIT).orElseThrow();
+
+    assertThat(garage.propertyId()).isEqualTo(9801L);
+    assertThat(garage.leaseNumber()).isEqualTo("V-L-RENT");
+    assertThat(garage.leaseUnit().rentalUnitId()).isEqualTo(9812L);
+    assertThat(garage.leaseUnit().share()).isEqualByComparingTo("0.5");
+    assertThat(garage.leaseUnit().active())
+        .isEqualTo(DateRange.of(LocalDate.of(2025, 1, 1), LocalDate.of(2025, 6, 30)));
+    assertThat(garage.activeIn(DateRange.ofYear(2026))).as("not in force in 2026").isEmpty();
+    assertThat(garage.parties()).extracting(LeasePartySummary::personId).contains(PERSON_A);
+
+    assertThat(leases.findLeaseUnit(9854L).orElseThrow().leaseUnit().active())
+        .as("limited to the lease term")
+        .isEqualTo(DateRange.ofYear(2024));
+    assertThat(leases.findLeaseUnit(9853L)).as("lease unit of a draft").isEmpty();
+    assertThat(leases.findLeaseUnit(-1L)).isEmpty();
+  }
+
+  @Test
+  @DisplayName("F-36: rows are ordered by rental unit, then start, not by lease unit ID")
+  void leaseUnitsOfPropertyOrder() {
+    // Lower lease unit ID than 9851/9852, on the garage after V-L-RENT's half gave it back.
+    jdbc.update(
+        "INSERT INTO lease_unit (id, lease_id, rental_unit_id, share, valid_from)"
+            + " OVERRIDING SYSTEM VALUE VALUES (9849, ?, 9812, 1, '2025-07-01')",
+        RENT);
+
+    assertThat(leases.leaseUnitsOfProperty(9801, DateRange.ofYear(2025)))
+        .extracting(u -> u.leaseUnit().leaseUnitId())
+        .containsExactly(9851L, GARAGE_LEASE_UNIT, 9849L);
+  }
+
+  @Test
+  @DisplayName("F-36: a lease unit never in force within its lease's term is not found")
+  void findLeaseUnitOutsideTerm() {
+    // V-L-OLD ran in 2024; this lease unit lies entirely in 2023.
+    jdbc.update(
+        "INSERT INTO lease_unit (id, lease_id, rental_unit_id, share, valid_from, valid_to)"
+            + " OVERRIDING SYSTEM VALUE VALUES (9848, ?, 9812, 0.5, '2023-01-01', '2023-12-31')",
+        OLD);
+
+    assertThat(leases.findLeaseUnit(9848L)).isEmpty();
   }
 
   private static List<Long> ours(List<LeaseSummary> found) {
