@@ -61,7 +61,30 @@ public class Invoice extends CostsEntity {
     this.invoiceDate = Objects.requireNonNull(invoiceDate, "invoiceDate");
     this.invoiceNumber = invoiceNumber;
     setServicePeriod(servicePeriod);
-    // Credit notes may be negative (baseline schema); only whole cents are enforced here.
+    // The entity allows negative amounts for later correction bookings; InvoiceService enforces
+    // amounts >= 0 (BR-09). Only whole cents are enforced here.
+    this.amount = requireCents(amount, "amount");
+  }
+
+  /**
+   * Changes all editable fields; a different cost item moves the invoice to it (E-09).
+   *
+   * @param costItem the cost item it belongs to
+   * @param invoiceDate the invoice date
+   * @param invoiceNumber number or reference, may be null
+   * @param servicePeriod the service period, a closed range
+   * @param amount the amount in euros (cents)
+   */
+  public void change(
+      CostItem costItem,
+      LocalDate invoiceDate,
+      String invoiceNumber,
+      DateRange servicePeriod,
+      Money amount) {
+    this.costItem = Objects.requireNonNull(costItem, "costItem");
+    this.invoiceDate = Objects.requireNonNull(invoiceDate, "invoiceDate");
+    this.invoiceNumber = invoiceNumber;
+    setServicePeriod(servicePeriod);
     this.amount = requireCents(amount, "amount");
   }
 

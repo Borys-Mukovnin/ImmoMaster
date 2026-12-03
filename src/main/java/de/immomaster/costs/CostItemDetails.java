@@ -1,5 +1,6 @@
 package de.immomaster.costs;
 
+import de.immomaster.common.Money;
 import java.math.BigDecimal;
 
 /**
@@ -12,6 +13,7 @@ import java.math.BigDecimal;
  * @param data the editable fields; the allocation factor is never null here
  * @param ended whether the item is ended: settled in its year, not copied into the next year
  * @param hasInvoices whether the item has invoices; such items can be ended but not deleted
+ * @param amount the sum of the item's invoices, unrounded (F-32, R-12); 0 € without invoices
  * @param version the version for optimistic locking
  */
 public record CostItemDetails(
@@ -21,6 +23,7 @@ public record CostItemDetails(
     CostItemData data,
     boolean ended,
     boolean hasInvoices,
+    Money amount,
     long version) {
 
   /** The allocation factor for items without one. */
