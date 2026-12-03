@@ -99,6 +99,15 @@ class PeriodResetTests {
     return period;
   }
 
+  /** A CALCULATED period without a settlement of the test lease. */
+  private SettlementPeriod calculatedWithoutLease(long property, int year) {
+    SettlementPeriod period =
+        periods.save(new SettlementPeriod(property, year, DateRange.ofYear(year)));
+    period.setStatus(SettlementStatus.CALCULATED);
+    em.flush();
+    return period;
+  }
+
   private SettlementStatus statusOf(SettlementPeriod period) {
     em.flush();
     em.clear();
@@ -112,7 +121,7 @@ class PeriodResetTests {
 
   @Test
   @DisplayName(
-      "2.3.3: a cost data change resets the CALCULATED period of that year and drops results")
+      "F-40 / 2.3.3: a cost data change resets the CALCULATED period of that year and drops results")
   void costDataResetsCalculatedPeriod() {
     SettlementPeriod calculated = period(propertyId, 2025, SettlementStatus.CALCULATED);
     SettlementPeriod otherYear = period(propertyId, 2024, SettlementStatus.CALCULATED);
@@ -128,7 +137,8 @@ class PeriodResetTests {
   }
 
   @Test
-  @DisplayName("2.3.3: OPEN stays OPEN; RELEASED and CLOSED periods are never touched (F-46)")
+  @DisplayName(
+      "F-40 / 2.3.3: OPEN stays OPEN; RELEASED and CLOSED periods are never touched (F-46)")
   void lockedAndOpenPeriodsUnchanged() {
     SettlementPeriod open = period(propertyId, 2023, SettlementStatus.OPEN);
     SettlementPeriod released = period(propertyId, 2024, SettlementStatus.RELEASED);
@@ -147,7 +157,7 @@ class PeriodResetTests {
   }
 
   @Test
-  @DisplayName("2.3.3: handling the same change twice has no further effect (idempotent)")
+  @DisplayName("F-40 / 2.3.3: handling the same change twice has no further effect (idempotent)")
   void idempotent() {
     SettlementPeriod calculated = period(propertyId, 2025, SettlementStatus.CALCULATED);
     assertThat(reset.costDataChanged(propertyId, 2025)).isEqualTo(1);
@@ -160,11 +170,11 @@ class PeriodResetTests {
 
   @Test
   @DisplayName(
-      "2.3.3: a lease change resets the CALCULATED periods of its property from that day on")
+      "F-40 / 2.3.3: a lease change resets the CALCULATED periods of its property from that day on")
   void leaseChangeResetsFromAffectedDay() {
     SettlementPeriod before = period(propertyId, 2024, SettlementStatus.CALCULATED);
     SettlementPeriod after = period(propertyId, 2025, SettlementStatus.CALCULATED);
-    SettlementPeriod otherProperty = period(otherPropertyId, 2025, SettlementStatus.CALCULATED);
+    SettlementPeriod otherProperty = calculatedWithoutLease(otherPropertyId, 2025);
 
     assertThat(reset.leaseChanged(leaseId, propertyId, LocalDate.of(2025, 4, 1))).isEqualTo(1);
 
@@ -174,7 +184,8 @@ class PeriodResetTests {
   }
 
   @Test
-  @DisplayName("2.3.3: a lease change without property uses the periods that settle the lease")
+  @DisplayName(
+      "F-40 / 2.3.3: a lease change without property uses the periods that settle the lease")
   void leaseChangeWithoutProperty() {
     SettlementPeriod settled = period(propertyId, 2025, SettlementStatus.CALCULATED);
     SettlementPeriod older = period(propertyId, 2024, SettlementStatus.CALCULATED);
@@ -185,7 +196,20 @@ class PeriodResetTests {
 
   @Test
   @DisplayName(
-      "2.3.3: a ledger change resets the CALCULATED periods that settle the lease that month")
+      "F-40 / 2.3.3: a lease moved to another property also resets the period that settled it")
+  void leaseMovedToOtherProperty() {
+    // the lease was settled for property A; the event carries its new property B
+    SettlementPeriod oldProperty = period(propertyId, 2025, SettlementStatus.CALCULATED);
+    SettlementPeriod newProperty = calculatedWithoutLease(otherPropertyId, 2025);
+
+    assertThat(reset.leaseChanged(leaseId, otherPropertyId, LocalDate.of(2025, 4, 1))).isEqualTo(2);
+    assertThat(statusOf(oldProperty)).isEqualTo(SettlementStatus.OPEN);
+    assertThat(statusOf(newProperty)).isEqualTo(SettlementStatus.OPEN);
+  }
+
+  @Test
+  @DisplayName(
+      "F-40 / 2.3.3: a ledger change resets the CALCULATED periods that settle the lease that month")
   void ledgerChange() {
     SettlementPeriod y2024 = period(propertyId, 2024, SettlementStatus.CALCULATED);
     SettlementPeriod y2025 = period(propertyId, 2025, SettlementStatus.CALCULATED);

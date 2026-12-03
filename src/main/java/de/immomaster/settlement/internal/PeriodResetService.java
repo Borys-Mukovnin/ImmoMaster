@@ -3,7 +3,9 @@ package de.immomaster.settlement.internal;
 import de.immomaster.settlement.SettlementStatus;
 import java.time.LocalDate;
 import java.time.YearMonth;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -52,8 +54,8 @@ class PeriodResetService {
 
   /**
    * A lease changed from a day on (LeaseChangedEvent): every CALCULATED period of its property that
-   * ends on or after that day is affected. Without a property (lease without units), the periods
-   * that already contain a settlement of the lease are used.
+   * ends on or after that day is affected, and so is every CALCULATED period that already contains
+   * a settlement of the lease (its units may have moved to another property, or it may have none).
    *
    * @param leaseId the lease
    * @param propertyId the lease's property, or null
@@ -61,14 +63,16 @@ class PeriodResetService {
    * @return the number of periods reset
    */
   int leaseChanged(long leaseId, Long propertyId, LocalDate affectedFrom) {
-    if (propertyId == null) {
-      return reset(
-          periods.findWithLeaseOverlapping(
-              leaseId, SettlementStatus.CALCULATED, affectedFrom, NO_END));
+    Map<Long, SettlementPeriod> affected = new LinkedHashMap<>();
+    periods
+        .findWithLeaseOverlapping(leaseId, SettlementStatus.CALCULATED, affectedFrom, NO_END)
+        .forEach(p -> affected.put(p.getId(), p));
+    if (propertyId != null) {
+      periods
+          .findByPropertyAndStatusEndingFrom(propertyId, SettlementStatus.CALCULATED, affectedFrom)
+          .forEach(p -> affected.putIfAbsent(p.getId(), p));
     }
-    return reset(
-        periods.findByPropertyAndStatusEndingFrom(
-            propertyId, SettlementStatus.CALCULATED, affectedFrom));
+    return reset(List.copyOf(affected.values()));
   }
 
   /**

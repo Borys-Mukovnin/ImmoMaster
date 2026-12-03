@@ -60,9 +60,12 @@ final class PeriodStatusTransitions {
    * @param period the period
    * @param to the new status, not RELEASED (use {@link SettlementPeriod#markReleased})
    * @throws BusinessException with a German message if the transition is not allowed
-   * @throws IllegalArgumentException for RELEASED
+   * @throws IllegalArgumentException for RELEASED, before the transition is checked
    */
   static void change(SettlementPeriod period, SettlementStatus to) {
+    if (to == SettlementStatus.RELEASED) {
+      throw new IllegalArgumentException("Use SettlementPeriod.markReleased to release a period");
+    }
     require(period.getStatus(), to);
     period.setStatus(to);
   }
