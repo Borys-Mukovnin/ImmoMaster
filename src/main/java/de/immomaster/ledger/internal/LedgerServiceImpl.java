@@ -171,7 +171,7 @@ class LedgerServiceImpl implements LedgerService {
   }
 
   /** The account of a lease at a reference date (rule 4), with the allocation recomputed for it. */
-  private Account account(long leaseId, LocalDate referenceDate) {
+  Account account(long leaseId, LocalDate referenceDate) {
     List<Charge> dueCharges =
         charges.findByLease(leaseId).stream()
             .filter(c -> !c.getDueDate().isAfter(referenceDate))
@@ -189,7 +189,7 @@ class LedgerServiceImpl implements LedgerService {
   }
 
   /** Charges and payments of one lease up to a reference date, with their allocation. */
-  private record Account(
+  record Account(
       long leaseId,
       LocalDate referenceDate,
       List<Charge> charges,
@@ -208,6 +208,17 @@ class LedgerServiceImpl implements LedgerService {
 
     /** Open amounts per month, type and due date (R-14); credits are already applied. */
     Arrears arrears() {
+      return new Arrears(
+          leaseId,
+          referenceDate,
+          lines().stream().filter(l -> l.due().minus(l.paid()).isPositive()).toList());
+    }
+
+    /**
+     * Due and paid per month, type and due date (F-23), paid ones included; credits are already
+     * applied, charges netted to 0 or below are left out.
+     */
+    List<ArrearsItem> lines() {
       Map<String, Money[]> items = new LinkedHashMap<>();
       Map<String, Charge> first = new HashMap<>();
       for (Charge charge : charges) {
@@ -225,13 +236,11 @@ class LedgerServiceImpl implements LedgerService {
       }
       List<ArrearsItem> list = new ArrayList<>();
       items.forEach((key, sums) -> {
-        if (sums[0].minus(sums[1]).isPositive()) {
-          Charge c = first.get(key);
-          list.add(
-              new ArrearsItem(c.getMonth(), c.getChargeType(), c.getDueDate(), sums[0], sums[1]));
-        }
+        Charge c = first.get(key);
+        list.add(
+            new ArrearsItem(c.getMonth(), c.getChargeType(), c.getDueDate(), sums[0], sums[1]));
       });
-      return new Arrears(leaseId, referenceDate, list);
+      return list;
     }
   }
 }
