@@ -1,6 +1,8 @@
 package de.immomaster.admin.web;
 
 import de.immomaster.admin.internal.deletion.DeletionDecisionService;
+import de.immomaster.admin.internal.deletion.DeletionPostponement;
+import de.immomaster.admin.internal.deletion.DeletionPostponementService;
 import de.immomaster.admin.internal.deletion.DeletionProposal;
 import de.immomaster.admin.internal.deletion.DeletionProposalQuery;
 import de.immomaster.admin.internal.deletion.DeletionRun;
@@ -9,13 +11,16 @@ import de.immomaster.common.error.BusinessException;
 import de.immomaster.common.error.GlobalExceptionHandler;
 import java.security.Principal;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.OptimisticLockingFailureException;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
@@ -46,12 +51,17 @@ class DeletionRunController {
   private final DeletionRunService runs;
   private final DeletionDecisionService decisions;
   private final DeletionProposalQuery proposals;
+  private final DeletionPostponementService postponements;
 
   DeletionRunController(
-      DeletionRunService runs, DeletionDecisionService decisions, DeletionProposalQuery proposals) {
+      DeletionRunService runs,
+      DeletionDecisionService decisions,
+      DeletionProposalQuery proposals,
+      DeletionPostponementService postponements) {
     this.runs = runs;
     this.decisions = decisions;
     this.proposals = proposals;
+    this.postponements = postponements;
   }
 
   /** A past run in the history table. */
@@ -102,6 +112,9 @@ class DeletionRunController {
     model.addAttribute("page", chosenPage);
     model.addAttribute("pageSize", PAGE_SIZE);
     model.addAttribute("total", all.size());
+    model.addAttribute("postponed", postponements.active());
+    model.addAttribute("maxReasonLength", DeletionPostponement.MAX_REASON_LENGTH);
+    model.addAttribute("tomorrow", LocalDate.now(ZoneId.of("Europe/Berlin")).plusDays(1));
     model.addAttribute("history", runs.history().stream().map(HistoryRow::of).toList());
     model.addAttribute("date", DATE);
     return "admin/deletions";
@@ -125,16 +138,23 @@ class DeletionRunController {
     return REDIRECT;
   }
 
-  /** "Bestätigen": anonymizes the proposed persons and their leases, all or none. */
+  /**
+   * "Alle bestätigen" ({@code scope=all}) or "Ausgewählte bestätigen": anonymizes the persons and
+   * their leases, all or none. Persons not selected stay on the list.
+   */
   @PostMapping("/admin/deletions/{runId}/confirm")
   String confirm(
       @PathVariable long runId,
       @RequestParam long version,
+      @RequestParam(defaultValue = "all") String scope,
+      @RequestParam(required = false) List<Long> personIds,
       Principal principal,
       RedirectAttributes redirect) {
+    Set<Long> selected =
+        "selected".equals(scope) ? Set.copyOf(personIds == null ? List.of() : personIds) : null;
     try {
       redirect.addFlashAttribute(
-          "success", message(decisions.confirm(runId, version, principal.getName())));
+          "success", message(decisions.confirm(runId, version, selected, principal.getName())));
     } catch (BusinessException e) {
       redirect.addFlashAttribute("error", e.getMessage() + " " + NOTHING_ANONYMIZED);
     } catch (OptimisticLockingFailureException e) {
@@ -166,6 +186,53 @@ class DeletionRunController {
     return REDIRECT;
   }
 
+  /** "Zurückstellen": keeps a person off the list until a follow-up date (UC-15). */
+  @PostMapping("/admin/deletions/{runId}/postpone")
+  String postpone(
+      @PathVariable long runId,
+      @RequestParam long version,
+      @RequestParam long personId,
+      @RequestParam(required = false) String reason,
+      @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
+          LocalDate followUp,
+      Principal principal,
+      RedirectAttributes redirect) {
+    try {
+      postponements.postpone(runId, version, personId, reason, followUp, principal.getName());
+      redirect.addFlashAttribute(
+          "success",
+          "Zurückgestellt bis "
+              + DATE.format(followUp)
+              + ". Ab dann wird die Person wieder vorgeschlagen, wenn sie noch fällig ist.");
+    } catch (BusinessException e) {
+      redirect.addFlashAttribute("error", e.getMessage());
+    } catch (OptimisticLockingFailureException e) {
+      redirect.addFlashAttribute("error", GlobalExceptionHandler.OPTIMISTIC_LOCK_MESSAGE);
+    }
+    return REDIRECT;
+  }
+
+  /** "Zurückstellung beenden": the next check proposes the person again if still due. */
+  @PostMapping("/admin/deletions/postponements/{id}/end")
+  String endPostponement(
+      @PathVariable long id,
+      @RequestParam long version,
+      Principal principal,
+      RedirectAttributes redirect) {
+    try {
+      postponements.end(id, version, principal.getName());
+      redirect.addFlashAttribute(
+          "success",
+          "Zurückstellung beendet. Bei der nächsten Prüfung wird die Person wieder vorgeschlagen,"
+              + " wenn sie fällig ist.");
+    } catch (BusinessException e) {
+      redirect.addFlashAttribute("error", e.getMessage());
+    } catch (OptimisticLockingFailureException e) {
+      redirect.addFlashAttribute("error", GlobalExceptionHandler.OPTIMISTIC_LOCK_MESSAGE);
+    }
+    return REDIRECT;
+  }
+
   private static String message(DeletionDecisionService.Result result) {
     String done =
         "Löschlauf ausgeführt: "
@@ -173,12 +240,17 @@ class DeletionRunController {
             + " und "
             + count(result.leases(), "Vertrag", "Verträge")
             + " anonymisiert.";
-    return result.skipped() == 0
-        ? done
-        : done
-            + " Übersprungen, weil nicht mehr fällig: "
-            + count(result.skipped(), "Person", "Personen")
-            + ".";
+    if (result.skipped() > 0) {
+      done +=
+          " Übersprungen, weil nicht mehr fällig: "
+              + count(result.skipped(), "Person", "Personen")
+              + ".";
+    }
+    if (result.remaining() > 0) {
+      done +=
+          " Noch auf der Vorschlagsliste: " + count(result.remaining(), "Person", "Personen") + ".";
+    }
+    return done;
   }
 
   private static String count(int number, String one, String many) {

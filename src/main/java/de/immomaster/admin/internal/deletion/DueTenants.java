@@ -35,6 +35,9 @@ import org.springframework.stereotype.Component;
  * <p>The end of the lease counts, not the day a person left it. So a co-tenant who moved out of a
  * lease that others continue is not due until that lease has ended and is settled (E-11:
  * "Vertragsende"); their payments and settlements belong to the running lease.
+ *
+ * <p>A person whose anonymization the administrator postponed is not due until the follow-up date
+ * (UC-15).
  */
 @Component
 class DueTenants {
@@ -47,6 +50,7 @@ class DueTenants {
   private final SettlementService settlements;
   private final LedgerService ledger;
   private final SystemParameters parameters;
+  private final DeletionPostponementRepository postponements;
 
   DueTenants(
       LeaseAnonymizationService endedLeases,
@@ -54,13 +58,15 @@ class DueTenants {
       PersonService persons,
       SettlementService settlements,
       LedgerService ledger,
-      SystemParameters parameters) {
+      SystemParameters parameters,
+      DeletionPostponementRepository postponements) {
     this.endedLeases = endedLeases;
     this.leases = leases;
     this.persons = persons;
     this.settlements = settlements;
     this.ledger = ledger;
     this.parameters = parameters;
+    this.postponements = postponements;
   }
 
   /**
@@ -157,9 +163,17 @@ class DueTenants {
             .map(PersonSummary::id)
             .collect(Collectors.toSet());
 
+    // Postponed persons count as not due, so a lease they share with others waits for them too.
+    Set<Long> postponed =
+        postponements.findByFollowUpDateAfterOrderByFollowUpDateAscPersonIdAsc(today).stream()
+            .map(DeletionPostponement::getPersonId)
+            .collect(Collectors.toSet());
+
     Map<Long, LocalDate> due = new TreeMap<>();
     for (Long personId : parties) {
-      if (candidate.test(personId) && !anonymized.contains(personId)) {
+      if (candidate.test(personId)
+          && !anonymized.contains(personId)
+          && !postponed.contains(personId)) {
         dueSince(personId, today, months).ifPresent(day -> due.put(personId, day));
       }
     }

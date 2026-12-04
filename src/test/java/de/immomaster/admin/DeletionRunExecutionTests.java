@@ -178,7 +178,8 @@ class DeletionRunExecutionTests {
         .atMost(Duration.ofSeconds(10))
         .until(() -> jdbc.queryForObject("SELECT count(*)" + entry, Integer.class, runId) == 1);
     assertThat(jdbc.queryForObject("SELECT details::text" + entry, String.class, runId))
-        .isEqualTo("{\"leases\": \"1\", \"persons\": \"1\", \"skipped\": \"0\"}");
+        .isEqualTo(
+            "{\"leases\": \"1\", \"persons\": \"1\", \"skipped\": \"0\", \"remaining\": \"0\"}");
     await()
         .atMost(Duration.ofSeconds(10))
         .untilAsserted(() ->

@@ -24,11 +24,16 @@
       <table class="table app-table">
         <caption class="visually-hidden">Fällige Personen mit ihren Verträgen</caption>
         <thead><tr>
+          <th scope="col"><span class="visually-hidden">Auswahl</span></th>
           <th scope="col">Person</th><th scope="col">Fällig seit</th><th scope="col">Vertrag</th>
-          <th scope="col">Vertragsende</th><th scope="col">Letzte Freigabe</th><th scope="col">Hinweis</th>
+          <th scope="col">Vertragsende</th><th scope="col">Letzte Freigabe</th><th scope="col">Hinweis</th><th scope="col">Zurückstellen</th>
         </tr></thead>
         <tbody th:each="r : ${rows}">
         <tr th:each="l, it : ${r.leases}">
+          <td th:if="${it.first}" th:rowspan="${it.size}">
+            <input type="checkbox" class="form-check-input" name="personIds" form="confirm-form"
+                   th:value="${r.personId}" th:id="|select-${r.personId}|"
+                   th:attr="aria-label=|${r.name} auswählen|"></td>
           <td th:if="${it.first}" th:rowspan="${it.size}">
             <a th:href="@{/persons/{id}(id=${r.personId})}" th:text="${r.name}">Mieter11</a></td>
           <td th:if="${it.first}" th:rowspan="${it.size}" th:text="${date.format(r.dueSince)}">10.04.2026</td>
@@ -47,6 +52,22 @@
               Bitte in der Abrechnung nachsehen, ob es gespeichert ist.</div>
             <div th:unless="${l.included}">Vertrag bleibt erhalten, weil eine andere Vertragspartei noch nicht fällig ist.</div>
           </td>
+          <td th:if="${it.first}" th:rowspan="${it.size}">
+            <details>
+              <summary>Zurückstellen</summary>
+              <form method="post" class="mt-2" th:action="@{/admin/deletions/{id}/postpone(id=${runId})}">
+                <input type="hidden" name="version" th:value="${version}">
+                <input type="hidden" name="personId" th:value="${r.personId}">
+                <label class="form-label" th:for="|reason-${r.personId}|">Begründung</label>
+                <textarea class="form-control form-control-sm" name="reason" rows="2" required
+                          th:id="|reason-${r.personId}|" th:attr="maxlength=${maxReasonLength}"></textarea>
+                <label class="form-label mt-1" th:for="|followup-${r.personId}|">Wiedervorlage am</label>
+                <input type="date" class="form-control form-control-sm" name="followUp" required
+                       th:id="|followup-${r.personId}|" th:min="${tomorrow}">
+                <button type="submit" class="btn btn-sm btn-outline-secondary mt-2">Zurückstellen</button>
+              </form>
+            </details>
+          </td>
         </tr>
         </tbody>
       </table>
@@ -58,10 +79,17 @@
           bleiben gespeichert.</p>
         <p th:if="${toCheck > 0}"><strong th:text="|Zu ${toCheck} ${toCheck == 1 ? 'Person' : 'Personen'} gibt es Hinweise.|">Zu
           2 Personen gibt es Hinweise.</strong> Bitte prüfen Sie diese vorher, auch auf den anderen Seiten der Liste.</p>
-        <form method="post" class="d-inline" th:action="@{/admin/deletions/{id}/confirm(id=${runId})}"
+        <form method="post" id="confirm-form" class="d-inline" th:action="@{/admin/deletions/{id}/confirm(id=${runId})}"
+              data-confirm="Daten der ausgewählten Personen endgültig anonymisieren? Haben Sie alle Kontoauszüge exportiert, die Sie noch brauchen? Das lässt sich nicht rückgängig machen.">
+          <input type="hidden" name="version" th:value="${version}">
+          <input type="hidden" name="scope" value="selected">
+          <button type="submit" class="btn btn-danger">Ausgewählte bestätigen</button>
+        </form>
+        <form method="post" class="d-inline ms-2" th:action="@{/admin/deletions/{id}/confirm(id=${runId})}"
               th:attr="data-confirm=|Personendaten endgültig anonymisieren (${total} ${total == 1 ? 'Person' : 'Personen'}, davon ${toCheck} mit Hinweisen)? Haben Sie alle Kontoauszüge exportiert, die Sie noch brauchen? Das lässt sich nicht rückgängig machen.|">
           <input type="hidden" name="version" th:value="${version}">
-          <button type="submit" class="btn btn-danger">Bestätigen</button>
+          <input type="hidden" name="scope" value="all">
+          <button type="submit" class="btn btn-danger">Alle bestätigen</button>
         </form>
         <form method="post" class="d-inline ms-2" th:action="@{/admin/deletions/{id}/cancel(id=${runId})}"
               data-confirm="Vorschlagsliste verwerfen? Wer weiterhin fällig ist, wird bei der nächsten Prüfung erneut vorgeschlagen.">
@@ -70,6 +98,32 @@
         </form>
       </div>
     </th:block>
+  </section>
+
+  <section class="mb-5" aria-labelledby="postponed-heading">
+    <h2 id="postponed-heading" class="h5">Zurückgestellt</h2>
+    <p th:if="${postponed.isEmpty()}">Es ist niemand zurückgestellt.</p>
+    <table class="table app-table" th:unless="${postponed.isEmpty()}">
+      <caption class="visually-hidden">Zurückgestellte Personen</caption>
+      <thead><tr>
+        <th scope="col">Person</th><th scope="col">Begründung</th><th scope="col">Wiedervorlage am</th>
+        <th scope="col"><span class="visually-hidden">Aktion</span></th>
+      </tr></thead>
+      <tbody>
+      <tr th:each="p : ${postponed}">
+        <td><a th:href="@{/persons/{id}(id=${p.personId})}" th:text="${p.name}">Mieter12</a></td>
+        <td style="white-space: pre-line" th:text="${p.reason}">Laufendes Gerichtsverfahren</td>
+        <td th:text="${date.format(p.followUpDate)}">01.06.2027</td>
+        <td>
+          <form method="post" th:action="@{/admin/deletions/postponements/{id}/end(id=${p.id})}"
+                data-confirm="Zurückstellung beenden? Bei der nächsten Prüfung wird die Person wieder vorgeschlagen, wenn sie fällig ist.">
+            <input type="hidden" name="version" th:value="${p.version}">
+            <button type="submit" class="btn btn-sm btn-outline-secondary">Zurückstellung beenden</button>
+          </form>
+        </td>
+      </tr>
+      </tbody>
+    </table>
   </section>
 
   <section aria-labelledby="history-heading">
