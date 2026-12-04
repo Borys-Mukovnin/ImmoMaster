@@ -541,6 +541,13 @@ class SettlementLettersTests {
     assertThat(letterText(PERIOD, MIETER4)).contains("Mieter4");
     mvc.perform(get("/settlements/{id}/letters.zip", PERIOD).with(CLERK))
         .andExpect(status().isOk());
+
+    // the period list shows the new status
+    PropertySummary property = properties.findById(PROPERTY).orElseThrow();
+    when(properties.findAll()).thenReturn(List.of(property));
+    mvc.perform(get("/settlements").param("property", Long.toString(PROPERTY)).with(CLERK))
+        .andExpect(status().isOk())
+        .andExpect(content().string(containsString("Abgeschlossen")));
   }
 
   @Test
@@ -577,8 +584,12 @@ class SettlementLettersTests {
   }
 
   @Test
-  @DisplayName("F-40: only a released period can be closed, not a calculated or closed one")
+  @DisplayName("F-40: only a released period can be closed, not an open, calculated or closed one")
   void closeRefusedForOtherStatus() throws Exception {
+    jdbc.update("UPDATE settlement_period SET status = 'OPEN' WHERE id = ?", LEAP_PERIOD);
+    markSent(LEAP_PERIOD, CLERK, "error", "Status: „Offen“");
+    assertThat(periodStatus(LEAP_PERIOD)).isEqualTo("OPEN");
+
     jdbc.update("UPDATE settlement_period SET status = 'CALCULATED' WHERE id = ?", LEAP_PERIOD);
     markSent(LEAP_PERIOD, CLERK, "error", "Status: „Berechnet“");
     assertThat(periodStatus(LEAP_PERIOD)).isEqualTo("CALCULATED");
@@ -606,7 +617,7 @@ class SettlementLettersTests {
   }
 
   @Test
-  @DisplayName("F-85: closing with a stale version shows the common hint and changes nothing")
+  @DisplayName("F-40, F-85: closing with a stale version shows the common hint, changes nothing")
   void closeWithStaleVersion() throws Exception {
     createAll(LEAP_PERIOD);
     long stale = version(LEAP_PERIOD) - 1;
@@ -620,7 +631,7 @@ class SettlementLettersTests {
   }
 
   @Test
-  @DisplayName("F-81: closing the period is logged with user, period and release number")
+  @DisplayName("F-40, F-81: closing the period is logged with user, period and release number")
   void closeAudited() throws Exception {
     createAll(LEAP_PERIOD);
     markSent(LEAP_PERIOD, CLERK, "success", "Abrechnung abgeschlossen");
@@ -629,15 +640,19 @@ class SettlementLettersTests {
         .filteredOn(e -> e.action().equals("SETTLEMENT_CLOSED"))
         .singleElement()
         .satisfies(e -> {
+          assertThat(e.objectType()).isEqualTo("SettlementPeriod");
           assertThat(e.objectId()).isEqualTo(Long.toString(LEAP_PERIOD));
           assertThat(e.actor()).isEqualTo("sb1");
-          assertThat(e.details()).containsEntry("releaseNumber", "1");
+          assertThat(e.details())
+              .containsEntry("releaseNumber", "1")
+              .containsEntry("propertyId", Long.toString(LEAP_PROPERTY))
+              .containsEntry("year", "2028");
         });
   }
 
   @Test
   @DisplayName(
-      "F-46: an administrator reopens a closed period; after a new release it closes again")
+      "F-40, F-46: an administrator reopens a closed period; after a new release it closes again")
   void reopenClosedAndCloseAgain() throws Exception {
     createAll(LEAP_PERIOD);
     markSent(LEAP_PERIOD, CLERK, "success", "Abrechnung abgeschlossen");
@@ -653,6 +668,14 @@ class SettlementLettersTests {
     entityManager.clear();
     assertThat(periodStatus(LEAP_PERIOD)).isEqualTo("OPEN");
 
+    // the reopen discarded the party results together with their letter references
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT count(*) FROM party_settlement WHERE settlement_period_id = ?",
+                Integer.class,
+                LEAP_PERIOD))
+        .isZero();
+
     // recalculated and released again (release No. 2), as in the versions test
     jdbc.update(
         "UPDATE settlement_period SET status = 'RELEASED', release_number = 2 WHERE id = ?",
@@ -660,15 +683,14 @@ class SettlementLettersTests {
     jdbc.update(
         "INSERT INTO party_settlement (id, settlement_period_id, lease_id, usage_from, usage_to,"
             + " usage_days, cost_share, prepayment_paid, prepayment_due, balance)"
-            + " OVERRIDING SYSTEM VALUE SELECT 9975, 9982, 9934, '2028-01-01', '2028-12-31', 366,"
-            + " 500.00, 600.00, 600.00, 100.00"
-            + " WHERE NOT EXISTS (SELECT 1 FROM party_settlement WHERE id = 9974)");
+            + " OVERRIDING SYSTEM VALUE VALUES (9975, 9982, 9934, '2028-01-01', '2028-12-31', 366,"
+            + " 500.00, 600.00, 600.00, 100.00)");
     entityManager.flush();
     entityManager.clear();
     markSent(LEAP_PERIOD, CLERK, "error", "Es fehlen: V-2028-020");
 
     createAll(LEAP_PERIOD);
-    markSent(LEAP_PERIOD, CLERK, "success", "Abrechnung abgeschlossen");
+    markSent(LEAP_PERIOD, user("admin").roles("ADMIN"), "success", "Abrechnung abgeschlossen");
     assertThat(periodStatus(LEAP_PERIOD)).isEqualTo("CLOSED");
   }
 }

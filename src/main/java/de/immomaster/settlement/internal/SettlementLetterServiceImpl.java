@@ -204,12 +204,20 @@ class SettlementLetterServiceImpl implements SettlementLetterService {
               + ".");
     }
     PeriodStatusTransitions.change(period, SettlementStatus.CLOSED);
+    // recorded like SETTLEMENT_RELEASED and SETTLEMENT_REOPENED, so the period's history is
+    // complete
     events.publishEvent(
-        AuditEvent.of("SETTLEMENT_CLOSED", "Settlement", periodId, SettlementEntity.currentUser())
-            .withDetails(
-                Map.of(
-                    "releaseNumber", Integer.toString(period.getReleaseNumber()),
-                    "letters", Integer.toString(parties.size()))));
+        new AuditEvent(
+            "SETTLEMENT_CLOSED",
+            "SettlementPeriod",
+            String.valueOf(periodId),
+            SettlementEntity.currentUser(),
+            clock.instant(),
+            Map.of(
+                "propertyId", String.valueOf(period.getPropertyId()),
+                "year", String.valueOf(period.getYear()),
+                "releaseNumber", Integer.toString(period.getReleaseNumber()),
+                "letters", Integer.toString(parties.size()))));
   }
 
   private void create(PeriodData data, PartySettlement party) {
