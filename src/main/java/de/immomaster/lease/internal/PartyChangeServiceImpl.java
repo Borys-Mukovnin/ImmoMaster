@@ -70,7 +70,10 @@ class PartyChangeServiceImpl implements PartyChangeService {
       throw new BusinessException("Bitte das Datum „gültig ab“ angeben.");
     }
     requireInTerm(lease, validFrom, "Das Datum „gültig ab“");
-    if (persons.findById(party.personId()).filter(p -> !p.anonymized()).isEmpty()) {
+    // F-82: locked (after the lease, like the deletion run), so a run anonymizing the person at
+    // the same moment is either seen here or waits and then finds the new party
+    if (persons.lockForReference(List.of(party.personId())).stream()
+        .noneMatch(p -> !p.anonymized())) {
       throw new BusinessException("Die gewählte Person existiert nicht.");
     }
     DateRange validity = new DateRange(validFrom, lease.getEndDate());

@@ -6,6 +6,6 @@ DELETE FROM condition_period WHERE lease_id IN (SELECT id FROM lease WHERE lease
 DELETE FROM lease_unit WHERE lease_id IN (SELECT id FROM lease WHERE lease_number LIKE 'V-2027-%');
 DELETE FROM lease_party WHERE lease_id IN (SELECT id FROM lease WHERE lease_number LIKE 'V-2027-%');
 DELETE FROM lease WHERE lease_number LIKE 'V-2027-%';
-DELETE FROM person WHERE id = 8621;
+DELETE FROM person WHERE id IN (8621, 8622);
 DELETE FROM rental_unit WHERE id IN (8611, 8612);
 DELETE FROM property WHERE id = 8601;

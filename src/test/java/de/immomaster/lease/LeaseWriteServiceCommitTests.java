@@ -46,6 +46,7 @@ class LeaseWriteServiceCommitTests {
   private static final long CLARA = 8621;
 
   @Autowired LeaseWriteService writes;
+  @Autowired PartyChangeService partyChanges;
   @Autowired LeaseService leases;
   @Autowired JdbcTemplate jdbc;
   @Autowired TransactionTemplate tx;
@@ -149,6 +150,76 @@ class LeaseWriteServiceCommitTests {
       assertThat(
               jdbc.queryForObject(
                   "SELECT count(*) FROM lease_party WHERE person_id = ?", Integer.class, CLARA))
+          .isZero();
+    } finally {
+      commit.countDown();
+      executor.shutdownNow();
+    }
+  }
+
+  @Test
+  @DisplayName(
+      "F-82: a party added while a deletion run anonymizes the person waits and is then rejected")
+  void concurrentAnonymizationRejectsAddedParty() throws Exception {
+    long paul = 8622;
+    jdbc.update(
+        "INSERT INTO person (id, first_name, last_name) OVERRIDING SYSTEM VALUE"
+            + " VALUES (?, 'Paul', 'Partei')",
+        paul);
+    long leaseId =
+        jdbc.queryForObject(
+            "INSERT INTO lease (lease_number, lease_type, start_date, draft)"
+                + " VALUES ('V-2027-901', 'GARAGE_PARKING', ?, FALSE) RETURNING id",
+            Long.class,
+            START);
+    jdbc.update(
+        "INSERT INTO lease_unit (lease_id, rental_unit_id, share, valid_from) VALUES (?, 8611, 1, ?)",
+        leaseId,
+        START);
+    jdbc.update(
+        "INSERT INTO condition_period (lease_id, valid_from, household_size, change_reason)"
+            + " VALUES (?, ?, 0, 'NEW_LEASE')",
+        leaseId,
+        START);
+    jdbc.update(
+        "INSERT INTO lease_party (lease_id, person_id, party_role, valid_from)"
+            + " VALUES (?, ?, 'MAIN_TENANT', ?)",
+        leaseId,
+        CLARA,
+        START);
+    long version = committedVersion(leaseId);
+
+    CountDownLatch anonymizing = new CountDownLatch(1);
+    CountDownLatch commit = new CountDownLatch(1);
+    SecurityContext clerk = SecurityContextHolder.getContext();
+    ExecutorService executor = Executors.newFixedThreadPool(2);
+    try {
+      Future<?> run =
+          executor.submit(() ->
+              tx.executeWithoutResult(status -> {
+                jdbc.queryForList("SELECT id FROM person WHERE id = ? FOR UPDATE", paul);
+                jdbc.update("UPDATE person SET anonymized_on = CURRENT_DATE WHERE id = ?", paul);
+                anonymizing.countDown();
+                await(commit);
+              }));
+      assertThat(anonymizing.await(10, TimeUnit.SECONDS)).isTrue();
+      Future<LeaseSaveResult> add =
+          executor.submit(() -> {
+            SecurityContextHolder.setContext(clerk);
+            return partyChanges.addParty(
+                leaseId, version, new LeasePartyData(paul, PartyRole.CO_TENANT), START);
+          });
+
+      awaitBlockedOnLock();
+      assertThat(add.isDone()).as("adding the party waits for the deletion run").isFalse();
+      commit.countDown();
+      run.get(10, TimeUnit.SECONDS);
+      assertThatThrownBy(() -> add.get(10, TimeUnit.SECONDS))
+          .hasCauseInstanceOf(BusinessException.class)
+          .hasMessageContaining("Die gewählte Person existiert nicht.");
+      assertThat(
+              jdbc.queryForObject(
+                  "SELECT count(*) FROM lease_party WHERE person_id = ?", Integer.class, paul))
           .isZero();
     } finally {
       commit.countDown();
