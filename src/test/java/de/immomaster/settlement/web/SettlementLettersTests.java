@@ -235,6 +235,11 @@ class SettlementLettersTests {
   }
 
   private String letterText(long period, long lease) throws Exception {
+    return letterLines(period, lease).replaceAll("\\s+", " ");
+  }
+
+  /** The text of the letter, one line of the PDF per line. */
+  private String letterLines(long period, long lease) throws Exception {
     byte[] pdf =
         mvc.perform(get("/settlements/{id}/letters/{lease}.pdf", period, lease).with(CLERK))
             .andExpect(status().isOk())
@@ -243,7 +248,7 @@ class SettlementLettersTests {
             .getContentAsByteArray();
     try (var document = Loader.loadPDF(pdf)) {
       assertThat(document.getNumberOfPages()).isGreaterThanOrEqualTo(2);
-      return new PDFTextStripper().getText(document).replaceAll("\\s+", " ");
+      return new PDFTextStripper().getText(document).replace("\r\n", "\n");
     }
   }
 
@@ -398,6 +403,27 @@ class SettlementLettersTests {
 
     assertThat(letterText(LEAP_PERIOD, MIETER20))
         .contains("Ihr Anteil in 366 von 366 Tagen", "01.01.–31.12.2028 (366 Tage)");
+  }
+
+  @Test
+  @DisplayName("F-84: line breaks of intro, result text and closing are kept in the letter")
+  void multiLineTexts() throws Exception {
+    jdbc.update(
+        "UPDATE text_block SET content = ? WHERE block_key = 'settlement.letter.intro'",
+        "Einleitung Zeile eins.\nEinleitung Zeile zwei für {Zeitraum}.");
+    jdbc.update(
+        "UPDATE text_block SET content = ? WHERE block_key = 'settlement.letter.result-credit'",
+        "Guthaben Zeile eins: {Betrag}.\r\nGuthaben Zeile zwei.");
+    jdbc.update(
+        "UPDATE text_block SET content = ? WHERE block_key = 'settlement.letter.closing'",
+        "Schluss Zeile eins.\nSchluss Zeile zwei.");
+    createAll(PERIOD);
+
+    assertThat(letterLines(PERIOD, MIETER4))
+        .contains(
+            "Einleitung Zeile eins.\nEinleitung Zeile zwei für 01.01.–31.12.2025.",
+            "Guthaben Zeile eins: 348,88 €.\nGuthaben Zeile zwei.",
+            "Schluss Zeile eins.\nSchluss Zeile zwei.");
   }
 
   @Test

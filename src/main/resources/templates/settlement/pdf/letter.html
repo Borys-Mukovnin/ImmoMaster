@@ -13,6 +13,8 @@
     table.facts td.number { text-align: right; padding-right: 0; }
     p.result { font-weight: bold; font-size: 11pt; margin: 0 0 3mm; }
     p.signatory { margin-top: 12mm; }
+    /* The administrator's texts may have several lines (F-84), the PDF keeps them. */
+    p.text { white-space: pre-line; }
     table.data td.key { white-space: nowrap; }
     table.statement { border-collapse: collapse; font-size: 8.5pt; margin: 0 0 3mm; }
     table.statement td { padding: 0 8mm 0.8mm 0; }
@@ -24,15 +26,15 @@
 </th:block>
 <th:block th:fragment="content">
   <p th:text="${salutation}">Sehr geehrter Herr Mieter4,</p>
-  <p th:text="${intro}">anbei erhalten Sie die Abrechnung der Betriebskosten für den Zeitraum 01.01.–31.12.2025.</p>
+  <p class="text" th:text="${intro}">anbei erhalten Sie die Abrechnung der Betriebskosten für den Zeitraum 01.01.–31.12.2025.</p>
 
   <table class="facts keep"><tbody>
     <tr th:each="f : ${facts}"><td th:text="${f.label}">Ihr Kostenanteil</td><td th:text="${f.value}">2.411,12 €</td></tr>
   </tbody></table>
 
   <p class="result" th:text="|${resultLabel} ${resultAmount}|">Guthaben 348,88 €</p>
-  <p th:text="${resultText}">Das Ergebnis Ihrer Abrechnung: Guthaben 348,88 €.</p>
-  <p th:text="${closing}">Bei Fragen sprechen Sie uns bitte an.</p>
+  <p class="text" th:text="${resultText}">Das Ergebnis Ihrer Abrechnung: Guthaben 348,88 €.</p>
+  <p class="text" th:text="${closing}">Bei Fragen sprechen Sie uns bitte an.</p>
   <p>Mit freundlichen Grüßen</p>
   <p class="signatory" th:if="${signatory != null}" th:text="${signatory}">S. Muster</p>
 
