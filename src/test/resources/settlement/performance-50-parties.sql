@@ -1,6 +1,7 @@
 -- T-30 performance fixture: one property with 50 parties for the settlement year 2025 (synthetic data).
 -- The property itself (code T30-PERF, encrypted IBAN) is created by the test through the PropertyService.
--- Run inside the test transaction and rolled back. IDs are generated, rows are found by code or number.
+-- The test replaces the token T30 with its own prefix (same length), so every test method gets its own
+-- property, leases and persons; the rows are committed. IDs are generated, rows are found by code or number.
 --   Units: 50 apartments W01..W50 (45..94 m2), 20 parking spaces S01..S20, 5 garages G01..G05.
 --   Leases T30-01..T30-50: T30-n on Wn for n <= 46; T30-47 on W47 until 30.06.2025, then W47 is vacant
 --   in July and T30-48 moves in on 01.08.2025; T30-49 on W48, T30-50 on W49; W50 is vacant all year.
@@ -62,7 +63,7 @@ JOIN lease l ON l.lease_number = 'T30-' || lpad(n::text, 2, '0')
 WHERE n % 5 = 0;
 
 INSERT INTO person (salutation, first_name, last_name, street, house_number, postal_code, city)
-SELECT CASE WHEN n % 2 = 0 THEN 'Frau' ELSE 'Herr' END, 'Test', 'Leistung' || n,
+SELECT CASE WHEN n % 2 = 0 THEN 'Frau' ELSE 'Herr' END, 'T30', 'Leistung' || n,
        'Teststraße', '30', '42651', 'Solingen'
 FROM generate_series(1, 50) AS n;
 
@@ -70,7 +71,7 @@ INSERT INTO lease_party (lease_id, person_id, party_role, valid_from)
 SELECT l.id, pe.id, 'MAIN_TENANT', l.start_date
 FROM generate_series(1, 50) AS n
 JOIN lease l ON l.lease_number = 'T30-' || lpad(n::text, 2, '0')
-JOIN person pe ON pe.last_name = 'Leistung' || n AND pe.first_name = 'Test' AND pe.house_number = '30';
+JOIN person pe ON pe.last_name = 'Leistung' || n AND pe.first_name = 'T30';
 
 INSERT INTO cost_item (property_id, year, cost_type_id, allocation_key_id, name)
 SELECT p.id, 2025, ct.id, ak.id, 'Position ' || n

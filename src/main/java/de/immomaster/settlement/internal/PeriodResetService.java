@@ -10,7 +10,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
-import org.hibernate.Session;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -35,9 +34,6 @@ class PeriodResetService {
   private static final Logger LOG = LoggerFactory.getLogger(PeriodResetService.class);
 
   private static final LocalDate NO_END = LocalDate.of(9999, 12, 31);
-
-  /** Rows per JDBC batch when the results are deleted (a property has up to ~1,000 lines). */
-  private static final int DELETE_BATCH_SIZE = 100;
 
   private final SettlementPeriodRepository periods;
   private final PartySettlementRepository partySettlements;
@@ -145,22 +141,20 @@ class PeriodResetService {
 
   /**
    * Deletes the results as entities (not with bulk queries), so Envers records them (F-81); lines
-   * first (FK). The deletes are flushed in JDBC batches: one statement per row would cost a round
-   * trip each, about 1,000 for a property with 50 parties (NF-22, T-30). The session's batch size
-   * is restored afterwards, so nothing else in the transaction changes its behaviour.
+   * first (FK). The deletes and their audit rows are written in JDBC batches (NF-22, T-30): one
+   * statement per row would cost a round trip each, about 1,000 for a property with 50 parties.
    */
   private void deleteResults(long periodId) {
-    Session session = em.unwrap(Session.class);
-    Integer previous = session.getJdbcBatchSize();
-    session.setJdbcBatchSize(DELETE_BATCH_SIZE);
-    try {
-      lines.deleteAll(lines.findByPeriodId(periodId));
-      partySettlements.deleteAll(
-          partySettlements.findBySettlementPeriodIdOrderByLeaseIdAsc(periodId));
-      em.flush();
-    } finally {
-      session.setJdbcBatchSize(previous);
-    }
+    ResultBatching.forCurrentTransaction(em);
+    lines.deleteAll(lines.findByPeriodId(periodId));
+    partySettlements.deleteAll(
+        partySettlements.findBySettlementPeriodIdOrderByLeaseIdAsc(periodId));
+    // Flushes the whole session, on purpose: the party settlements are versioned, so a concurrent
+    // run that already deleted or replaced them makes this delete fail here. Going through the
+    // repository turns that into OptimisticLockingFailureException, which the web layer shows as
+    // a flash message. The #264 guard (lockStillCalculated in reset) still decides which periods
+    // are reset at all; this flush only covers a second calculation run of the same period.
+    partySettlements.flush();
   }
 
   private int reset(List<SettlementPeriod> affected) {

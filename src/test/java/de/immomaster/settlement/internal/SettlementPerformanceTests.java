@@ -11,14 +11,18 @@ import de.immomaster.settlement.SettlementLetterService;
 import de.immomaster.settlement.SettlementReleaseService;
 import de.immomaster.settlement.SettlementRunResult;
 import de.immomaster.settlement.SettlementStatus;
-import jakarta.persistence.EntityManager;
 import java.io.IOException;
 import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.sql.Connection;
+import java.sql.SQLException;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 import java.util.stream.Stream;
 import javax.sql.DataSource;
@@ -31,28 +35,30 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.core.io.ByteArrayResource;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.datasource.DataSourceUtils;
 import org.springframework.jdbc.datasource.init.ScriptUtils;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
-import org.springframework.transaction.annotation.Transactional;
 
 /**
  * T-30 (NF-22, NF-23, NF-24): calculation and letters of a property with 50 parties, through the
  * real services and the database: masterdata, leases, cost data, fuel, CO2, WVZ values and the
  * ledger's prepayments come from {@code settlement/performance-50-parties.sql}, nothing is mocked.
- * Every limit is measured after a warm-up run of the same operation, so class loading, template
- * parsing and font loading are not counted. The measured times are logged for the test protocol
- * (spec 7.2). Rolled back.
+ *
+ * <p>Not {@code @Transactional}: every measured call runs in its own transaction and commits, so
+ * the times include the commit with the Envers audit rows (F-81), like a real request. The data is
+ * committed into the PostgreSQL container of this test class's own context (the storage property
+ * gives it one), and every test builds its own property under its own prefix. Every limit is
+ * measured after a warm-up run of the same operation, so class loading, template parsing and font
+ * loading are not counted. The measured times are logged for the test protocol (spec 7.2).
  */
 @SpringBootTest(
     properties =
         "immomaster.common.iban-encryption-key=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=")
 @Import(TestcontainersConfiguration.class)
-@Transactional
 @WithMockUser(username = "sb1", roles = "CLERK")
 class SettlementPerformanceTests {
 
@@ -63,6 +69,8 @@ class SettlementPerformanceTests {
   private static final Duration LETTER_LIMIT = Duration.ofSeconds(3); // NF-23
   private static final Duration BATCH_LIMIT = Duration.ofSeconds(60); // NF-24
   private static final int SAMPLES = 3;
+  private static final String FIXTURE = "settlement/performance-50-parties.sql";
+  private static final AtomicInteger FIXTURES = new AtomicInteger();
 
   @TempDir static Path volume;
 
@@ -79,17 +87,18 @@ class SettlementPerformanceTests {
   @Autowired PartySettlementRepository partySettlements;
   @Autowired JdbcTemplate jdbc;
   @Autowired DataSource dataSource;
-  @Autowired EntityManager em;
 
   private long propertyId;
 
+  /** A committed property with 50 parties; the prefix (e.g. "T3A") replaces "T30" in the script. */
   @BeforeEach
-  void property() {
+  void property() throws IOException, SQLException {
+    String prefix = "T3" + (char) ('A' + FIXTURES.getAndIncrement());
     propertyId =
         properties.create(
             new PropertyData(
-                "T30-PERF",
-                "Leistungstesthaus",
+                prefix + "-PERF",
+                "Leistungstesthaus " + prefix,
                 "Teststraße",
                 "30",
                 "42651",
@@ -104,26 +113,28 @@ class SettlementPerformanceTests {
                 "Heizöl",
                 BigDecimal.valueOf(70),
                 null));
-    em.flush();
-    // the script runs on the connection of the test transaction, so it is rolled back as well
-    ScriptUtils.executeSqlScript(
-        DataSourceUtils.getConnection(dataSource),
-        new ClassPathResource("settlement/performance-50-parties.sql"));
+    String script =
+        new ClassPathResource(FIXTURE)
+            .getContentAsString(StandardCharsets.UTF_8)
+            .replace("T30", prefix);
+    try (Connection connection = dataSource.getConnection()) {
+      ScriptUtils.executeSqlScript(
+          connection, new ByteArrayResource(script.getBytes(StandardCharsets.UTF_8), FIXTURE));
+    }
   }
 
   @Test
   @DisplayName(
       "T-30, NF-22: calculation run of a property with 50 parties (inputs from the database,"
-          + " engine, stored results) takes at most 5 s")
+          + " engine, stored and committed results) takes at most 5 s")
   void calculationOf50Parties() {
-    SettlementPeriod period = open();
-    SettlementRunResult warmUp = calculate(period.getId());
-    assertResult(warmUp);
+    long periodId = open();
+    assertResult(calculate(periodId)); // warm-up
 
     List<Duration> runs = new ArrayList<>();
     for (int i = 0; i < SAMPLES; i++) {
       // a repeated run first discards the previous results, like a recalculation by the user
-      runs.add(time(() -> calculate(period.getId()), this::assertResult));
+      runs.add(time(() -> calculate(periodId), this::assertResult));
     }
 
     log("NF-22", "calculation run, 50 parties", runs, CALCULATION_LIMIT);
@@ -160,14 +171,14 @@ class SettlementPerformanceTests {
     long periodId = calculatedAndReleased();
     assertThat(letters.createLetters(periodId)).isEqualTo(PARTIES); // warm-up
     // a new release needs new letters (F-46); the warm-up letters stay in the volume
-    em.flush();
     jdbc.update(
         "UPDATE settlement_period SET release_number = release_number + 1 WHERE id = ?", periodId);
-    em.clear();
     long before = pdfFiles();
 
     Duration batch =
-        time(() -> letters.createLetters(periodId), created -> assertThat(created).isEqualTo(50));
+        time(
+            () -> letters.createLetters(periodId),
+            created -> assertThat(created).isEqualTo(PARTIES));
 
     log("NF-24", "batch run, 50 letters", List.of(batch), BATCH_LIMIT);
     assertThat(batch).isLessThanOrEqualTo(BATCH_LIMIT);
@@ -177,26 +188,23 @@ class SettlementPerformanceTests {
         .allSatisfy(p -> assertThat(p.getPdfPath()).isNotBlank());
   }
 
-  private SettlementPeriod open() {
-    return periods.saveAndFlush(new SettlementPeriod(propertyId, 2025, DateRange.ofYear(2025)));
+  private long open() {
+    return periods
+        .saveAndFlush(new SettlementPeriod(propertyId, 2025, DateRange.ofYear(2025)))
+        .getId();
   }
 
+  /** One calculation run in its own transaction, committed when the service returns. */
   private SettlementRunResult calculate(long periodId) {
-    SettlementPeriod period = periods.findById(periodId).orElseThrow();
-    SettlementRunResult result = calculation.calculate(periodId, period.getVersion());
-    em.flush();
-    em.clear();
-    return result;
+    long version = periods.findById(periodId).orElseThrow().getVersion();
+    return calculation.calculate(periodId, version);
   }
 
   private long calculatedAndReleased() {
-    SettlementPeriod period = open();
-    assertResult(calculate(period.getId()));
-    SettlementPeriod calculated = periods.findById(period.getId()).orElseThrow();
-    release.release(calculated.getId(), calculated.getVersion());
-    em.flush();
-    em.clear();
-    return calculated.getId();
+    long periodId = open();
+    assertResult(calculate(periodId));
+    release.release(periodId, periods.findById(periodId).orElseThrow().getVersion());
+    return periodId;
   }
 
   /** The run settled all 50 parties without allocation problems and met the control totals. */
@@ -219,7 +227,7 @@ class SettlementPerformanceTests {
     }
   }
 
-  private static <T> Duration time(Supplier<T> action, java.util.function.Consumer<T> check) {
+  private static <T> Duration time(Supplier<T> action, Consumer<T> check) {
     long start = System.nanoTime();
     T result = action.get();
     Duration elapsed = Duration.ofNanos(System.nanoTime() - start);

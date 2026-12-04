@@ -100,44 +100,7 @@ class PrecheckServiceImpl implements PrecheckService {
   @Override
   @PreAuthorize(WRITE_ROLES)
   public PrecheckResult requireCalculable(long periodId) {
-    return requireNoBlockers(run(period(periodId)));
-  }
-
-  /**
-   * The pre-check of a period, evaluated on input that was already collected. The calculation run
-   * uses it so it collects the input only once (NF-22).
-   */
-  static PrecheckResult evaluate(
-      Precheck precheck, SettlementPeriod period, SettlementInputCollector.CollectedInput input) {
-    return new PrecheckResult(
-        period.getPropertyId(),
-        period.getYear(),
-        period.getPeriod(),
-        precheck.check(input),
-        period.getPrecheckConfirmedWarnings());
-  }
-
-  /**
-   * Returns the result if the period can be calculated (F-41).
-   *
-   * @throws BusinessException with a German message if it has errors or unconfirmed warnings
-   */
-  static PrecheckResult requireNoBlockers(PrecheckResult result) {
-    int errors = result.errors().size();
-    if (errors > 0) {
-      throw new BusinessException(
-          errors == 1
-              ? "Die Vorprüfung hat einen Fehler. Bitte erst die Daten korrigieren."
-              : "Die Vorprüfung hat " + errors + " Fehler. Bitte erst die Daten korrigieren.");
-    }
-    List<PrecheckItem> open = result.unconfirmedWarnings();
-    if (!open.isEmpty()) {
-      throw new BusinessException(
-          open.size() == 1
-              ? "Eine Warnung der Vorprüfung ist noch nicht bestätigt."
-              : open.size() + " Warnungen der Vorprüfung sind noch nicht bestätigt.");
-    }
-    return result;
+    return Precheck.requireNoBlockers(run(period(periodId)));
   }
 
   private SettlementPeriod period(long periodId) {
@@ -147,10 +110,8 @@ class PrecheckServiceImpl implements PrecheckService {
   }
 
   private PrecheckResult run(SettlementPeriod period) {
-    return evaluate(
-        precheck,
-        period,
-        collector.collect(period.getPropertyId(), period.getYear(), period.getPeriod()));
+    return precheck.result(
+        period, collector.collect(period.getPropertyId(), period.getYear(), period.getPeriod()));
   }
 
   private PrecheckResult run(long propertyId, int year, DateRange range, Set<String> confirmed) {

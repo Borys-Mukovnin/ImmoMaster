@@ -14,6 +14,8 @@ import de.immomaster.settlement.engine.PartySettlementResult;
 import de.immomaster.settlement.engine.SettlementCalculation;
 import de.immomaster.settlement.engine.SettlementEngine;
 import de.immomaster.settlement.engine.SettlementInput;
+import jakarta.persistence.EntityManager;
+import java.util.ArrayList;
 import java.util.List;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -36,6 +38,7 @@ class SettlementCalculationServiceImpl implements SettlementCalculationService {
   private final SettlementInputCollector collector;
   private final LedgerService ledger;
   private final CalculationLock lock;
+  private final EntityManager entityManager;
   private final Precheck precheck = new Precheck();
   private final SettlementEngine engine = new SettlementEngine();
 
@@ -46,7 +49,8 @@ class SettlementCalculationServiceImpl implements SettlementCalculationService {
       PeriodResetService reset,
       SettlementInputCollector collector,
       LedgerService ledger,
-      CalculationLock lock) {
+      CalculationLock lock,
+      EntityManager entityManager) {
     this.periods = periods;
     this.partySettlements = partySettlements;
     this.lines = lines;
@@ -54,6 +58,7 @@ class SettlementCalculationServiceImpl implements SettlementCalculationService {
     this.collector = collector;
     this.ledger = ledger;
     this.lock = lock;
+    this.entityManager = entityManager;
   }
 
   @Override
@@ -77,8 +82,8 @@ class SettlementCalculationServiceImpl implements SettlementCalculationService {
     // the pre-check (F-41) and the run use the same collected input, so it is read only once
     SettlementInputCollector.CollectedInput collected =
         collector.collect(period.getPropertyId(), period.getYear(), period.getPeriod());
-    PrecheckServiceImpl.requireNoBlockers(
-        PrecheckServiceImpl.evaluate(precheck, period, collected));
+    Precheck.requireNoBlockers(precheck.result(period, collected));
+    ResultBatching.forCurrentTransaction(entityManager);
     if (period.getStatus() == SettlementStatus.CALCULATED) {
       reset.resetToOpen(period); // a new run replaces the previous results
     }
@@ -95,9 +100,9 @@ class SettlementCalculationServiceImpl implements SettlementCalculationService {
     }
 
     PeriodStatusTransitions.change(period, SettlementStatus.CALCULATED);
-    // Flush the version-checked period update (and the deletes of a previous run) before the new
-    // rows: a concurrent run then fails on optimistic locking (F-85), not on uq_party_settlement,
-    // and Hibernate cannot insert the new rows before deleting the old ones.
+    // Flush the version-checked period update before the new rows: a concurrent run then fails on
+    // optimistic locking (F-85), not on uq_party_settlement. The deletes of a previous run are
+    // already flushed by resetToOpen (a concurrent run fails there, also on optimistic locking).
     periods.saveAndFlush(period);
     int stored = store(period, calculation);
     List<String> problems =
@@ -133,8 +138,13 @@ class SettlementCalculationServiceImpl implements SettlementCalculationService {
         prepayments);
   }
 
+  /**
+   * Stores the party settlements first and their lines after them, so the audit rows of each table
+   * are written in long JDBC batches at commit (NF-22).
+   */
   private int store(SettlementPeriod period, SettlementCalculation calculation) {
-    int stored = 0;
+    List<PartySettlement> settlements = new ArrayList<>();
+    List<PartySettlementResult> settled = new ArrayList<>();
     for (PartySettlementResult party : calculation.parties()) {
       if (party.usageDays() == 0) {
         // Only leases with lease units in the period are collected, so every party has usage. A
@@ -158,10 +168,14 @@ class SettlementCalculationServiceImpl implements SettlementCalculationService {
                   party.prepaymentsPaid(),
                   party.prepaymentsDue(),
                   party.balance()));
-      for (PartyCostLine line : party.lines()) {
+      settlements.add(settlement);
+      settled.add(party);
+    }
+    for (int i = 0; i < settled.size(); i++) {
+      for (PartyCostLine line : settled.get(i).lines()) {
         lines.save(
             new SettlementLine(
-                settlement,
+                settlements.get(i),
                 line.kind(),
                 line.costItemId(),
                 line.keyCode(),
@@ -169,8 +183,7 @@ class SettlementCalculationServiceImpl implements SettlementCalculationService {
                 line.totalUnits(),
                 line.share().amount()));
       }
-      stored++;
     }
-    return stored;
+    return settlements.size();
   }
 }
