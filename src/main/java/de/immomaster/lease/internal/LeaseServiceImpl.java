@@ -203,6 +203,47 @@ class LeaseServiceImpl implements LeaseService {
         .filter(inTerm -> inTerm.overlaps(period));
   }
 
+  @Override
+  public List<Long> rentalUnitIdsOf(long leaseId, LocalDate date) {
+    Objects.requireNonNull(date, "date");
+    Lease lease = em.find(Lease.class, leaseId);
+    if (lease == null || lease.isDraft()) {
+      return List.of();
+    }
+    DateRange term = new DateRange(lease.getStartDate(), lease.getEndDate());
+    Map<LeaseUnit, DateRange> activeOf = new HashMap<>();
+    lease
+        .getLeaseUnits()
+        .forEach(u ->
+            new DateRange(u.getValidFrom(), u.getValidTo())
+                .intersection(term)
+                .ifPresent(active -> activeOf.put(u, active)));
+    if (activeOf.isEmpty()) {
+      return List.of();
+    }
+    // Nearest day with a unit in force: the date itself, else the last end before it (a gap or an
+    // ended lease), else the first start after it.
+    Collection<DateRange> actives = activeOf.values();
+    LocalDate day =
+        actives.stream().anyMatch(a -> a.contains(date))
+            ? date
+            : actives.stream()
+                .map(DateRange::end)
+                .filter(end -> end != null && end.isBefore(date))
+                .max(Comparator.naturalOrder())
+                .orElseGet(() ->
+                    actives.stream()
+                        .map(DateRange::start)
+                        .min(Comparator.naturalOrder())
+                        .orElseThrow());
+    return activeOf.entrySet().stream()
+        .filter(e -> e.getValue().contains(day))
+        .map(e -> e.getKey().getRentalUnitId())
+        .distinct()
+        .sorted()
+        .toList();
+  }
+
   private List<Long> unitIdsOf(long propertyId) {
     return rentalUnits.findByProperty(propertyId).stream().map(RentalUnitSummary::id).toList();
   }

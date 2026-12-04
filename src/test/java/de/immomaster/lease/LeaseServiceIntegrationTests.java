@@ -323,6 +323,41 @@ class LeaseServiceIntegrationTests {
     assertThat(leases.findLeaseUnit(9848L)).isEmpty();
   }
 
+  @Test
+  @DisplayName("F-23: rental units of a lease on a date, for the account page header")
+  void rentalUnitIdsOnDate() {
+    assertThat(leases.rentalUnitIdsOf(RENT, LocalDate.of(2025, 3, 1)))
+        .containsExactly(9811L, 9812L);
+    assertThat(leases.rentalUnitIdsOf(RENT, LocalDate.of(2025, 6, 30)))
+        .as("last day of the garage")
+        .containsExactly(9811L, 9812L);
+    assertThat(leases.rentalUnitIdsOf(RENT, LocalDate.of(2025, 7, 1)))
+        .as("garage given back")
+        .containsExactly(9811L);
+    assertThat(leases.rentalUnitIdsOf(DRAFT, LocalDate.of(2025, 3, 1))).isEmpty();
+    assertThat(leases.rentalUnitIdsOf(-1, LocalDate.of(2025, 3, 1))).isEmpty();
+  }
+
+  @Test
+  @DisplayName(
+      "F-23: outside its units' validity a lease shows its last units, before the start its first")
+  void rentalUnitIdsOutsideValidity() {
+    // V-L-OLD also had the garage in the first half of 2024 only.
+    jdbc.update(
+        "INSERT INTO lease_unit (id, lease_id, rental_unit_id, share, valid_from, valid_to)"
+            + " OVERRIDING SYSTEM VALUE VALUES (9848, ?, 9812, 0.5, '2024-01-01', '2024-06-30')",
+        OLD);
+
+    assertThat(leases.rentalUnitIdsOf(OLD, LocalDate.of(2026, 1, 1)))
+        .as("ended lease: the units of its last day; the stored open end counts only in the term")
+        .containsExactly(9813L);
+    assertThat(leases.rentalUnitIdsOf(OLD, LocalDate.of(2023, 6, 1)))
+        .as("before the start: the units of the first day")
+        .containsExactly(9812L, 9813L);
+    assertThat(leases.rentalUnitIdsOf(RENT, LocalDate.of(2024, 12, 31)))
+        .containsExactly(9811L, 9812L);
+  }
+
   private static List<Long> ours(List<LeaseSummary> found) {
     return found.stream().map(LeaseSummary::id).filter(id -> id >= 9831 && id <= 9833).toList();
   }
