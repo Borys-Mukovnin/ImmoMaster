@@ -421,7 +421,8 @@ class SettlementLettersTests {
 
     assertThat(letterLines(PERIOD, MIETER4))
         .contains(
-            "Einleitung Zeile eins.\nEinleitung Zeile zwei für 01.01.–31.12.2025.",
+            "Sehr geehrter Herr Mieter4,\nEinleitung Zeile eins.\nEinleitung Zeile zwei für"
+                + " 01.01.–31.12.2025.",
             "Guthaben Zeile eins: 348,88 €.\nGuthaben Zeile zwei.",
             "Schluss Zeile eins.\nSchluss Zeile zwei.");
   }
