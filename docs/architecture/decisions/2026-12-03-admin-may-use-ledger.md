@@ -62,7 +62,7 @@ Condition for #43: `arrearsFor` only finds what the tenant owes, not a credit th
 
 - Arrears **block** the anonymization.
 - A remaining credit (`LeaseBalance.balance()` > 0) does **not** block it, but the proposal list shows the amount, so that
-  the administrator can check the refund before confirming. It can't block: ledger has no refunds (payments are always
-  > 0), so a former tenant whose last settlement ended in a credit would never be anonymized.
+  the administrator can check the refund before confirming. It can't block: ledger can't book refunds (payments must be
+  positive), so a former tenant whose last settlement ended in a credit would never be anonymized.
 
 #202 was merged before this decision, with the status still "proposed". This change records the decision.
