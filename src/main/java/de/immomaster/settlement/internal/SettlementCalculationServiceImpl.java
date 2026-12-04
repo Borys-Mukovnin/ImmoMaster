@@ -37,6 +37,7 @@ class SettlementCalculationServiceImpl implements SettlementCalculationService {
   private final PrecheckService precheck;
   private final SettlementInputCollector collector;
   private final LedgerService ledger;
+  private final CalculationLock lock;
   private final SettlementEngine engine = new SettlementEngine();
 
   SettlementCalculationServiceImpl(
@@ -46,7 +47,8 @@ class SettlementCalculationServiceImpl implements SettlementCalculationService {
       PeriodResetService reset,
       PrecheckService precheck,
       SettlementInputCollector collector,
-      LedgerService ledger) {
+      LedgerService ledger,
+      CalculationLock lock) {
     this.periods = periods;
     this.partySettlements = partySettlements;
     this.lines = lines;
@@ -54,11 +56,14 @@ class SettlementCalculationServiceImpl implements SettlementCalculationService {
     this.precheck = precheck;
     this.collector = collector;
     this.ledger = ledger;
+    this.lock = lock;
   }
 
   @Override
   @PreAuthorize("hasAnyRole('ADMIN', 'CLERK')")
   public SettlementRunResult calculate(long periodId, long expectedVersion) {
+    // first, before anything is read: an input change committed during the run waits for it
+    lock.forCalculation();
     SettlementPeriod period =
         periods
             .findById(periodId)

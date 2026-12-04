@@ -1,21 +1,27 @@
 package de.immomaster.settlement.internal;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
 
 import de.immomaster.TestcontainersConfiguration;
 import de.immomaster.common.DateRange;
 import de.immomaster.common.Money;
+import de.immomaster.common.error.BusinessException;
 import de.immomaster.costs.CostDataChangedEvent;
 import de.immomaster.lease.LeaseChangedEvent;
 import de.immomaster.ledger.LedgerChangedEvent;
 import de.immomaster.masterdata.PropertyChangedEvent;
 import de.immomaster.masterdata.RentalUnitChangedEvent;
+import de.immomaster.settlement.SettlementCalculationService;
 import de.immomaster.settlement.SettlementStatus;
 import java.time.Duration;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -25,6 +31,9 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.authority.AuthorityUtils;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
@@ -40,6 +49,8 @@ class PeriodResetListenerTests {
   @Autowired SettlementPeriodRepository periods;
   @Autowired PartySettlementRepository partySettlements;
   @Autowired JdbcTemplate jdbc;
+  @Autowired CalculationLock lock;
+  @Autowired SettlementCalculationService calculation;
 
   private long propertyId;
   private long periodId;
@@ -149,5 +160,97 @@ class PeriodResetListenerTests {
         s -> events.publishEvent(new LedgerChangedEvent(leaseId, YearMonth.of(2025, 3))));
     await().atMost(Duration.ofSeconds(10)).until(() -> status() == SettlementStatus.OPEN);
     assertThat(partySettlements.findBySettlementPeriodIdOrderByLeaseIdAsc(periodId)).isEmpty();
+  }
+
+  /** Waits until some transaction waits for the calculation lock in the given mode. */
+  private void awaitWaitingFor(String function) {
+    await()
+        .atMost(Duration.ofSeconds(10))
+        .until(() ->
+            jdbc.queryForObject(
+                    "SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock'"
+                        + " AND query ILIKE ?",
+                    Integer.class,
+                    "%" + function + "(%")
+                > 0);
+  }
+
+  @Test
+  @DisplayName(
+      "2.3.3: an input change committed while a calculation runs resets the period once the run"
+          + " has committed, instead of being lost")
+  void inputChangeDuringCalculation() throws Exception {
+    tx.executeWithoutResult(
+        s -> periods.findById(periodId).orElseThrow().setStatus(SettlementStatus.OPEN));
+    CountDownLatch running = new CountDownLatch(1);
+    CountDownLatch finish = new CountDownLatch(1);
+    // stands for a run that has read the old data and commits CALCULATED later
+    CompletableFuture<Void> run =
+        CompletableFuture.runAsync(() ->
+            tx.executeWithoutResult(s -> {
+              lock.forCalculation();
+              running.countDown();
+              waitFor(finish);
+              periods.findById(periodId).orElseThrow().setStatus(SettlementStatus.CALCULATED);
+            }));
+    try {
+      assertThat(running.await(10, TimeUnit.SECONDS)).isTrue();
+      tx.executeWithoutResult(s -> events.publishEvent(new CostDataChangedEvent(propertyId, 2025)));
+      awaitWaitingFor("pg_advisory_xact_lock");
+      assertThat(status()).as("the reset waits for the run").isEqualTo(SettlementStatus.OPEN);
+    } finally {
+      finish.countDown();
+    }
+    run.get(10, TimeUnit.SECONDS);
+
+    await().atMost(Duration.ofSeconds(10)).until(() -> status() == SettlementStatus.OPEN);
+  }
+
+  @Test
+  @DisplayName("2.3.3: a calculation run waits for a reset that is going on before it reads data")
+  void calculationWaitsForReset() throws Exception {
+    CountDownLatch locked = new CountDownLatch(1);
+    CountDownLatch finish = new CountDownLatch(1);
+    CompletableFuture<Void> resetting =
+        CompletableFuture.runAsync(() ->
+            tx.executeWithoutResult(s -> {
+              lock.forInputChange();
+              locked.countDown();
+              waitFor(finish);
+            }));
+    CompletableFuture<Void> calculating;
+    try {
+      assertThat(locked.await(10, TimeUnit.SECONDS)).isTrue();
+      calculating =
+          CompletableFuture.runAsync(() -> {
+            SecurityContextHolder.getContext()
+                .setAuthentication(
+                    new UsernamePasswordAuthenticationToken(
+                        "clerk", "n/a", AuthorityUtils.createAuthorityList("ROLE_CLERK")));
+            try {
+              calculation.calculate(-1, 0);
+            } finally {
+              SecurityContextHolder.clearContext();
+            }
+          });
+      awaitWaitingFor("pg_advisory_xact_lock_shared");
+      assertThat(calculating.isDone()).as("the run waits for the reset").isFalse();
+    } finally {
+      finish.countDown();
+    }
+    resetting.get(10, TimeUnit.SECONDS);
+    assertThatThrownBy(() -> calculating.get(10, TimeUnit.SECONDS))
+        .hasCauseInstanceOf(BusinessException.class);
+  }
+
+  private static void waitFor(CountDownLatch latch) {
+    try {
+      if (!latch.await(20, TimeUnit.SECONDS)) {
+        throw new IllegalStateException("test latch not released");
+      }
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+      throw new IllegalStateException(e);
+    }
   }
 }

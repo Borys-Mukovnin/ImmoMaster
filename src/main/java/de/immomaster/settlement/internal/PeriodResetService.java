@@ -15,6 +15,8 @@ import org.springframework.transaction.annotation.Transactional;
  * RELEASED and CLOSED periods are locked (F-46) and never touched by input changes; only an
  * administrator's reopen ({@link #resetToOpen}) brings them back. Because only CALCULATED periods
  * are reset on input changes, handling the same change twice has no further effect (idempotent).
+ * Each input change first waits for running calculations ({@link CalculationLock}), so a period
+ * calculated from the old data is seen as CALCULATED and reset.
  *
  * <p>Runs without a user (called from event listeners), so it has no {@code @PreAuthorize}; the
  * reopen checks the administrator role in {@link SettlementReleaseServiceImpl}.
@@ -28,14 +30,17 @@ class PeriodResetService {
   private final SettlementPeriodRepository periods;
   private final PartySettlementRepository partySettlements;
   private final SettlementLineRepository lines;
+  private final CalculationLock lock;
 
   PeriodResetService(
       SettlementPeriodRepository periods,
       PartySettlementRepository partySettlements,
-      SettlementLineRepository lines) {
+      SettlementLineRepository lines,
+      CalculationLock lock) {
     this.periods = periods;
     this.partySettlements = partySettlements;
     this.lines = lines;
+    this.lock = lock;
   }
 
   /**
@@ -46,6 +51,7 @@ class PeriodResetService {
    * @return the number of periods reset (0 or 1)
    */
   int costDataChanged(long propertyId, int year) {
+    lock.forInputChange();
     return reset(
         periods
             .findByPropertyIdAndYear(propertyId, year)
@@ -65,6 +71,7 @@ class PeriodResetService {
    * @return the number of periods reset
    */
   int leaseChanged(long leaseId, Long propertyId, LocalDate affectedFrom) {
+    lock.forInputChange();
     Map<Long, SettlementPeriod> affected = new LinkedHashMap<>();
     periods
         .findWithLeaseOverlapping(leaseId, SettlementStatus.CALCULATED, affectedFrom, NO_END)
@@ -87,6 +94,7 @@ class PeriodResetService {
    * @return the number of periods reset
    */
   int ledgerChanged(long leaseId, YearMonth month) {
+    lock.forInputChange();
     return reset(
         periods.findWithLeaseOverlapping(
             leaseId, SettlementStatus.CALCULATED, month.atDay(1), month.atEndOfMonth()));
@@ -102,6 +110,7 @@ class PeriodResetService {
    * @return the number of periods reset
    */
   int masterDataChanged(long propertyId) {
+    lock.forInputChange();
     return reset(
         periods.findByPropertyIdAndStatusOrderByYearAsc(propertyId, SettlementStatus.CALCULATED));
   }
