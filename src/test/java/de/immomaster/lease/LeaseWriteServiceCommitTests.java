@@ -31,7 +31,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 /**
  * {@link LeaseWriteService} with a commit after every call, as in the application: version raises
  * and deferred constraints only happen at commit, which a {@code @Transactional} test never
- * reaches. Drafts only, so no {@link LeaseChangedEvent} starts other modules' listeners.
+ * reaches. Drafts, plus one active lease whose change is rejected, so no {@link LeaseChangedEvent}
+ * starts other modules' listeners.
  */
 @SpringBootTest
 @Import(TestcontainersConfiguration.class)
@@ -45,7 +46,11 @@ class LeaseWriteServiceCommitTests {
   private static final LocalDate START = LocalDate.of(2027, 1, 1);
   private static final long CLARA = 8621;
 
+  /** Created by a test, removed by the cleanup script. */
+  private static final long PAUL = 8622;
+
   @Autowired LeaseWriteService writes;
+  @Autowired PartyChangeService partyChanges;
   @Autowired LeaseService leases;
   @Autowired JdbcTemplate jdbc;
   @Autowired TransactionTemplate tx;
@@ -121,11 +126,12 @@ class LeaseWriteServiceCommitTests {
     SecurityContext clerk = SecurityContextHolder.getContext();
     ExecutorService executor = Executors.newFixedThreadPool(2);
     try {
-      // the deletion run holds the person row (FOR UPDATE) until it commits the anonymization
+      // the deletion run holds the person row (FOR NO KEY UPDATE, as PersonService.anonymize does)
+      // until it commits; that lock does not block the FK check of lease_party
       Future<?> run =
           executor.submit(() ->
               tx.executeWithoutResult(status -> {
-                jdbc.queryForList("SELECT id FROM person WHERE id = ? FOR UPDATE", CLARA);
+                jdbc.queryForList("SELECT id FROM person WHERE id = ? FOR NO KEY UPDATE", CLARA);
                 jdbc.update("UPDATE person SET anonymized_on = CURRENT_DATE WHERE id = ?", CLARA);
                 anonymizing.countDown();
                 await(commit);
@@ -156,6 +162,75 @@ class LeaseWriteServiceCommitTests {
     }
   }
 
+  @Test
+  @DisplayName(
+      "F-82: a party added while a deletion run anonymizes the person waits and is then rejected")
+  void concurrentAnonymizationRejectsAddedParty() throws Exception {
+    jdbc.update(
+        "INSERT INTO person (id, first_name, last_name) OVERRIDING SYSTEM VALUE"
+            + " VALUES (?, 'Paul', 'Partei')",
+        PAUL);
+    long leaseId =
+        jdbc.queryForObject(
+            "INSERT INTO lease (lease_number, lease_type, start_date, draft)"
+                + " VALUES ('V-2027-901', 'GARAGE_PARKING', ?, FALSE) RETURNING id",
+            Long.class,
+            START);
+    jdbc.update(
+        "INSERT INTO lease_unit (lease_id, rental_unit_id, share, valid_from) VALUES (?, 8611, 1, ?)",
+        leaseId,
+        START);
+    jdbc.update(
+        "INSERT INTO condition_period (lease_id, valid_from, household_size, change_reason)"
+            + " VALUES (?, ?, 0, 'NEW_LEASE')",
+        leaseId,
+        START);
+    jdbc.update(
+        "INSERT INTO lease_party (lease_id, person_id, party_role, valid_from)"
+            + " VALUES (?, ?, 'MAIN_TENANT', ?)",
+        leaseId,
+        CLARA,
+        START);
+    long version = committedVersion(leaseId);
+
+    CountDownLatch anonymizing = new CountDownLatch(1);
+    CountDownLatch commit = new CountDownLatch(1);
+    SecurityContext clerk = SecurityContextHolder.getContext();
+    ExecutorService executor = Executors.newFixedThreadPool(2);
+    try {
+      Future<?> run =
+          executor.submit(() ->
+              tx.executeWithoutResult(status -> {
+                jdbc.queryForList("SELECT id FROM person WHERE id = ? FOR NO KEY UPDATE", PAUL);
+                jdbc.update("UPDATE person SET anonymized_on = CURRENT_DATE WHERE id = ?", PAUL);
+                anonymizing.countDown();
+                await(commit);
+              }));
+      assertThat(anonymizing.await(10, TimeUnit.SECONDS)).isTrue();
+      Future<LeaseSaveResult> add =
+          executor.submit(() -> {
+            SecurityContextHolder.setContext(clerk);
+            return partyChanges.addParty(
+                leaseId, version, new LeasePartyData(PAUL, PartyRole.CO_TENANT), START);
+          });
+
+      awaitBlockedOnLock();
+      assertThat(add.isDone()).as("adding the party waits for the deletion run").isFalse();
+      commit.countDown();
+      run.get(10, TimeUnit.SECONDS);
+      assertThatThrownBy(() -> add.get(10, TimeUnit.SECONDS))
+          .hasCauseInstanceOf(BusinessException.class)
+          .hasMessageContaining("Die gewählte Person existiert nicht.");
+      assertThat(
+              jdbc.queryForObject(
+                  "SELECT count(*) FROM lease_party WHERE person_id = ?", Integer.class, PAUL))
+          .isZero();
+    } finally {
+      commit.countDown();
+      executor.shutdownNow();
+    }
+  }
+
   /** Waits until another backend of this database waits for a lock (the save on the person). */
   private void awaitBlockedOnLock() throws InterruptedException {
     long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
@@ -163,7 +238,7 @@ class LeaseWriteServiceCommitTests {
       Integer waiting =
           jdbc.queryForObject(
               "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database()"
-                  + " AND wait_event_type = 'Lock' AND query ILIKE '%person%'",
+                  + " AND wait_event_type = 'Lock' AND query ILIKE '%from person%'",
               Integer.class);
       if (waiting != null && waiting > 0) {
         return;
