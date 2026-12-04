@@ -283,6 +283,41 @@ class SecurityIntegrationTests {
         .andExpect(authenticated().withRoles("MANAGEMENT"));
   }
 
+  @Test
+  @DisplayName("F-80: changing the own password ends the other sessions, the current one stays")
+  void ownPasswordChangeEndsOtherSessions() throws Exception {
+    MockHttpSession current = login("clerk");
+    MockHttpSession other = login("clerk");
+    mvc.perform(
+            post("/account/password")
+                .session(current)
+                .with(csrf())
+                .param("currentPassword", PASSWORD)
+                .param("newPassword", "brand-new-password")
+                .param("confirmPassword", "brand-new-password"))
+        .andExpect(redirectedUrl("/account/password"));
+    mvc.perform(get("/dashboard").session(current)).andExpect(status().isOk());
+    mvc.perform(get("/dashboard").session(other)).andExpect(redirectedUrl("/login?expired"));
+  }
+
+  @Test
+  @DisplayName("F-80: 5 wrong current passwords lock the account and end its session")
+  void wrongCurrentPasswordsLockAndEndSession() throws Exception {
+    MockHttpSession session = login("clerk");
+    for (int i = 0; i < AppUser.MAX_FAILED_LOGIN_ATTEMPTS; i++) {
+      mvc.perform(
+              post("/account/password")
+                  .session(session)
+                  .with(csrf())
+                  .param("currentPassword", "wrong-password-" + i)
+                  .param("newPassword", "brand-new-password")
+                  .param("confirmPassword", "brand-new-password"))
+          .andExpect(status().isOk());
+    }
+    assertThat(users.findByLogin("clerk").orElseThrow().isLocked()).isTrue();
+    mvc.perform(get("/dashboard").session(session)).andExpect(redirectedUrl("/login?expired"));
+  }
+
   private MockHttpSession login(String login) throws Exception {
     return (MockHttpSession)
         mvc.perform(formLogin().user(login).password(PASSWORD))

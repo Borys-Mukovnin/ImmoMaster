@@ -26,6 +26,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.web.context.request.RequestAttributes;
+import org.springframework.web.context.request.RequestContextHolder;
 
 /**
  * User management (F-80, E-13, UC-14): administrators create accounts, change name and role, set
@@ -286,6 +288,7 @@ public class UserManagementService {
           == 1) {
         events.publishEvent(
             new AuditEvent("ACCOUNT_LOCKED", null, null, login, clock.instant(), Map.of()));
+        endSessionsAfterCommit(login, null); // a locked account must not stay usable
       }
       throw new BusinessException("Das aktuelle Passwort ist nicht korrekt.");
     }
@@ -296,6 +299,8 @@ public class UserManagementService {
     user.changePassword(passwordEncoder.encode(newPassword), login, clock.instant());
     users.flush();
     audit("PASSWORD_CHANGED", user, Map.of());
+    // a session taken over elsewhere must not survive the change; the current one stays open
+    endSessionsAfterCommit(login, currentSessionId());
   }
 
   private AppUser load(long id, long expectedVersion) {
@@ -330,18 +335,26 @@ public class UserManagementService {
    * applies at once and not only at the next login (spec 3.3.1).
    */
   private void endSessionsAfterCommit(AppUser user) {
-    String login = user.getLogin();
+    endSessionsAfterCommit(user.getLogin(), null);
+  }
+
+  private void endSessionsAfterCommit(String login, String keepSessionId) {
     if (TransactionSynchronizationManager.isSynchronizationActive()) {
       TransactionSynchronizationManager.registerSynchronization(
           new TransactionSynchronization() {
             @Override
             public void afterCommit() {
-              sessions.expireAll(login);
+              sessions.expireAllExcept(login, keepSessionId);
             }
           });
     } else {
-      sessions.expireAll(login);
+      sessions.expireAllExcept(login, keepSessionId);
     }
+  }
+
+  private static String currentSessionId() {
+    RequestAttributes request = RequestContextHolder.getRequestAttributes();
+    return request == null ? null : request.getSessionId();
   }
 
   private void audit(String action, AppUser user, Map<String, String> details) {

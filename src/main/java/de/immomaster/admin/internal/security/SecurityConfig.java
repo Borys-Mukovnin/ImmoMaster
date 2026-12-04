@@ -26,6 +26,9 @@ import org.springframework.security.web.session.HttpSessionEventPublisher;
 @EnableMethodSecurity
 class SecurityConfig {
 
+  /** Spec 3.7: BCrypt with cost factor 12. Hashes with another factor stay valid. */
+  static final int BCRYPT_STRENGTH = 12;
+
   @Bean
   SecurityFilterChain securityFilterChain(HttpSecurity http, SessionRegistry sessionRegistry)
       throws Exception {
@@ -54,9 +57,6 @@ class SecurityConfig {
                 .expiredUrl("/login?expired"));
     return http.build();
   }
-
-  /** Spec 3.7: BCrypt with cost factor 12. Hashes with another factor stay valid. */
-  static final int BCRYPT_STRENGTH = 12;
 
   @Bean
   PasswordEncoder passwordEncoder() {

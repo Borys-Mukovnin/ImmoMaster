@@ -26,12 +26,26 @@ public class UserSessions {
    * @return the number of sessions ended
    */
   public int expireAll(String login) {
+    return expireAllExcept(login, null);
+  }
+
+  /**
+   * Ends all open sessions of a login except one, e.g. the session in which the user just changed
+   * their own password.
+   *
+   * @param login the login
+   * @param keepSessionId the session to keep open; null ends all
+   * @return the number of sessions ended
+   */
+  public int expireAllExcept(String login, String keepSessionId) {
     int count = 0;
     for (Object principal : registry.getAllPrincipals()) {
       if (principal instanceof UserDetails user && user.getUsername().equals(login)) {
         for (SessionInformation session : registry.getAllSessions(principal, false)) {
-          session.expireNow();
-          count++;
+          if (!session.getSessionId().equals(keepSessionId)) {
+            session.expireNow();
+            count++;
+          }
         }
       }
     }
