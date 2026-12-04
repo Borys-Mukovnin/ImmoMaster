@@ -275,10 +275,64 @@ class DeletionRunExecutionTests {
             + " EXECUTE FUNCTION test_new_lease()");
 
     assertThat(decide("confirm", run(), "chef").get("error").toString())
-        .contains("gerade einen neuen Mietvertrag bekommen", "Es wurde nichts anonymisiert.");
+        .contains("gerade einem Mietvertrag zugeordnet", "Es wurde nichts anonymisiert.");
     assertThat(person(mieter11)).containsEntry("last_name", "DelMieter11");
     assertThat(leaseAnonymizedOn(lease)).isNull();
     assertThat(run()).containsEntry("status", "PROPOSED");
+  }
+
+  /** Stands for a clerk who adds the person to a lease between the check and the lock. */
+  private void addedToLeaseDuringTheRun(long leaseId, String validFrom) {
+    jdbc.execute(
+        "CREATE OR REPLACE FUNCTION test_new_lease() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN"
+            + " INSERT INTO lease_party (lease_id, person_id, party_role, valid_from) VALUES ("
+            + leaseId
+            + ", NEW.id, 'CO_TENANT', '"
+            + validFrom
+            + "'); RETURN NEW; END $$");
+    jdbc.execute(
+        "CREATE TRIGGER tr_test_new_lease AFTER UPDATE ON person FOR EACH ROW"
+            + " EXECUTE FUNCTION test_new_lease()");
+  }
+
+  private void assertNothingAnonymized(Map<String, ?> flash) {
+    assertThat(flash.get("error").toString())
+        .contains("gerade einem Mietvertrag zugeordnet", "Es wurde nichts anonymisiert.");
+    assertThat(person(mieter11)).containsEntry("last_name", "DelMieter11");
+    assertThat(leaseAnonymizedOn(lease)).isNull();
+    assertThat(run()).containsEntry("status", "PROPOSED");
+  }
+
+  @Test
+  @DisplayName("F-82: a person added to an ended, not yet settled lease during the run stops it")
+  void addedToUnsettledEndedLease() throws Exception {
+    long unsettled =
+        data.lease(
+            property,
+            "V-DEL-20",
+            LocalDate.of(2024, 1, 1),
+            LocalDate.of(2024, 6, 30),
+            data.person("DelUnsettled"));
+    detect();
+    addedToLeaseDuringTheRun(unsettled, "2024-01-01");
+
+    assertNothingAnonymized(decide("confirm", run(), "chef"));
+    assertThat(leaseAnonymizedOn(unsettled)).isNull();
+  }
+
+  @Test
+  @DisplayName(
+      "F-82: a person added during the run to an ended lease of anonymized persons stops it,"
+          + " so that lease does not keep their data")
+  void addedToLeaseOfAnonymizedPersons() throws Exception {
+    long gone = data.person("DelGone");
+    long settled = data.lease(property, "V-DEL-21", START, END, gone);
+    jdbc.update("UPDATE person SET anonymized_on = '2025-12-01' WHERE id = ?", gone);
+    detect();
+    addedToLeaseDuringTheRun(settled, "2020-01-01");
+
+    assertNothingAnonymized(decide("confirm", run(), "chef"));
+    assertThat(leaseAnonymizedOn(settled)).isNull();
   }
 
   @Test
