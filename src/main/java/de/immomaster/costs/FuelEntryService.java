@@ -47,6 +47,7 @@ public interface FuelEntryService {
   /**
    * Corrects a delivery; also its date, then the former and the new year change.
    *
+   * @param propertyId the property the delivery must belong to
    * @param id the delivery
    * @param deliveryDate the delivery date
    * @param supplier the supplier, may be null
@@ -55,11 +56,13 @@ public interface FuelEntryService {
    * @param amount the invoice amount in whole cents, ≥ 0
    * @param expectedVersion the version the form was loaded with
    * @throws de.immomaster.common.period.SettlementPeriodLockedException see the class comment
-   * @throws de.immomaster.common.error.BusinessException if a value is invalid
+   * @throws de.immomaster.common.error.BusinessException if the property has no such delivery or a
+   *     value is invalid
    * @throws org.springframework.dao.OptimisticLockingFailureException if the delivery was changed
    *     meanwhile (F-85)
    */
   void updateDelivery(
+      long propertyId,
       long id,
       LocalDate deliveryDate,
       String supplier,
@@ -71,13 +74,15 @@ public interface FuelEntryService {
   /**
    * Deletes a delivery that was entered by mistake.
    *
+   * @param propertyId the property the delivery must belong to
    * @param id the delivery
    * @param expectedVersion the version shown to the user
    * @throws de.immomaster.common.period.SettlementPeriodLockedException see the class comment
+   * @throws de.immomaster.common.error.BusinessException if the property has no such delivery
    * @throws org.springframework.dao.OptimisticLockingFailureException if the delivery was changed
    *     meanwhile (F-85)
    */
-  void deleteDelivery(long id, long expectedVersion);
+  void deleteDelivery(long propertyId, long id, long expectedVersion);
 
   /**
    * Records a stock reading for a day without one. Unlike {@link FuelService#recordStockReading} it
@@ -106,6 +111,7 @@ public interface FuelEntryService {
    * Corrects a stock reading. All values are replaced, so null clears them; the date stays (delete
    * the reading and add it again for another day).
    *
+   * @param propertyId the property the reading must belong to
    * @param id the reading
    * @param quantity see {@link #addStockReading}
    * @param capacity see {@link #addStockReading}
@@ -113,12 +119,13 @@ public interface FuelEntryService {
    * @param value see {@link #addStockReading}
    * @param expectedVersion the version the form was loaded with
    * @throws de.immomaster.common.period.SettlementPeriodLockedException see the class comment
-   * @throws de.immomaster.common.error.BusinessException if a value is invalid or a closing stock
-   *     would mean negative consumption
+   * @throws de.immomaster.common.error.BusinessException if the property has no such reading, a
+   *     value is invalid or a closing stock would mean negative consumption
    * @throws org.springframework.dao.OptimisticLockingFailureException if the reading was changed
    *     meanwhile (F-85)
    */
   void updateStockReading(
+      long propertyId,
       long id,
       BigDecimal quantity,
       BigDecimal capacity,
@@ -129,11 +136,13 @@ public interface FuelEntryService {
   /**
    * Deletes a stock reading, e.g. one with a wrong date.
    *
+   * @param propertyId the property the reading must belong to
    * @param id the reading
    * @param expectedVersion the version shown to the user
    * @throws de.immomaster.common.period.SettlementPeriodLockedException see the class comment
+   * @throws de.immomaster.common.error.BusinessException if the property has no such reading
    * @throws org.springframework.dao.OptimisticLockingFailureException if the reading was changed
    *     meanwhile (F-85)
    */
-  void deleteStockReading(long id, long expectedVersion);
+  void deleteStockReading(long propertyId, long id, long expectedVersion);
 }

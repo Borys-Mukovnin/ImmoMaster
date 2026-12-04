@@ -312,6 +312,7 @@ class FuelServiceTests {
     events.clear();
 
     entries.updateDelivery(
+        propertyId,
         delivery.id(),
         d("2025-03-11"),
         "Neu",
@@ -328,6 +329,7 @@ class FuelServiceTests {
 
     events.clear();
     entries.updateDelivery(
+        propertyId,
         delivery.id(),
         d("2028-01-02"),
         "Neu",
@@ -350,15 +352,15 @@ class FuelServiceTests {
     FuelStockReadingDetails closing = entries.stockReadings(propertyId, 2025).getLast();
     events.clear();
 
-    entries.deleteStockReading(closing.id(), closing.version());
+    entries.deleteStockReading(propertyId, closing.id(), closing.version());
     assertThat(events.stream(CostDataChangedEvent.class).map(CostDataChangedEvent::year))
         .as("the closing stock was also the opening stock of 2026")
         .containsExactly(2025, 2026);
-    entries.deleteDelivery(delivery.id(), delivery.version());
+    entries.deleteDelivery(propertyId, delivery.id(), delivery.version());
 
     assertThat(entries.deliveries(propertyId, 2025)).isEmpty();
     assertThat(entries.stockReadings(propertyId, 2025)).hasSize(1);
-    assertThatThrownBy(() -> entries.deleteDelivery(delivery.id(), delivery.version()))
+    assertThatThrownBy(() -> entries.deleteDelivery(propertyId, delivery.id(), delivery.version()))
         .isInstanceOf(BusinessException.class)
         .hasMessageContaining("nicht gefunden");
   }
@@ -371,7 +373,7 @@ class FuelServiceTests {
     FuelStockReadingDetails opening = entries.stockReadings(propertyId, 2025).getFirst();
 
     entries.updateStockReading(
-        opening.id(), bd("9000"), null, null, Money.of("2800"), opening.version());
+        propertyId, opening.id(), bd("9000"), null, null, Money.of("2800"), opening.version());
 
     assertThat(entries.stockReadings(propertyId, 2025).getFirst())
         .satisfies(r -> {
@@ -387,12 +389,12 @@ class FuelServiceTests {
     FuelStockReadingDetails closing = entries.stockReadings(propertyId, 2025).getLast();
     assertThatThrownBy(() ->
             entries.updateStockReading(
-                closing.id(), bd("17801"), null, null, null, closing.version()))
+                propertyId, closing.id(), bd("17801"), null, null, null, closing.version()))
         .isInstanceOf(BusinessException.class)
         .hasMessageContaining("negativer Verbrauch");
     assertThatThrownBy(() ->
             entries.updateStockReading(
-                closing.id(), bd("1"), null, null, Money.of("1"), closing.version()))
+                propertyId, closing.id(), bd("1"), null, null, Money.of("1"), closing.version()))
         .isInstanceOf(BusinessException.class)
         .hasMessageContaining("ersten Anfangsbestand");
   }
@@ -407,16 +409,53 @@ class FuelServiceTests {
 
     assertThatThrownBy(() ->
             entries.updateDelivery(
-                delivery.id(), d("2025-03-10"), null, bd("1"), "kg", Money.ZERO, stale))
+                propertyId, delivery.id(), d("2025-03-10"), null, bd("1"), "kg", Money.ZERO, stale))
         .isInstanceOf(OptimisticLockingFailureException.class);
-    assertThatThrownBy(() -> entries.deleteDelivery(delivery.id(), stale))
+    assertThatThrownBy(() -> entries.deleteDelivery(propertyId, delivery.id(), stale))
         .isInstanceOf(OptimisticLockingFailureException.class);
     assertThatThrownBy(() ->
             entries.updateStockReading(
-                reading.id(), bd("1"), null, null, null, reading.version() + 1))
+                propertyId, reading.id(), bd("1"), null, null, null, reading.version() + 1))
         .isInstanceOf(OptimisticLockingFailureException.class);
-    assertThatThrownBy(() -> entries.deleteStockReading(reading.id(), reading.version() + 1))
+    assertThatThrownBy(
+            () -> entries.deleteStockReading(propertyId, reading.id(), reading.version() + 1))
         .isInstanceOf(OptimisticLockingFailureException.class);
+  }
+
+  @Test
+  @DisplayName("F-33: an entry of another property can't be changed or deleted")
+  void entriesOfAnotherProperty() {
+    recordReferenceYear();
+    FuelDeliveryDetails delivery = entries.deliveries(propertyId, 2025).getFirst();
+    FuelStockReadingDetails reading = entries.stockReadings(propertyId, 2025).getLast();
+    long other = propertyId + 1;
+
+    assertThatThrownBy(() ->
+            entries.updateDelivery(
+                other,
+                delivery.id(),
+                d("2025-03-10"),
+                null,
+                bd("1"),
+                "kg",
+                Money.ZERO,
+                delivery.version()))
+        .isInstanceOf(BusinessException.class)
+        .hasMessage("Die Lieferung wurde nicht gefunden.");
+    assertThatThrownBy(() -> entries.deleteDelivery(other, delivery.id(), delivery.version()))
+        .isInstanceOf(BusinessException.class)
+        .hasMessage("Die Lieferung wurde nicht gefunden.");
+    assertThatThrownBy(() ->
+            entries.updateStockReading(
+                other, reading.id(), bd("1"), null, null, null, reading.version()))
+        .isInstanceOf(BusinessException.class)
+        .hasMessage("Die Ablesung wurde nicht gefunden.");
+    assertThatThrownBy(() -> entries.deleteStockReading(other, reading.id(), reading.version()))
+        .isInstanceOf(BusinessException.class)
+        .hasMessage("Die Ablesung wurde nicht gefunden.");
+
+    assertThat(entries.deliveries(propertyId, 2025)).containsExactly(delivery);
+    assertThat(entries.stockReadings(propertyId, 2025)).contains(reading);
   }
 
   @Test
@@ -429,6 +468,7 @@ class FuelServiceTests {
 
     assertThatThrownBy(() ->
             entries.updateDelivery(
+                propertyId,
                 delivery.id(),
                 d("2025-03-10"),
                 null,
@@ -437,12 +477,14 @@ class FuelServiceTests {
                 Money.ZERO,
                 delivery.version()))
         .isInstanceOf(SettlementPeriodLockedException.class);
-    assertThatThrownBy(() -> entries.deleteDelivery(delivery.id(), delivery.version()))
+    assertThatThrownBy(() -> entries.deleteDelivery(propertyId, delivery.id(), delivery.version()))
         .isInstanceOf(SettlementPeriodLockedException.class);
     assertThatThrownBy(() ->
-            entries.updateStockReading(reading.id(), bd("1"), null, null, null, reading.version()))
+            entries.updateStockReading(
+                propertyId, reading.id(), bd("1"), null, null, null, reading.version()))
         .isInstanceOf(SettlementPeriodLockedException.class);
-    assertThatThrownBy(() -> entries.deleteStockReading(reading.id(), reading.version()))
+    assertThatThrownBy(
+            () -> entries.deleteStockReading(propertyId, reading.id(), reading.version()))
         .isInstanceOf(SettlementPeriodLockedException.class);
   }
 
@@ -455,13 +497,15 @@ class FuelServiceTests {
         .when(lock)
         .isLocked(eq(propertyId), argThat((DateRange r) -> r.contains(d("2025-12-31"))));
 
-    assertThatThrownBy(
-            () -> entries.updateDelivery(id, d("2026-01-02"), null, bd("1"), "kg", Money.ZERO, 0))
+    assertThatThrownBy(() ->
+            entries.updateDelivery(
+                propertyId, id, d("2026-01-02"), null, bd("1"), "kg", Money.ZERO, 0))
         .isInstanceOf(SettlementPeriodLockedException.class);
-    assertThatThrownBy(
-            () -> entries.updateDelivery(open, d("2025-12-30"), null, bd("1"), "kg", Money.ZERO, 0))
+    assertThatThrownBy(() ->
+            entries.updateDelivery(
+                propertyId, open, d("2025-12-30"), null, bd("1"), "kg", Money.ZERO, 0))
         .isInstanceOf(SettlementPeriodLockedException.class);
-    entries.updateDelivery(open, d("2026-01-02"), null, bd("2"), "kg", Money.ZERO, 0);
+    entries.updateDelivery(propertyId, open, d("2026-01-02"), null, bd("2"), "kg", Money.ZERO, 0);
   }
 
   @Test

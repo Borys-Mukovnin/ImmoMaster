@@ -204,6 +204,7 @@ class FuelServiceImpl implements FuelService, FuelEntryService {
   @Transactional
   @PreAuthorize(WRITE_ROLES)
   public void updateDelivery(
+      long propertyId,
       long id,
       LocalDate deliveryDate,
       String supplier,
@@ -211,27 +212,27 @@ class FuelServiceImpl implements FuelService, FuelEntryService {
       String unit,
       Money amount,
       long expectedVersion) {
-    FuelDelivery delivery = loadDelivery(id, expectedVersion);
+    FuelDelivery delivery = loadDelivery(propertyId, id, expectedVersion);
     checkDelivery(deliveryDate, supplier, quantity, unit, amount);
     LocalDate formerDate = delivery.getDeliveryDate();
     boolean later = deliveryDate.isAfter(formerDate);
     LocalDate first = later ? formerDate : deliveryDate;
     LocalDate last = later ? deliveryDate : formerDate;
-    assertFromDateNotLocked(delivery.getPropertyId(), first);
+    assertFromDateNotLocked(propertyId, first);
     delivery.change(deliveryDate, blankToNull(supplier), quantity, unit.strip(), amount);
     deliveries.saveAndFlush(delivery);
-    publishFrom(delivery.getPropertyId(), first.getYear(), last.getYear());
+    publishFrom(propertyId, first.getYear(), last.getYear());
   }
 
   @Override
   @Transactional
   @PreAuthorize(WRITE_ROLES)
-  public void deleteDelivery(long id, long expectedVersion) {
-    FuelDelivery delivery = loadDelivery(id, expectedVersion);
-    assertFromDateNotLocked(delivery.getPropertyId(), delivery.getDeliveryDate());
+  public void deleteDelivery(long propertyId, long id, long expectedVersion) {
+    FuelDelivery delivery = loadDelivery(propertyId, id, expectedVersion);
+    assertFromDateNotLocked(propertyId, delivery.getDeliveryDate());
     deliveries.delete(delivery);
     deliveries.flush();
-    publishFrom(delivery.getPropertyId(), delivery.getDeliveryDate().getYear());
+    publishFrom(propertyId, delivery.getDeliveryDate().getYear());
   }
 
   @Override
@@ -257,14 +258,14 @@ class FuelServiceImpl implements FuelService, FuelEntryService {
   @Transactional
   @PreAuthorize(WRITE_ROLES)
   public void updateStockReading(
+      long propertyId,
       long id,
       BigDecimal quantity,
       BigDecimal capacity,
       String determinationMethod,
       Money value,
       long expectedVersion) {
-    FuelStockReading reading = loadReading(id, expectedVersion);
-    long propertyId = reading.getPropertyId();
+    FuelStockReading reading = loadReading(propertyId, id, expectedVersion);
     LocalDate date = reading.getReadingDate();
     checkReading(date, quantity, capacity, determinationMethod, value);
     assertFromDateNotLocked(propertyId, date);
@@ -280,19 +281,20 @@ class FuelServiceImpl implements FuelService, FuelEntryService {
   @Override
   @Transactional
   @PreAuthorize(WRITE_ROLES)
-  public void deleteStockReading(long id, long expectedVersion) {
-    FuelStockReading reading = loadReading(id, expectedVersion);
-    assertFromDateNotLocked(reading.getPropertyId(), reading.getReadingDate());
+  public void deleteStockReading(long propertyId, long id, long expectedVersion) {
+    FuelStockReading reading = loadReading(propertyId, id, expectedVersion);
+    assertFromDateNotLocked(propertyId, reading.getReadingDate());
     readings.delete(reading);
     readings.flush();
     int year = reading.getReadingDate().getYear();
-    publishFrom(reading.getPropertyId(), year, year + 1);
+    publishFrom(propertyId, year, year + 1);
   }
 
-  private FuelDelivery loadDelivery(long id, long expectedVersion) {
+  private FuelDelivery loadDelivery(long propertyId, long id, long expectedVersion) {
     FuelDelivery delivery =
         deliveries
             .findById(id)
+            .filter(d -> d.getPropertyId() == propertyId)
             .orElseThrow(() -> new BusinessException("Die Lieferung wurde nicht gefunden."));
     if (delivery.getVersion() != expectedVersion) {
       throw new OptimisticLockingFailureException("fuel delivery " + id + " was changed meanwhile");
@@ -300,10 +302,11 @@ class FuelServiceImpl implements FuelService, FuelEntryService {
     return delivery;
   }
 
-  private FuelStockReading loadReading(long id, long expectedVersion) {
+  private FuelStockReading loadReading(long propertyId, long id, long expectedVersion) {
     FuelStockReading reading =
         readings
             .findById(id)
+            .filter(r -> r.getPropertyId() == propertyId)
             .orElseThrow(() -> new BusinessException("Die Ablesung wurde nicht gefunden."));
     if (reading.getVersion() != expectedVersion) {
       throw new OptimisticLockingFailureException("stock reading " + id + " was changed meanwhile");

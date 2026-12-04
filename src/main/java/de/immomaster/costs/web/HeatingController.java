@@ -178,6 +178,7 @@ class HeatingController {
                 data.amount());
           } else {
             fuelEntries.updateDelivery(
+                propertyId,
                 id,
                 data.deliveryDate(),
                 data.supplier(),
@@ -205,7 +206,7 @@ class HeatingController {
         model,
         redirect,
         new Target(propertyId, year, "#fuel"),
-        () -> fuelEntries.deleteDelivery(id, version),
+        () -> fuelEntries.deleteDelivery(propertyId, id, version),
         "Lieferung gelöscht.",
         year);
   }
@@ -242,6 +243,7 @@ class HeatingController {
                 data.value());
           } else {
             fuelEntries.updateStockReading(
+                propertyId,
                 id,
                 data.quantity(),
                 data.capacity(),
@@ -268,7 +270,7 @@ class HeatingController {
         model,
         redirect,
         new Target(propertyId, year, "#fuel"),
-        () -> fuelEntries.deleteStockReading(id, version),
+        () -> fuelEntries.deleteStockReading(propertyId, id, version),
         "Bestandsablesung gelöscht.",
         year);
   }
