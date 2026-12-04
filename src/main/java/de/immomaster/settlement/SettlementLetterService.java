@@ -24,8 +24,8 @@ public interface SettlementLetterService {
    * @param periodId the period
    * @return the number of letters created
    * @throws de.immomaster.common.error.BusinessException with a German message if the period does
-   *     not exist, is not released, or a letter cannot be written (e.g. no bank account for an
-   *     amount due)
+   *     not exist, is not released (or already closed), or a letter cannot be written (e.g. no bank
+   *     account for an amount due)
    */
   int createLetters(long periodId);
 
@@ -36,7 +36,8 @@ public interface SettlementLetterService {
    * @param leaseId the party's lease
    * @return true if a letter was created, false if it already existed
    * @throws de.immomaster.common.error.BusinessException with a German message if the period is not
-   *     released, the lease is not settled in it, or the letter cannot be written
+   *     released (or already closed), the lease is not settled in it, or the letter cannot be
+   *     written
    */
   boolean createLetter(long periodId, long leaseId);
 
@@ -62,4 +63,19 @@ public interface SettlementLetterService {
    *     letters of its current release
    */
   List<SettlementLetter> downloadAll(long periodId, String actor);
+
+  /**
+   * Closes a released period once its letters are sent (F-40, spec 2.3.3: ABGESCHLOSSEN means the
+   * letters were created and sent). Every party needs the letter of the current release. A closed
+   * period keeps its letters for download but gets no new ones; an administrator can still reopen
+   * it (F-46). An audit entry records the transition (F-81).
+   *
+   * @param periodId the period
+   * @param expectedVersion the version the user started from (F-85)
+   * @throws de.immomaster.common.error.BusinessException with a German message if the period does
+   *     not exist, is not RELEASED, or a party has no letter of the current release
+   * @throws org.springframework.dao.OptimisticLockingFailureException if someone else changed the
+   *     period in the meantime
+   */
+  void markSent(long periodId, long expectedVersion);
 }

@@ -557,4 +557,206 @@ class SettlementLettersTests {
                     containsString(
                         "href=\"/settlements/" + PERIOD + "/letters\">Weiter zu den Schreiben ›")));
   }
+
+  private long version(long period) {
+    entityManager.flush();
+    entityManager.clear();
+    return jdbc.queryForObject(
+        "SELECT version FROM settlement_period WHERE id = ?", Long.class, period);
+  }
+
+  private String periodStatus(long period) {
+    return jdbc.queryForObject(
+        "SELECT status FROM settlement_period WHERE id = ?", String.class, period);
+  }
+
+  private void markSent(long period, RequestPostProcessor who, String flashKey, String message)
+      throws Exception {
+    mvc.perform(
+            post("/settlements/{id}/letters/sent", period)
+                .param("version", Long.toString(version(period)))
+                .with(who)
+                .with(csrf()))
+        .andExpect(status().is3xxRedirection())
+        .andExpect(flash().attribute(flashKey, containsString(message)));
+    entityManager.flush();
+    entityManager.clear();
+  }
+
+  @Test
+  @DisplayName(
+      "F-40: with all letters created the period is closed as sent; letters stay downloadable")
+  void closeWhenAllLettersExist() throws Exception {
+    createAll(PERIOD);
+    mvc.perform(get("/settlements/{id}/letters", PERIOD).with(CLERK))
+        .andExpect(content().string(containsString("Als versendet abschließen")));
+
+    markSent(PERIOD, CLERK, "success", "Abrechnung abgeschlossen");
+
+    assertThat(periodStatus(PERIOD)).isEqualTo("CLOSED");
+    mvc.perform(get("/settlements/{id}/letters", PERIOD).with(CLERK))
+        .andExpect(status().isOk())
+        .andExpect(
+            content()
+                .string(
+                    allOf(
+                        containsString("Abgeschlossen."),
+                        containsString("Alle Schreiben (ZIP)"),
+                        not(containsString("Als versendet abschließen")),
+                        not(containsString("Alle Schreiben erstellen")))));
+    assertThat(letterText(PERIOD, MIETER4)).contains("Mieter4");
+    mvc.perform(get("/settlements/{id}/letters.zip", PERIOD).with(CLERK))
+        .andExpect(status().isOk());
+
+    // the period list shows the new status
+    PropertySummary property = properties.findById(PROPERTY).orElseThrow();
+    when(properties.findAll()).thenReturn(List.of(property));
+    mvc.perform(get("/settlements").param("property", Long.toString(PROPERTY)).with(CLERK))
+        .andExpect(status().isOk())
+        .andExpect(content().string(containsString("Abgeschlossen")));
+  }
+
+  @Test
+  @DisplayName("F-40: a closed period gets no new letters")
+  void closedPeriodGetsNoNewLetters() throws Exception {
+    createAll(LEAP_PERIOD);
+    markSent(LEAP_PERIOD, CLERK, "success", "Abrechnung abgeschlossen");
+    jdbc.update(
+        "UPDATE party_settlement SET pdf_path = NULL, letter_version = NULL WHERE id = 9974");
+    entityManager.flush();
+    entityManager.clear();
+
+    mvc.perform(post("/settlements/{id}/letters", LEAP_PERIOD).with(CLERK).with(csrf()))
+        .andExpect(flash().attribute("error", containsString("keine neuen Schreiben")));
+    mvc.perform(
+            post("/settlements/{id}/letters/{lease}", LEAP_PERIOD, MIETER20)
+                .with(CLERK)
+                .with(csrf()))
+        .andExpect(flash().attribute("error", containsString("keine neuen Schreiben")));
+    mvc.perform(get("/settlements/{id}/letters", LEAP_PERIOD).with(CLERK))
+        .andExpect(content().string(not(containsString(">Erstellen</button>"))));
+  }
+
+  @Test
+  @DisplayName("F-40: closing is refused while a party has no letter, naming the missing leases")
+  void closeRefusedWithMissingLetters() throws Exception {
+    mvc.perform(post("/settlements/{id}/letters/{lease}", PERIOD, MIETER4).with(CLERK).with(csrf()))
+        .andExpect(flash().attribute("success", "Schreiben erstellt."));
+    mvc.perform(get("/settlements/{id}/letters", PERIOD).with(CLERK))
+        .andExpect(content().string(not(containsString("Als versendet abschließen"))));
+
+    markSent(PERIOD, CLERK, "error", "Es fehlen: V-2025-015, V-2024-010.");
+    assertThat(periodStatus(PERIOD)).isEqualTo("RELEASED");
+  }
+
+  @Test
+  @DisplayName("F-40: only a released period can be closed, not an open, calculated or closed one")
+  void closeRefusedForOtherStatus() throws Exception {
+    jdbc.update("UPDATE settlement_period SET status = 'OPEN' WHERE id = ?", LEAP_PERIOD);
+    markSent(LEAP_PERIOD, CLERK, "error", "Status: „Offen“");
+    assertThat(periodStatus(LEAP_PERIOD)).isEqualTo("OPEN");
+
+    jdbc.update("UPDATE settlement_period SET status = 'CALCULATED' WHERE id = ?", LEAP_PERIOD);
+    markSent(LEAP_PERIOD, CLERK, "error", "Status: „Berechnet“");
+    assertThat(periodStatus(LEAP_PERIOD)).isEqualTo("CALCULATED");
+
+    jdbc.update("UPDATE settlement_period SET status = 'RELEASED' WHERE id = ?", LEAP_PERIOD);
+    createAll(LEAP_PERIOD);
+    markSent(LEAP_PERIOD, CLERK, "success", "Abrechnung abgeschlossen");
+    markSent(LEAP_PERIOD, CLERK, "error", "Status: „Abgeschlossen“");
+  }
+
+  @Test
+  @DisplayName("F-40, 3.3.1: management sees no close button and gets 403 on POST")
+  void managementCannotClose() throws Exception {
+    createAll(LEAP_PERIOD);
+    mvc.perform(get("/settlements/{id}/letters", LEAP_PERIOD).with(MANAGEMENT))
+        .andExpect(status().isOk())
+        .andExpect(content().string(not(containsString("Als versendet abschließen"))));
+    mvc.perform(
+            post("/settlements/{id}/letters/sent", LEAP_PERIOD)
+                .param("version", Long.toString(version(LEAP_PERIOD)))
+                .with(MANAGEMENT)
+                .with(csrf()))
+        .andExpect(status().isForbidden());
+    assertThat(periodStatus(LEAP_PERIOD)).isEqualTo("RELEASED");
+  }
+
+  @Test
+  @DisplayName("F-40, F-85: closing with a stale version shows the common hint, changes nothing")
+  void closeWithStaleVersion() throws Exception {
+    createAll(LEAP_PERIOD);
+    long stale = version(LEAP_PERIOD) - 1;
+    mvc.perform(
+            post("/settlements/{id}/letters/sent", LEAP_PERIOD)
+                .param("version", Long.toString(stale))
+                .with(CLERK)
+                .with(csrf()))
+        .andExpect(flash().attribute("error", containsString("inzwischen geändert")));
+    assertThat(periodStatus(LEAP_PERIOD)).isEqualTo("RELEASED");
+  }
+
+  @Test
+  @DisplayName("F-40, F-81: closing the period is logged with user, period and release number")
+  void closeAudited() throws Exception {
+    createAll(LEAP_PERIOD);
+    markSent(LEAP_PERIOD, CLERK, "success", "Abrechnung abgeschlossen");
+
+    assertThat(events.stream(AuditEvent.class))
+        .filteredOn(e -> e.action().equals("SETTLEMENT_CLOSED"))
+        .singleElement()
+        .satisfies(e -> {
+          assertThat(e.objectType()).isEqualTo("SettlementPeriod");
+          assertThat(e.objectId()).isEqualTo(Long.toString(LEAP_PERIOD));
+          assertThat(e.actor()).isEqualTo("sb1");
+          assertThat(e.details())
+              .containsEntry("releaseNumber", "1")
+              .containsEntry("propertyId", Long.toString(LEAP_PROPERTY))
+              .containsEntry("year", "2028");
+        });
+  }
+
+  @Test
+  @DisplayName(
+      "F-40, F-46: an administrator reopens a closed period; after a new release it closes again")
+  void reopenClosedAndCloseAgain() throws Exception {
+    createAll(LEAP_PERIOD);
+    markSent(LEAP_PERIOD, CLERK, "success", "Abrechnung abgeschlossen");
+
+    mvc.perform(
+            post("/settlements/{id}/reopen", LEAP_PERIOD)
+                .param("reason", "Beleg nachgereicht")
+                .param("version", Long.toString(version(LEAP_PERIOD)))
+                .with(user("admin").roles("ADMIN"))
+                .with(csrf()))
+        .andExpect(flash().attributeExists("success"));
+    entityManager.flush();
+    entityManager.clear();
+    assertThat(periodStatus(LEAP_PERIOD)).isEqualTo("OPEN");
+
+    // the reopen discarded the party results together with their letter references
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT count(*) FROM party_settlement WHERE settlement_period_id = ?",
+                Integer.class,
+                LEAP_PERIOD))
+        .isZero();
+
+    // recalculated and released again (release No. 2), as in the versions test
+    jdbc.update(
+        "UPDATE settlement_period SET status = 'RELEASED', release_number = 2 WHERE id = ?",
+        LEAP_PERIOD);
+    jdbc.update(
+        "INSERT INTO party_settlement (id, settlement_period_id, lease_id, usage_from, usage_to,"
+            + " usage_days, cost_share, prepayment_paid, prepayment_due, balance)"
+            + " OVERRIDING SYSTEM VALUE VALUES (9975, 9982, 9934, '2028-01-01', '2028-12-31', 366,"
+            + " 500.00, 600.00, 600.00, 100.00)");
+    entityManager.flush();
+    entityManager.clear();
+    markSent(LEAP_PERIOD, CLERK, "error", "Es fehlen: V-2028-020");
+
+    createAll(LEAP_PERIOD);
+    markSent(LEAP_PERIOD, user("admin").roles("ADMIN"), "success", "Abrechnung abgeschlossen");
+    assertThat(periodStatus(LEAP_PERIOD)).isEqualTo("CLOSED");
+  }
 }

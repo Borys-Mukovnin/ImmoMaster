@@ -2,7 +2,8 @@
 <!--/*
   Settlement wizard step 6 "Schreiben" (UC-10, F-45): the parties of a released period with their letters, creating
   them for all parties (batch run) or one party, and downloading them as PDF or ZIP (S-03). Letters carry the release
-  number as version (F-46). Management only downloads.
+  number as version (F-46). Once every party has its letter, the period is closed as sent (F-40). Management only
+  downloads.
 */-->
 <html lang="de" xmlns:th="http://www.thymeleaf.org"
       xmlns:sec="http://www.thymeleaf.org/extras/spring-security"
@@ -16,6 +17,9 @@
     Bitte zuerst in Schritt 5 freigeben.</p>
 
   <th:block th:if="${released}">
+    <p class="alert alert-success" role="status" th:if="${closed}"><strong>Abgeschlossen.</strong>
+      Die Schreiben sind als versendet vermerkt. Sie können weiter heruntergeladen werden; neue Schreiben werden
+      nicht erstellt.</p>
     <p th:text="|Die Schreiben tragen die Version ${period.releaseNumber} (Freigabe Nr. ${period.releaseNumber}).
        Ein erstelltes Schreiben wird nicht mehr verändert.|">Die Schreiben tragen die Version 1.</p>
 
@@ -36,7 +40,7 @@
         <td th:text="${r.letter}">Version 1</td>
         <td class="text-end">
           <a th:if="${r.current}" th:href="@{/settlements/{id}/letters/{lease}.pdf(id=${period.id}, lease=${r.leaseId})}">PDF</a>
-          <form method="post" class="d-inline" th:unless="${r.current}"
+          <form method="post" class="d-inline" th:unless="${r.current or closed}"
                 th:action="@{/settlements/{id}/letters/{lease}(id=${period.id}, lease=${r.leaseId})}"
                 sec:authorize="hasAnyRole('ADMIN','CLERK')">
             <button type="submit" class="btn btn-sm btn-outline-primary">Erstellen</button>
@@ -53,8 +57,14 @@
     <a class="btn btn-outline-primary" th:if="${anyLetter}"
        th:href="@{/settlements/{id}/letters.zip(id=${period.id})}">Alle Schreiben (ZIP)</a>
     <form method="post" class="ms-auto" th:action="@{/settlements/{id}/letters(id=${period.id})}"
-          th:if="${released and missing > 0}" sec:authorize="hasAnyRole('ADMIN','CLERK')">
+          th:if="${released and not closed and missing > 0}" sec:authorize="hasAnyRole('ADMIN','CLERK')">
       <button type="submit" class="btn btn-primary" th:text="|Alle Schreiben erstellen (${missing})|">Alle Schreiben erstellen (5)</button>
+    </form>
+    <form method="post" class="ms-auto" th:action="@{/settlements/{id}/letters/sent(id=${period.id})}"
+          th:if="${released and not closed and missing == 0}" sec:authorize="hasAnyRole('ADMIN','CLERK')"
+          data-confirm="Abrechnung als versendet abschließen? Danach werden keine neuen Schreiben mehr erstellt.">
+      <input type="hidden" name="version" th:value="${period.version}">
+      <button type="submit" class="btn btn-primary">Als versendet abschließen</button>
     </form>
   </div>
 </th:block>
