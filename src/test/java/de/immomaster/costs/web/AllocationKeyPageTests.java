@@ -109,12 +109,13 @@ class AllocationKeyPageTests {
     long id = mseId();
     long version = mseVersion();
     mvc.perform(
-        post("/costs/allocation-keys/" + id)
-            .with(csrf())
-            .with(user("a").roles("ADMIN"))
-            .param("name", "Mischschlüssel A")
-            .param("version", String.valueOf(version)));
-    em.flush(); // the first save is committed before the second user saves
+            post("/costs/allocation-keys/" + id)
+                .with(csrf())
+                .with(user("a").roles("ADMIN"))
+                .param("name", "Mischschlüssel A")
+                .param("version", String.valueOf(version)))
+        .andExpect(redirectedUrl("/costs/allocation-keys"));
+    em.flush(); // the first save reaches the database before the second user saves
     mvc.perform(
             post("/costs/allocation-keys/" + id)
                 .with(csrf())
