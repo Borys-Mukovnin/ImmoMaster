@@ -47,28 +47,62 @@ class SettlementHoldCalculationsTests {
               held.countDown();
               waitFor(finish);
             }));
-    CompletableFuture<Void> calculating = null;
+    CompletableFuture<Void> calculating;
     try {
       assertThat(held.await(10, TimeUnit.SECONDS)).isTrue();
       calculating = CompletableFuture.runAsync(this::calculateAsClerk);
-      await()
-          .atMost(Duration.ofSeconds(10))
-          .until(() ->
-              jdbc.queryForObject(
-                      "SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock'"
-                          + " AND datname = current_database() AND pid <> pg_backend_pid()"
-                          + " AND query ILIKE '%pg_advisory_xact_lock_shared(%'",
-                      Integer.class)
-                  > 0);
+      awaitWaitingFor("pg_advisory_xact_lock_shared");
       assertThat(calculating.isDone()).as("the run waits for the holder").isFalse();
     } finally {
       finish.countDown();
     }
     holder.get(10, TimeUnit.SECONDS);
-    CompletableFuture<Void> run = calculating;
     // the run goes on after the commit; period -1 does not exist
-    assertThatThrownBy(() -> run.get(10, TimeUnit.SECONDS))
-        .hasCauseInstanceOf(BusinessException.class);
+    assertThatThrownBy(() -> calculating.get(10, TimeUnit.SECONDS))
+        .hasCauseInstanceOf(BusinessException.class)
+        .hasMessageContaining("Die Abrechnungsperiode wurde nicht gefunden.");
+  }
+
+  @Test
+  @DisplayName("2.3.3: holding calculations waits until a running calculation has committed")
+  void holderWaitsForRunningCalculation() throws Exception {
+    CountDownLatch running = new CountDownLatch(1);
+    CountDownLatch finish = new CountDownLatch(1);
+    // stands for a run: the same lock, held shared (CalculationLock is internal)
+    CompletableFuture<Void> run =
+        CompletableFuture.runAsync(() ->
+            tx.executeWithoutResult(s -> {
+              jdbc.queryForList("SELECT pg_advisory_xact_lock_shared(42001, 0)");
+              running.countDown();
+              waitFor(finish);
+            }));
+    CompletableFuture<Void> holder;
+    try {
+      assertThat(running.await(10, TimeUnit.SECONDS)).isTrue();
+      holder =
+          CompletableFuture.runAsync(
+              () -> tx.executeWithoutResult(s -> settlements.holdCalculations()));
+      awaitWaitingFor("pg_advisory_xact_lock(");
+      assertThat(holder.isDone()).as("the holder waits for the run").isFalse();
+    } finally {
+      finish.countDown();
+    }
+    run.get(10, TimeUnit.SECONDS);
+    holder.get(10, TimeUnit.SECONDS);
+  }
+
+  /** Waits until another session of this database waits for a lock in a query like the given. */
+  private void awaitWaitingFor(String query) {
+    await()
+        .atMost(Duration.ofSeconds(10))
+        .until(() ->
+            jdbc.queryForObject(
+                    "SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock'"
+                        + " AND datname = current_database() AND pid <> pg_backend_pid()"
+                        + " AND query ILIKE ?",
+                    Integer.class,
+                    "%" + query + "%")
+                > 0);
   }
 
   @Test

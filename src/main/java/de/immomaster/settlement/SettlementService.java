@@ -89,6 +89,10 @@ public interface SettlementService {
    * change the input in the same transaction. A run has then either committed before (and its
    * period is seen as CALCULATED) or starts after the commit and reads the new input.
    *
+   * <p>Call it before the transaction writes anything, keep the transaction short (new runs wait
+   * until it ends) and use the default isolation READ COMMITTED, so the check after the wait sees
+   * what the runs committed. Waits without a timeout for running calculations.
+   *
    * @throws org.springframework.transaction.IllegalTransactionStateException if there is no
    *     transaction
    */
