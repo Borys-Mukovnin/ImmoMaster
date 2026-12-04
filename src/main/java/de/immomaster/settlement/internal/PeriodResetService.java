@@ -93,6 +93,20 @@ class PeriodResetService {
   }
 
   /**
+   * The master data of a property or one of its rental units changed (PropertyChangedEvent,
+   * RentalUnitChangedEvent), e.g. the heating consumption share, the base cost key, the fuel type
+   * or a living area. These have no validity date, so every CALCULATED period of the property is
+   * affected.
+   *
+   * @param propertyId the property
+   * @return the number of periods reset
+   */
+  int masterDataChanged(long propertyId) {
+    return reset(
+        periods.findByPropertyIdAndStatusOrderByYearAsc(propertyId, SettlementStatus.CALCULATED));
+  }
+
+  /**
    * Sets a period back to OPEN and discards its results: after an input data change (CALCULATED) or
    * when an administrator reopens it (RELEASED or CLOSED, F-46). The transition is checked.
    *
