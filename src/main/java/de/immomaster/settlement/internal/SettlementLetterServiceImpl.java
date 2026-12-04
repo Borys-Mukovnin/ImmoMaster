@@ -7,6 +7,7 @@ import de.immomaster.document.PdfStore;
 import de.immomaster.settlement.SettlementLetter;
 import de.immomaster.settlement.SettlementLetterService;
 import de.immomaster.settlement.SettlementLetterStatus;
+import de.immomaster.settlement.SettlementStatus;
 import de.immomaster.settlement.internal.LetterComposer.PartyHeader;
 import de.immomaster.settlement.internal.LetterComposer.PeriodData;
 import java.time.Clock;
@@ -17,6 +18,7 @@ import java.util.Map;
 import java.util.Objects;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -98,7 +100,7 @@ class SettlementLetterServiceImpl implements SettlementLetterService {
   @Override
   @PreAuthorize(WRITE_ROLES)
   public int createLetters(long periodId) {
-    SettlementPeriod period = released(periodId);
+    SettlementPeriod period = openForLetters(periodId);
     List<PartySettlement> missing =
         partySettlements.findBySettlementPeriodIdOrderByLeaseIdAsc(periodId).stream()
             .filter(p -> !isCurrent(p))
@@ -124,7 +126,7 @@ class SettlementLetterServiceImpl implements SettlementLetterService {
   @Override
   @PreAuthorize(WRITE_ROLES)
   public boolean createLetter(long periodId, long leaseId) {
-    SettlementPeriod period = released(periodId);
+    SettlementPeriod period = openForLetters(periodId);
     PartySettlement party = party(periodId, leaseId);
     if (isCurrent(party)) {
       return false;
@@ -170,6 +172,46 @@ class SettlementLetterServiceImpl implements SettlementLetterService {
     return letters;
   }
 
+  @Override
+  @PreAuthorize(WRITE_ROLES)
+  public void markSent(long periodId, long expectedVersion) {
+    SettlementPeriod period =
+        periods
+            .findById(periodId)
+            .orElseThrow(() -> new BusinessException("Die Abrechnungsperiode gibt es nicht."));
+    if (period.getVersion() != expectedVersion) {
+      throw new OptimisticLockingFailureException(
+          "settlement period " + periodId + " was changed meanwhile");
+    }
+    if (period.getStatus() != SettlementStatus.RELEASED) {
+      throw new BusinessException(
+          "Nur eine freigegebene Abrechnung kann abgeschlossen werden. Status: „"
+              + PeriodStatusTransitions.germanName(period.getStatus())
+              + "“.");
+    }
+    List<PartySettlement> parties =
+        partySettlements.findBySettlementPeriodIdOrderByLeaseIdAsc(periodId);
+    List<String> missing =
+        parties.stream()
+            .filter(p -> !isCurrent(p))
+            .map(p -> composer.leaseNumber(p.getLeaseId()))
+            .toList();
+    if (!missing.isEmpty()) {
+      throw new BusinessException(
+          "Die Abrechnung kann erst abgeschlossen werden, wenn alle Schreiben erstellt sind."
+              + " Es fehlen: "
+              + String.join(", ", missing)
+              + ".");
+    }
+    PeriodStatusTransitions.change(period, SettlementStatus.CLOSED);
+    events.publishEvent(
+        AuditEvent.of("SETTLEMENT_CLOSED", "Settlement", periodId, SettlementEntity.currentUser())
+            .withDetails(
+                Map.of(
+                    "releaseNumber", Integer.toString(period.getReleaseNumber()),
+                    "letters", Integer.toString(parties.size()))));
+  }
+
   private void create(PeriodData data, PartySettlement party) {
     SettlementPeriod period = data.period();
     List<SettlementLine> partyLines =
@@ -211,6 +253,16 @@ class SettlementLetterServiceImpl implements SettlementLetterService {
     if (!period.getStatus().isLocked()) {
       throw new BusinessException(
           "Schreiben gibt es erst nach der Freigabe der Abrechnung (Schritt 5).");
+    }
+    return period;
+  }
+
+  /** A released period that may still get letters: a closed one keeps the letters it has. */
+  private SettlementPeriod openForLetters(long periodId) {
+    SettlementPeriod period = released(periodId);
+    if (period.getStatus() == SettlementStatus.CLOSED) {
+      throw new BusinessException(
+          "Die Abrechnung ist abgeschlossen. Es werden keine neuen Schreiben erstellt.");
     }
     return period;
   }

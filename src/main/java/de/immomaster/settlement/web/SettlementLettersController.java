@@ -12,6 +12,7 @@ import de.immomaster.settlement.SettlementLetterService;
 import de.immomaster.settlement.SettlementLetterStatus;
 import de.immomaster.settlement.SettlementPeriodSummary;
 import de.immomaster.settlement.SettlementService;
+import de.immomaster.settlement.SettlementStatus;
 import java.nio.charset.StandardCharsets;
 import java.security.Principal;
 import java.util.List;
@@ -27,13 +28,15 @@ import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
 /**
  * Settlement wizard step 6 "Schreiben" (UC-10, F-45): the parties of a released period with their
  * letters, creating them for all parties (batch) or one party, and downloading them as PDF or ZIP.
- * Management can only download letters that exist.
+ * Once all letters exist the period can be closed as sent (F-40). Management can only download
+ * letters that exist.
  */
 @Controller
 @PreAuthorize("hasAnyRole('ADMIN', 'CLERK', 'MANAGEMENT')")
@@ -42,6 +45,9 @@ class SettlementLettersController {
   private static final String WRITE_ROLES = "hasAnyRole('ADMIN', 'CLERK')";
   private static final String CONCURRENT =
       "Die Schreiben wurden gerade von jemand anderem erstellt. Bitte die Seite neu laden.";
+  private static final String CHANGED =
+      "Die Abrechnungsperiode wurde inzwischen geändert. Bitte die Seite prüfen und erneut"
+          + " versuchen.";
   private static final String FILE_MISSING =
       "Die gespeicherte PDF-Datei des Schreibens fehlt. Bitte die Verwaltung informieren.";
 
@@ -69,6 +75,7 @@ class SettlementLettersController {
     SettlementPeriodSummary period = frame.add(model, periodId, 6);
     List<Row> rows = letters.letters(periodId).stream().map(Row::of).toList();
     model.addAttribute("released", period.status().isLocked());
+    model.addAttribute("closed", period.status() == SettlementStatus.CLOSED);
     model.addAttribute("rows", rows);
     model.addAttribute("missing", rows.stream().filter(r -> !r.current()).count());
     model.addAttribute("anyLetter", rows.stream().anyMatch(Row::current));
@@ -109,6 +116,23 @@ class SettlementLettersController {
       redirect.addFlashAttribute("error", e.getMessage());
     } catch (OptimisticLockingFailureException e) {
       redirect.addFlashAttribute("error", CONCURRENT);
+    }
+    return redirectTo(periodId);
+  }
+
+  /** F-40: the letters are sent, so the period moves from RELEASED to CLOSED. */
+  @PostMapping("/settlements/{periodId}/letters/sent")
+  @PreAuthorize(WRITE_ROLES)
+  String markSent(
+      @PathVariable long periodId, @RequestParam long version, RedirectAttributes redirect) {
+    try {
+      letters.markSent(periodId, version);
+      redirect.addFlashAttribute(
+          "success", "Abrechnung abgeschlossen. Die Schreiben sind als versendet vermerkt.");
+    } catch (BusinessException e) {
+      redirect.addFlashAttribute("error", e.getMessage());
+    } catch (OptimisticLockingFailureException e) {
+      redirect.addFlashAttribute("error", CHANGED);
     }
     return redirectTo(periodId);
   }
