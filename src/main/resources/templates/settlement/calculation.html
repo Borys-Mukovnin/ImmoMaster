@@ -115,9 +115,8 @@
       <button type="submit" class="btn btn-outline-primary" th:disabled="${!canCalculate}"
               th:text="${overview == null} ? 'Berechnen' : 'Neu berechnen'">Neu berechnen</button>
     </form>
-    <!--/* The check report (#99) follows in its own change. */-->
-    <span class="btn btn-outline-secondary disabled" aria-disabled="true"
-          sec:authorize="hasAnyRole('ADMIN','CLERK')">Prüfbericht (PDF)</span>
+    <a class="btn btn-outline-primary" th:if="${overview != null}"
+       th:href="@{/settlements/{id}/report.pdf(id=${period.id})}">Prüfbericht (PDF)</a>
     <a class="btn btn-primary ms-auto" th:if="${overview != null}"
        th:href="@{/settlements/{id}/release(id=${period.id})}">Weiter zur Freigabe ›</a>
   </div>

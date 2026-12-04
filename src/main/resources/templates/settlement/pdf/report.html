@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<!--/*
+  Verification report (Prüfbericht) of a settlement period as PDF (F-44): the result overview of figure 6.
+  Rendered by document.PdfRenderer outside a web request. The PDF font has no check marks, so the control
+  totals say "erfüllt"/"verletzt".
+*/-->
+<html lang="de" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{document/report :: report(${title}, ~{::style}, ~{::content})}">
+<head>
+  <style>
+    table.facts { border-collapse: collapse; margin: 0 0 4mm; font-size: 9pt; }
+    table.facts td { padding: 0 6mm 1mm 0; }
+    .failed { color: #b00020; font-weight: bold; }
+    .credit { color: #1b6e20; }
+    .due { color: #b00020; }
+  </style>
+</head>
+<body>
+<th:block th:fragment="content">
+  <table class="facts"><tbody>
+    <tr><td>Liegenschaft</td><td th:text="${propertyName}">Fachinformatikerstraße 31</td></tr>
+    <tr><td>Abrechnungszeitraum</td><td th:text="${periodRange}">01.01.2025 – 31.12.2025</td></tr>
+    <tr><td>Status</td>
+      <td th:text="${releaseNumber > 0} ? |${statusLabel} (Freigabe ${releaseNumber})| : ${statusLabel}">Berechnet</td></tr>
+    <tr><td>Erstellt am</td><td th:text="${createdOn}">03.12.2026</td></tr>
+  </tbody></table>
+
+  <h2>Kontrollsummen</h2>
+  <table class="data keep">
+    <thead><tr><th>Prüfung</th><th>Ergebnis</th></tr></thead>
+    <tbody>
+    <tr th:each="c : ${overview.controls}">
+      <td th:text="${c.label}">Einheiten = Gesamteinheiten (7/7)</td>
+      <td th:class="${c.passed} ? '' : 'failed'" th:text="${c.passed} ? 'erfüllt' : 'verletzt'">erfüllt</td>
+    </tr>
+    </tbody>
+  </table>
+  <th:block th:unless="${overview.problems.isEmpty()}">
+    <p class="failed">Die Freigabe ist gesperrt:</p>
+    <ul><li th:each="p : ${overview.problems}" th:text="${p}">Kontrollsumme verletzt</li></ul>
+  </th:block>
+
+  <h2>Übersicht Liegenschaft</h2>
+  <table class="data keep">
+    <tbody>
+    <tr><td>Umlagefähige Kosten</td><td class="number" th:text="${overview.costs}">11.294,96 €</td></tr>
+    <tr><td>Vorauszahlungen (IST)</td><td class="number" th:text="${overview.prepayments}">14.560,00 €</td></tr>
+    <tr><td th:text="${overview.balanceLabel}">Saldo gesamt (Guthaben)</td>
+      <td class="number" th:text="${overview.balance}">3.265,04 €</td></tr>
+    <tr><td>Leerstandsanteil (Vermieter)</td><td class="number" th:text="${overview.vacancy}">0,00 €</td></tr>
+    <tr th:if="${overview.heating != null}">
+      <td th:text="${overview.heatingLabel}">Heizkosten (Verbrauch 70 % / Grund 30 %)</td>
+      <td class="number" th:text="${overview.heating}">2.689,53 €</td></tr>
+    </tbody>
+  </table>
+
+  <h2>Ergebnis je Mietpartei</h2>
+  <table class="data">
+    <thead><tr>
+      <th>Mietpartei</th><th>Einheit</th><th class="number">Tage</th>
+      <th class="number">Kostenanteil</th><th class="number">Vorauszahlung</th><th class="number">Ergebnis</th>
+    </tr></thead>
+    <tbody>
+    <tr th:each="p : ${parties}">
+      <td th:text="${p.name}">Mieter4</td>
+      <td th:text="${p.units}">EG_R</td>
+      <td class="number" th:text="${p.days}">365</td>
+      <td class="number" th:text="${p.costShare}">2.411,12 €</td>
+      <td class="number" th:text="${p.prepayment}">2.760,00 €</td>
+      <td class="number" th:classappend="${p.additionalPayment} ? 'due' : 'credit'"
+          th:text="${p.result.isEmpty()} ? ${p.resultLabel} : |${p.resultLabel} ${p.result}|">Guthaben 348,88 €</td>
+    </tr>
+    <tr th:if="${parties.isEmpty()}"><td colspan="6">Keine Mietparteien abgerechnet.</td></tr>
+    </tbody>
+  </table>
+</th:block>
+</body>
+</html>

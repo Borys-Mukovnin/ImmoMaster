@@ -64,9 +64,7 @@ class WizardFrame {
     model.addAttribute("period", period);
     model.addAttribute("step", step);
     model.addAttribute("statusLabel", STATUS_LABELS.get(period.status()));
-    model.addAttribute(
-        "propertyName",
-        properties.findById(period.propertyId()).map(PropertySummary::name).orElse("–"));
+    model.addAttribute("propertyName", propertyName(period.propertyId()));
     model.addAttribute(
         "deadline",
         deadlines.deadlines(period.propertyId(), today()).stream()
@@ -76,6 +74,11 @@ class WizardFrame {
             .map(GERMAN_DATE::format)
             .orElse(null));
     return period;
+  }
+
+  /** The property's name, or "–" if it does not exist. */
+  String propertyName(long propertyId) {
+    return properties.findById(propertyId).map(PropertySummary::name).orElse("–");
   }
 
   LocalDate today() {

@@ -1,9 +1,12 @@
 package de.immomaster.settlement.internal;
 
+import de.immomaster.common.audit.AuditEvent;
 import de.immomaster.settlement.PartyResult;
 import de.immomaster.settlement.SettlementOverview;
 import de.immomaster.settlement.SettlementResultService;
+import java.util.Map;
 import java.util.Optional;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -14,11 +17,15 @@ class SettlementResultServiceImpl implements SettlementResultService {
 
   private final SettlementPeriodRepository periods;
   private final PartySettlementRepository partySettlements;
+  private final ApplicationEventPublisher events;
 
   SettlementResultServiceImpl(
-      SettlementPeriodRepository periods, PartySettlementRepository partySettlements) {
+      SettlementPeriodRepository periods,
+      PartySettlementRepository partySettlements,
+      ApplicationEventPublisher events) {
     this.periods = periods;
     this.partySettlements = partySettlements;
+    this.events = events;
   }
 
   @Override
@@ -52,5 +59,18 @@ class SettlementResultServiceImpl implements SettlementResultService {
                           s.getBalance()))
                   .toList());
         });
+  }
+
+  // Not read-only: the audit listener only receives events of a committing transaction.
+  @Override
+  @Transactional
+  public void recordReportExport(long periodId, String actor) {
+    SettlementPeriod period = periods.findById(periodId).orElseThrow();
+    events.publishEvent(
+        AuditEvent.of("EXPORT_CREATED", "SettlementReport", periodId, actor)
+            .withDetails(
+                Map.of(
+                    "propertyId", Long.toString(period.getPropertyId()),
+                    "year", Integer.toString(period.getYear()))));
   }
 }
