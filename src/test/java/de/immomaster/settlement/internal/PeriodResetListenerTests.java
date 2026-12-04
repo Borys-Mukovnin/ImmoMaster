@@ -169,6 +169,7 @@ class PeriodResetListenerTests {
         .until(() ->
             jdbc.queryForObject(
                     "SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock'"
+                        + " AND datname = current_database() AND pid <> pg_backend_pid()"
                         + " AND query ILIKE ?",
                     Integer.class,
                     "%" + function + "(%")
@@ -177,11 +178,13 @@ class PeriodResetListenerTests {
 
   @Test
   @DisplayName(
-      "2.3.3: an input change committed while a calculation runs resets the period once the run"
+      "F-42 / 2.3.3: an input change committed while a calculation runs resets the period once"
+          + " the run"
           + " has committed, instead of being lost")
   void inputChangeDuringCalculation() throws Exception {
     tx.executeWithoutResult(
         s -> periods.findById(periodId).orElseThrow().setStatus(SettlementStatus.OPEN));
+    long before = periods.findById(periodId).orElseThrow().getVersion();
     CountDownLatch running = new CountDownLatch(1);
     CountDownLatch finish = new CountDownLatch(1);
     // stands for a run that has read the old data and commits CALCULATED later
@@ -197,17 +200,21 @@ class PeriodResetListenerTests {
       assertThat(running.await(10, TimeUnit.SECONDS)).isTrue();
       tx.executeWithoutResult(s -> events.publishEvent(new CostDataChangedEvent(propertyId, 2025)));
       awaitWaitingFor("pg_advisory_xact_lock");
-      assertThat(status()).as("the reset waits for the run").isEqualTo(SettlementStatus.OPEN);
     } finally {
       finish.countDown();
     }
     run.get(10, TimeUnit.SECONDS);
 
-    await().atMost(Duration.ofSeconds(10)).until(() -> status() == SettlementStatus.OPEN);
+    // CALCULATED by the run, then OPEN again by the reset
+    await()
+        .atMost(Duration.ofSeconds(10))
+        .until(() -> periods.findById(periodId).orElseThrow().getVersion() == before + 2);
+    assertThat(status()).isEqualTo(SettlementStatus.OPEN);
   }
 
   @Test
-  @DisplayName("2.3.3: a calculation run waits for a reset that is going on before it reads data")
+  @DisplayName(
+      "F-42 / 2.3.3: a calculation run waits for a reset that is going on before it reads data")
   void calculationWaitsForReset() throws Exception {
     CountDownLatch locked = new CountDownLatch(1);
     CountDownLatch finish = new CountDownLatch(1);
@@ -218,7 +225,7 @@ class PeriodResetListenerTests {
               locked.countDown();
               waitFor(finish);
             }));
-    CompletableFuture<Void> calculating;
+    CompletableFuture<Void> calculating = null;
     try {
       assertThat(locked.await(10, TimeUnit.SECONDS)).isTrue();
       calculating =
@@ -239,7 +246,8 @@ class PeriodResetListenerTests {
       finish.countDown();
     }
     resetting.get(10, TimeUnit.SECONDS);
-    assertThatThrownBy(() -> calculating.get(10, TimeUnit.SECONDS))
+    CompletableFuture<Void> run = calculating;
+    assertThatThrownBy(() -> run.get(10, TimeUnit.SECONDS))
         .hasCauseInstanceOf(BusinessException.class);
   }
 

@@ -13,7 +13,8 @@ import org.springframework.transaction.annotation.Transactional;
  *
  * <p>Runs hold the lock shared, so they don't wait for each other. A reset takes it exclusively and
  * so waits until every running calculation has committed, then sees its CALCULATED status. A run
- * that starts after the change was committed reads the new data anyway. The input events don't all
+ * that starts after the change was committed reads the new data, and is still reset if it ends
+ * before the reset runs: one recalculation too many, never old results. The input events don't all
  * carry a property (a ledger change names only the lease), so there is one lock for all periods;
  * resets are short.
  *
