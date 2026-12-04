@@ -92,9 +92,13 @@ class DeletionRunController {
     model.addAttribute("runId", open.map(DeletionRun::getId).orElse(null));
     model.addAttribute("version", open.map(DeletionRun::getVersion).orElse(null));
     model.addAttribute("detectedAt", open.map(r -> TIME.format(r.getDetectedAt())).orElse(null));
+    // All rows, not only this page: the confirmation covers the whole list, so the administrator
+    // must learn about hints on other pages too.
+    List<DeletionProposalQuery.Row> rows = proposals.rows(all);
     model.addAttribute(
-        "rows",
-        proposals.rows(all.stream().skip((long) chosenPage * PAGE_SIZE).limit(PAGE_SIZE).toList()));
+        "toCheck", rows.stream().filter(DeletionProposalQuery.Row::needsCheck).count());
+    model.addAttribute(
+        "rows", rows.stream().skip((long) chosenPage * PAGE_SIZE).limit(PAGE_SIZE).toList());
     model.addAttribute("page", chosenPage);
     model.addAttribute("pageSize", PAGE_SIZE);
     model.addAttribute("total", all.size());

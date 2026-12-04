@@ -80,6 +80,11 @@ class DeletionRunExecutionTests {
   @AfterEach
   void cleanUp() {
     jdbc.execute("ALTER TABLE person DROP CONSTRAINT IF EXISTS ck_test_failure");
+    jdbc.execute("DROP TRIGGER IF EXISTS tr_test_new_lease ON person");
+    jdbc.update(
+        "UPDATE system_parameter SET param_value = '24'"
+            + " WHERE param_key = 'admin.retention.person-months'");
+    jdbc.update("DELETE FROM co2_cost");
     String leases = "(SELECT id FROM lease WHERE lease_number LIKE 'V-DEL-%')";
     String properties = "(SELECT id FROM property WHERE name = 'Löschlaufhaus')";
     jdbc.update("DELETE FROM deletion_run");
@@ -141,6 +146,8 @@ class DeletionRunExecutionTests {
     data.payment(lease, LocalDate.of(2023, 7, 1), "12.50");
     jdbc.update("UPDATE payment SET remittance_info = 'DelMieter11' WHERE lease_id = ?", lease);
     detect();
+    mvc.perform(get("/admin/deletions").with(user("chef").roles("ADMIN")))
+        .andExpect(content().string(containsString("DelMieter11")));
 
     Map<String, ?> flash = decide("confirm", run(), "chef");
 
@@ -165,19 +172,13 @@ class DeletionRunExecutionTests {
         .andExpect(status().isOk())
         .andExpect(content().bytes(LETTER));
 
+    String runId = run().get("id").toString();
+    String entry = " FROM audit_log WHERE action = 'DELETION_RUN_EXECUTED' AND object_id = ?";
     await()
         .atMost(Duration.ofSeconds(10))
-        .untilAsserted(() -> {
-          Map<String, Object> entry =
-              jdbc.queryForMap(
-                  "SELECT object_type, object_id, details::text AS details FROM audit_log"
-                      + " WHERE action = 'DELETION_RUN_EXECUTED'");
-          assertThat(entry)
-              .containsEntry("object_type", "DeletionRun")
-              .containsEntry("object_id", run().get("id").toString());
-          assertThat(entry.get("details").toString())
-              .isEqualTo("{\"leases\": \"1\", \"persons\": \"1\", \"skipped\": \"0\"}");
-        });
+        .until(() -> jdbc.queryForObject("SELECT count(*)" + entry, Integer.class, runId) == 1);
+    assertThat(jdbc.queryForObject("SELECT details::text" + entry, String.class, runId))
+        .isEqualTo("{\"leases\": \"1\", \"persons\": \"1\", \"skipped\": \"0\"}");
     await()
         .atMost(Duration.ofSeconds(10))
         .untilAsserted(() ->
@@ -255,6 +256,71 @@ class DeletionRunExecutionTests {
         .containsEntry("status", "PROPOSED")
         .containsEntry("confirmed_by", null)
         .containsEntry("affected_count", 2);
+  }
+
+  @Test
+  @DisplayName("F-82: a person who gets a new lease during the run stops it, nobody is anonymized")
+  void newLeaseDuringTheRun() throws Exception {
+    long running =
+        data.lease(property, "V-DEL-19", LocalDate.of(2026, 1, 1), null, data.person("DelRunning"));
+    detect();
+    // stands for a clerk who saves the lease between the check and the lock on the person
+    jdbc.execute(
+        "CREATE OR REPLACE FUNCTION test_new_lease() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN"
+            + " INSERT INTO lease_party (lease_id, person_id, party_role, valid_from) VALUES ("
+            + running
+            + ", NEW.id, 'CO_TENANT', '2026-01-01'); RETURN NEW; END $$");
+    jdbc.execute(
+        "CREATE TRIGGER tr_test_new_lease AFTER UPDATE ON person FOR EACH ROW"
+            + " EXECUTE FUNCTION test_new_lease()");
+
+    assertThat(decide("confirm", run(), "chef").get("error").toString())
+        .contains("gerade einen neuen Mietvertrag bekommen", "Es wurde nichts anonymisiert.");
+    assertThat(person(mieter11)).containsEntry("last_name", "DelMieter11");
+    assertThat(leaseAnonymizedOn(lease)).isNull();
+    assertThat(run()).containsEntry("status", "PROPOSED");
+  }
+
+  @Test
+  @DisplayName("F-82: an invalid retention parameter stops the run with a hint")
+  void invalidParameter() throws Exception {
+    detect();
+    jdbc.update(
+        "UPDATE system_parameter SET param_value = 'x'"
+            + " WHERE param_key = 'admin.retention.person-months'");
+
+    assertThat(decide("confirm", run(), "chef").get("error").toString())
+        .contains("admin.retention.person-months", "Es wurde nichts anonymisiert.");
+    assertThat(run()).containsEntry("status", "PROPOSED");
+  }
+
+  @Test
+  @DisplayName("F-82: if nobody is due any more, the run ends with 0 anonymized persons")
+  void everyoneSkipped() throws Exception {
+    detect();
+    data.charge(lease, LocalDate.of(2023, 6, 5), "500.00");
+
+    assertThat(decide("confirm", run(), "chef").get("success").toString())
+        .contains("0 Personen und 0 Verträge anonymisiert", "nicht mehr fällig: 1 Person.");
+    assertThat(run()).containsEntry("status", "EXECUTED").containsEntry("affected_count", 0);
+    assertThat(person(mieter11).get("anonymized_on")).isNull();
+  }
+
+  @Test
+  @DisplayName("F-82: the run can still be decided if the letters of a period can't be checked")
+  void lettersCannotBeChecked() throws Exception {
+    data.partySettlement(property, 2023, lease, "settlement/1.pdf");
+    detect();
+    // CO2 costs of 2023, then the heating was changed to wood: costs refuses to split them
+    jdbc.update("UPDATE property SET fuel_type = 'Holzpellets' WHERE id = ?", property);
+    jdbc.update(
+        "INSERT INTO co2_cost (property_id, year, amount, emissions_kg) VALUES (?, 2023, 100, 900)",
+        property);
+
+    mvc.perform(get("/admin/deletions").with(user("chef").roles("ADMIN")))
+        .andExpect(status().isOk())
+        .andExpect(content().string(containsString("Schreiben nicht prüfbar: 2023")))
+        .andExpect(content().string(containsString("Verwerfen")));
   }
 
   @Test

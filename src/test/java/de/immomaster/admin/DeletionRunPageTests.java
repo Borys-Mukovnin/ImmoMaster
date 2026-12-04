@@ -144,14 +144,14 @@ class DeletionRunPageTests {
     long lease = data.lease(property, "V-DEL-11", START, END, data.person("Mieter11"));
     data.partySettlement(property, 2020, lease, null);
     detect("Geprüft: 1 Person ist fällig.");
-    assertThat(page("")).contains("Schreiben fehlt: 2020");
+    assertThat(page("")).contains("Schreiben fehlt: 2020", "Zu 1 Person gibt es Hinweise.");
 
     jdbc.update(
         "UPDATE party_settlement SET pdf_path = 'settlement/1.pdf', letter_version = 1"
             + " WHERE lease_id = ?",
         lease);
     em.clear();
-    assertThat(page("")).doesNotContain("Schreiben fehlt");
+    assertThat(page("")).doesNotContain("Schreiben fehlt", "gibt es Hinweise");
   }
 
   @Test
@@ -161,7 +161,8 @@ class DeletionRunPageTests {
     detect("Geprüft: 1 Person ist fällig.");
 
     assertThat(page(""))
-        .contains("data-confirm=\"Personendaten endgültig anonymisieren (1 Person)?")
+        .contains(
+            "data-confirm=\"Personendaten endgültig anonymisieren (1 Person, davon 0 mit Hinweisen)?")
         .contains("Haben Sie alle Kontoauszüge exportiert")
         .contains("data-confirm=\"Vorschlagsliste verwerfen?");
   }
@@ -185,9 +186,17 @@ class DeletionRunPageTests {
       data.lease(property, "V-DEL-" + i, START, END, data.person("Person-%02d-X".formatted(i)));
     }
 
+    long last =
+        jdbc.queryForObject("SELECT id FROM lease WHERE lease_number = 'V-DEL-26'", Long.class);
+    data.payment(last, END, "12.50");
+
     detect("Geprüft: 26 Personen sind fällig.");
 
-    assertThat(page("")).contains("Person-01-X", "Person-25-X").doesNotContain("Person-26-X");
+    assertThat(page(""))
+        .contains("Person-01-X", "Person-25-X")
+        .doesNotContain("Person-26-X")
+        .as("the hint on page 2 is announced next to the buttons")
+        .contains("Zu 1 Person gibt es Hinweise.");
     assertThat(page("?page=1")).contains("Person-26-X").doesNotContain("Person-25-X");
   }
 

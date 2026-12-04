@@ -42,6 +42,9 @@
             <div th:unless="${l.missingLetters.isEmpty()}"><span class="badge text-bg-warning"
                  th:text="|Schreiben fehlt: ${#strings.listJoin(l.missingLetters, ', ')}|">Schreiben fehlt: 2023</span>
               Nach der Anonymisierung kann es nicht mehr mit Namen erstellt werden.</div>
+            <div th:unless="${l.uncheckedLetters.isEmpty()}"><span class="badge text-bg-warning"
+                 th:text="|Schreiben nicht prüfbar: ${#strings.listJoin(l.uncheckedLetters, ', ')}|">Schreiben nicht prüfbar: 2023</span>
+              Bitte in der Abrechnung nachsehen, ob es gespeichert ist.</div>
             <div th:unless="${l.included}">Vertrag bleibt erhalten, weil eine andere Vertragspartei noch nicht fällig ist.</div>
           </td>
         </tr>
@@ -53,8 +56,10 @@
         <p>Die Anonymisierung kann nicht rückgängig gemacht werden. Exportieren Sie <strong>vorher</strong> die Kontoauszüge,
           die Sie noch brauchen: Danach fehlen darin die Namen und die Angaben zu den Zahlern. Abrechnungsschreiben
           bleiben gespeichert.</p>
+        <p th:if="${toCheck > 0}"><strong th:text="|Zu ${toCheck} ${toCheck == 1 ? 'Person' : 'Personen'} gibt es Hinweise.|">Zu
+          2 Personen gibt es Hinweise.</strong> Bitte prüfen Sie diese vorher, auch auf den anderen Seiten der Liste.</p>
         <form method="post" class="d-inline" th:action="@{/admin/deletions/{id}/confirm(id=${runId})}"
-              th:attr="data-confirm=|Personendaten endgültig anonymisieren (${total} ${total == 1 ? 'Person' : 'Personen'})? Haben Sie alle Kontoauszüge exportiert, die Sie noch brauchen? Das lässt sich nicht rückgängig machen.|">
+              th:attr="data-confirm=|Personendaten endgültig anonymisieren (${total} ${total == 1 ? 'Person' : 'Personen'}, davon ${toCheck} mit Hinweisen)? Haben Sie alle Kontoauszüge exportiert, die Sie noch brauchen? Das lässt sich nicht rückgängig machen.|">
           <input type="hidden" name="version" th:value="${version}">
           <button type="submit" class="btn btn-danger">Bestätigen</button>
         </form>

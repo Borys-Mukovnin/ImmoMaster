@@ -4,6 +4,7 @@ import de.immomaster.common.audit.AuditEvent;
 import de.immomaster.common.error.BusinessException;
 import de.immomaster.lease.LeaseAnonymizationService;
 import de.immomaster.masterdata.PersonService;
+import jakarta.persistence.EntityManager;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -37,6 +38,7 @@ public class DeletionDecisionService {
   private final PersonService persons;
   private final LeaseAnonymizationService leases;
   private final ApplicationEventPublisher events;
+  private final EntityManager em;
   private final Clock clock;
 
   DeletionDecisionService(
@@ -45,12 +47,14 @@ public class DeletionDecisionService {
       PersonService persons,
       LeaseAnonymizationService leases,
       ApplicationEventPublisher events,
+      EntityManager em,
       @Value("${immomaster.admin.retention.purge-zone}") String zone) {
     this.runs = runs;
     this.dueTenants = dueTenants;
     this.persons = persons;
     this.leases = leases;
     this.events = events;
+    this.em = em;
     this.clock = Clock.system(ZoneId.of(zone));
   }
 
@@ -74,8 +78,8 @@ public class DeletionDecisionService {
    * @return what was anonymized
    * @throws OptimisticLockingFailureException if the run was decided or its list was replaced in
    *     the meantime
-   * @throws BusinessException with a German message if the run does not exist or the retention
-   *     parameter is invalid
+   * @throws BusinessException with a German message if the run does not exist, the retention
+   *     parameter is invalid or a person got a new lease during the run
    */
   @Transactional
   @PreAuthorize("hasRole('ADMIN')")
@@ -86,6 +90,10 @@ public class DeletionDecisionService {
     Set<Long> proposed =
         run.getProposals().stream().map(DeletionProposal::personId).collect(Collectors.toSet());
     List<DeletionProposal> due = dueTenants.findAmong(proposed, today);
+    // The check has loaded the persons and leases. Forget them, so that a change made since is
+    // waited for and read when they are locked below, and does not fail the whole run.
+    em.clear();
+    run = runs.findById(runId).orElseThrow();
     run.confirm(now, user);
 
     List<Long> leaseIds =
@@ -93,6 +101,13 @@ public class DeletionDecisionService {
     List<Long> personIds = due.stream().map(DeletionProposal::personId).sorted().toList();
     leaseIds.forEach(id -> leases.anonymizeLease(id, today));
     personIds.forEach(id -> persons.anonymize(id, today));
+    // Now that the persons are locked, nobody can add them to a lease any more. Someone may have
+    // done so since the check above, and anonymizing a current tenant can't be undone.
+    if (personIds.stream().anyMatch(id -> leases.hasActiveLease(id, today))) {
+      throw new BusinessException(
+          "Eine Person auf der Liste hat gerade einen neuen Mietvertrag bekommen. Bitte prüfen Sie"
+              + " die Liste erneut.");
+    }
 
     List<Long> skipped = proposed.stream().filter(id -> !personIds.contains(id)).sorted().toList();
     run.markExecuted(due, skipped);
