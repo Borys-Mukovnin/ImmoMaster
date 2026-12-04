@@ -203,6 +203,48 @@ class LeaseServiceImpl implements LeaseService {
         .filter(inTerm -> inTerm.overlaps(period));
   }
 
+  @Override
+  public List<Long> rentalUnitIdsOf(long leaseId, LocalDate date) {
+    Objects.requireNonNull(date, "date");
+    Lease lease = em.find(Lease.class, leaseId);
+    if (lease == null || lease.isDraft()) {
+      return List.of();
+    }
+    DateRange term = new DateRange(lease.getStartDate(), lease.getEndDate());
+    record Held(long rentalUnitId, DateRange active) {}
+    List<Held> held =
+        lease.getLeaseUnits().stream()
+            .flatMap(u ->
+                new DateRange(u.getValidFrom(), u.getValidTo())
+                    .intersection(term).stream()
+                        .map(active -> new Held(u.getRentalUnitId(), active)))
+            .toList();
+    if (held.isEmpty()) {
+      return List.of();
+    }
+    // The day to show: the date itself if a unit is in force then, else the last day with a unit
+    // before it (a gap or an ended lease), else the first day with one.
+    List<DateRange> actives = held.stream().map(Held::active).toList();
+    LocalDate day =
+        actives.stream().anyMatch(a -> a.contains(date))
+            ? date
+            : actives.stream()
+                .map(DateRange::end)
+                .filter(end -> end != null && end.isBefore(date))
+                .max(Comparator.naturalOrder())
+                .orElseGet(() ->
+                    actives.stream()
+                        .map(DateRange::start)
+                        .min(Comparator.naturalOrder())
+                        .orElseThrow());
+    return held.stream()
+        .filter(h -> h.active().contains(day))
+        .map(Held::rentalUnitId)
+        .distinct()
+        .sorted()
+        .toList();
+  }
+
   private List<Long> unitIdsOf(long propertyId) {
     return rentalUnits.findByProperty(propertyId).stream().map(RentalUnitSummary::id).toList();
   }

@@ -1,6 +1,7 @@
 package de.immomaster.lease;
 
 import de.immomaster.common.DateRange;
+import java.time.LocalDate;
 import java.time.YearMonth;
 import java.util.List;
 import java.util.Optional;
@@ -84,6 +85,18 @@ public interface LeaseService {
    *     belongs to a draft, or is never in force within its lease's term
    */
   Optional<LeaseUnitDetails> findLeaseUnit(long leaseUnitId);
+
+  /**
+   * The rental units a lease holds on a date, e.g. for the header of the account page (F-23, figure
+   * 8). Validities are limited to the lease term. If no lease unit is in force on the date, the
+   * units of the last day before it on which one is (a gap or an ended lease), or else those of the
+   * first such day (a lease not yet started). Code and area come from masterdata by rental unit ID.
+   *
+   * @param leaseId the lease
+   * @param date the reference date, e.g. today
+   * @return rental unit IDs in ascending order, each once; empty for a draft or an unknown lease
+   */
+  List<Long> rentalUnitIdsOf(long leaseId, LocalDate date);
 
   /**
    * Rent components of a lease for one month, split where a condition period changes within the
