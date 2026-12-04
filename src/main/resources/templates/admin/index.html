@@ -1,16 +1,20 @@
 <!DOCTYPE html>
-<html lang="de" xmlns:th="http://www.thymeleaf.org">
-<head>
-  <meta charset="UTF-8">
-  <title>Administration – ImmoMaster</title>
-</head>
+<html lang="de" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layout/main :: page('Administration', 'admin', ~{::crumbs}, ~{}, ~{::content})}">
 <body>
-<!-- Placeholder of the admin module. Switches to the shared layout once templates/layout/main.html exists. -->
-<h1>Administration</h1>
-<ul>
-  <li><a th:href="@{/admin/audit}">Audit-Log</a></li>
-  <li><a th:href="@{/admin/deletions}">Löschlauf</a></li>
-</ul>
-<p>Benutzer, Systemparameter, Textbausteine und CSV-Import folgen hier.</p>
+<th:block th:fragment="crumbs">
+  <li class="breadcrumb-item active" aria-current="page">Administration</li>
+</th:block>
+<th:block th:fragment="content">
+  <div th:replace="~{layout/fragments :: pageHeader('Administration', null, ~{})}"></div>
+  <div class="list-group col-lg-6">
+    <a class="list-group-item list-group-item-action" th:href="@{/admin/users}">
+      <strong>Benutzer</strong><br><span class="small text-body-secondary">Konten, Rollen, Sperren und Deaktivierung</span></a>
+    <a class="list-group-item list-group-item-action" th:href="@{/admin/audit}">
+      <strong>Audit-Log</strong><br><span class="small text-body-secondary">Wer hat wann was getan</span></a>
+    <a class="list-group-item list-group-item-action" th:href="@{/admin/deletions}">
+      <strong>Löschlauf</strong><br><span class="small text-body-secondary">Ehemalige Mieter anonymisieren</span></a>
+  </div>
+</th:block>
 </body>
 </html>
