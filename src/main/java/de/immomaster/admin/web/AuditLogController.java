@@ -25,15 +25,22 @@ class AuditLogController {
    * shown with their code until a label is added here.
    */
   static final Map<String, String> ACTION_LABELS =
-      Map.of(
-          "LOGIN_SUCCESS", "Anmeldung",
-          "LOGIN_FAILURE", "Anmeldung fehlgeschlagen",
-          "ACCOUNT_LOCKED", "Konto gesperrt",
-          "LOGOUT", "Abmeldung",
-          "RETENTION_PURGE", "Löschung nach Aufbewahrungsfrist",
-          "DELETION_RUN_EXECUTED", "Löschlauf ausgeführt",
-          "SETTLEMENT_RELEASED", "Abrechnung freigegeben",
-          "EXPORT_CREATED", "Export erstellt");
+      Map.ofEntries(
+          Map.entry("LOGIN_SUCCESS", "Anmeldung"),
+          Map.entry("LOGIN_FAILURE", "Anmeldung fehlgeschlagen"),
+          Map.entry("ACCOUNT_LOCKED", "Konto gesperrt"),
+          Map.entry("LOGOUT", "Abmeldung"),
+          Map.entry("RETENTION_PURGE", "Löschung nach Aufbewahrungsfrist"),
+          Map.entry("DELETION_RUN_EXECUTED", "Löschlauf ausgeführt"),
+          Map.entry("SETTLEMENT_RELEASED", "Abrechnung freigegeben"),
+          Map.entry("EXPORT_CREATED", "Export erstellt"),
+          Map.entry("USER_CREATED", "Benutzerkonto angelegt"),
+          Map.entry("USER_ROLE_CHANGED", "Rolle geändert"),
+          Map.entry("USER_PASSWORD_SET", "Passwort gesetzt (Administrator)"),
+          Map.entry("USER_UNLOCKED", "Konto entsperrt"),
+          Map.entry("USER_DEACTIVATED", "Konto deaktiviert"),
+          Map.entry("USER_REACTIVATED", "Konto reaktiviert"),
+          Map.entry("PASSWORD_CHANGED", "Eigenes Passwort geändert"));
 
   private final AuditLogQuery query;
 

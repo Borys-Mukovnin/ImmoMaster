@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="de" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layout/main :: page('Benutzer', 'admin', ~{::crumbs}, ~{}, ~{::content})}">
+<body>
+<th:block th:fragment="crumbs">
+  <li class="breadcrumb-item"><a th:href="@{/admin}">Administration</a></li>
+  <li class="breadcrumb-item active" aria-current="page">Benutzer</li>
+</th:block>
+<th:block th:fragment="actions">
+  <a class="btn btn-primary" th:href="@{/admin/users/new}">Neues Benutzerkonto</a>
+</th:block>
+<th:block th:fragment="content">
+  <div th:replace="~{layout/fragments :: pageHeader('Benutzer', 'Persönliche Konten und Rollen', ~{::actions})}"></div>
+  <div th:replace="~{layout/fragments :: messages}"></div>
+
+  <table class="table table-striped app-table">
+    <thead>
+    <tr><th>Benutzername</th><th>Name</th><th>Rolle</th><th>Status</th></tr>
+    </thead>
+    <tbody>
+    <tr th:each="u : ${users}">
+      <td><a th:href="@{/admin/users/{id}(id=${u.id})}" th:text="${u.login}">smuster</a></td>
+      <td th:text="${u.displayName}">S. Muster</td>
+      <td th:text="${u.role.label()}">Sachbearbeitung</td>
+      <td>
+        <span th:text="${u.status.label()}"
+              th:classappend="${u.status.name() == 'ACTIVE'} ? 'badge text-bg-success' : (${u.status.name() == 'LOCKED'} ? 'badge text-bg-warning' : 'badge text-bg-secondary')">aktiv</span>
+        <span class="small text-body-secondary" th:if="${u.deactivatedOn != null}"
+              th:text="|seit ${#temporals.format(u.deactivatedOn, 'dd.MM.yyyy')}|"></span>
+      </td>
+    </tr>
+    </tbody>
+  </table>
+</th:block>
+</body>
+</html>

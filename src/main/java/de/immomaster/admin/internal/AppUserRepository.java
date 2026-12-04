@@ -1,9 +1,12 @@
 package de.immomaster.admin.internal;
 
 import de.immomaster.common.security.Role;
+import jakarta.persistence.LockModeType;
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -12,6 +15,19 @@ import org.springframework.data.repository.query.Param;
 public interface AppUserRepository extends JpaRepository<AppUser, Long> {
 
   Optional<AppUser> findByLogin(String login);
+
+  /** True if a login exists regardless of case, so "Admin" and "admin" cannot both be created. */
+  boolean existsByLoginIgnoreCase(String login);
+
+  /** All accounts ordered by login, for the user list. */
+  List<AppUser> findAllByOrderByLoginAsc();
+
+  /**
+   * All accounts of a role, locked for update: serializes concurrent changes that could remove the
+   * last usable administrator (F-80).
+   */
+  @Lock(LockModeType.PESSIMISTIC_WRITE)
+  List<AppUser> findAllByRole(Role role);
 
   /** True if at least one administrator can still log in (active and not locked). */
   boolean existsByRoleAndActiveTrueAndLockedAtIsNull(Role role);

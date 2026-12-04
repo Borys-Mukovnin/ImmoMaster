@@ -124,4 +124,89 @@ public class AppUser {
   public Instant getLockedAt() {
     return lockedAt;
   }
+
+  public LocalDate getDeactivatedOn() {
+    return deactivatedOn;
+  }
+
+  public long getVersion() {
+    return version;
+  }
+
+  /**
+   * Returns whether this account can log in as administrator: role ADMIN, active and not locked.
+   *
+   * @return true for a usable administrator
+   */
+  public boolean isUsableAdmin() {
+    return role == Role.ADMIN && active && !isLocked();
+  }
+
+  /**
+   * Changes display name and role (F-80).
+   *
+   * @param displayName the new display name
+   * @param role the new role
+   * @param by login of the acting administrator
+   * @param now the time of the change
+   */
+  public void update(String displayName, Role role, String by, Instant now) {
+    this.displayName = displayName;
+    this.role = role;
+    touch(by, now);
+  }
+
+  /**
+   * Sets a new password hash (F-80).
+   *
+   * @param newPasswordHash the BCrypt hash
+   * @param by login of the acting user
+   * @param now the time of the change
+   */
+  public void changePassword(String newPasswordHash, String by, Instant now) {
+    this.passwordHash = newPasswordHash;
+    touch(by, now);
+  }
+
+  /**
+   * Unlocks the account and resets the failure counter (F-80).
+   *
+   * @param by login of the acting administrator
+   * @param now the time of the change
+   */
+  public void unlock(String by, Instant now) {
+    lockedAt = null;
+    failedLoginAttempts = 0;
+    touch(by, now);
+  }
+
+  /**
+   * Deactivates the account. The retention purge deletes it 12 months after {@code on} (3.7).
+   *
+   * @param on the deactivation date
+   * @param by login of the acting administrator
+   * @param now the time of the change
+   */
+  public void deactivate(LocalDate on, String by, Instant now) {
+    active = false;
+    deactivatedOn = on;
+    touch(by, now);
+  }
+
+  /**
+   * Reactivates the account and clears the deactivation date, so it is no longer purged.
+   *
+   * @param by login of the acting administrator
+   * @param now the time of the change
+   */
+  public void reactivate(String by, Instant now) {
+    active = true;
+    deactivatedOn = null;
+    touch(by, now);
+  }
+
+  private void touch(String by, Instant now) {
+    modifiedBy = by;
+    modifiedAt = now;
+  }
 }
