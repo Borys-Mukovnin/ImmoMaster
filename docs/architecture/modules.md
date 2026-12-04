@@ -188,8 +188,9 @@ replaced by SQL seed, (3) deletion run started manually, (4) alerts limited to a
 - **Owns tables:** `app_user`, `audit_log`, `system_parameter`, `text_block`, `deletion_run`, `revinfo`.
 - **Also owns:** Spring Security configuration (`admin.internal.security`), login page (`templates/admin/login.html`).
 - **Implements ports:** `SystemParameters`, `TextBlocks`; listens to `AuditEvent`.
-- **Calls:** masterdata/lease APIs (import, anonymization), `SettlementService` (deletion run skips open periods).
-- **Depends on:** `common`, `masterdata`, `lease`, `settlement`.
+- **Calls:** masterdata/lease APIs (import, anonymization), `SettlementService` (deletion run skips open periods),
+  `LedgerService` (deletion run checks that the account is balanced).
+- **Depends on:** `common`, `masterdata`, `lease`, `ledger`, `settlement`.
 
 ---
 

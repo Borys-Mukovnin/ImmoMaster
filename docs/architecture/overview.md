@@ -45,7 +45,7 @@ The table is the exact rule: a module may use the public API of the listed modul
 | `costs` | `common`, `masterdata`, `lease` |
 | `settlement` | `common`, `masterdata`, `lease`, `ledger`, `costs`, `document` |
 | `reporting` | `common`, `masterdata`, `lease`, `ledger`, `costs`, `settlement` |
-| `admin` | `common`, `masterdata`, `lease`, `settlement` |
+| `admin` | `common`, `masterdata`, `lease`, `ledger`, `settlement` |
 
 This table is encoded in each module's `package-info.java` as
 `@ApplicationModule(allowedDependencies = {...})`. Changing it requires an accepted **Architecture Change Proposal**
