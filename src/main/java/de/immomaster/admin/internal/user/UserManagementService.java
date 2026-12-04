@@ -28,7 +28,10 @@ import org.springframework.transaction.annotation.Transactional;
  * User management (F-80, E-13, UC-14): administrators create accounts, change name and role, set
  * passwords, unlock, deactivate and reactivate; every user changes their own password. Accounts are
  * never deleted by hand: the retention purge deletes deactivated accounts after 12 months (3.7).
- * Every change except a name change is written to the audit log (F-81), never with a password.
+ * Every change except a name change is written to the audit log (F-81), never with a password; a
+ * name change is only recorded in {@code modified_by}/{@code modified_at}. The last-administrator
+ * check cannot prevent a failed-login lock at the same moment; {@code InitialAdminCreator} is the
+ * recovery path for that.
  */
 @Service
 @Transactional(readOnly = true)
@@ -84,6 +87,19 @@ public class UserManagementService {
   @PreAuthorize("hasRole('ADMIN')")
   public Optional<UserAccount> findById(long id) {
     return users.findById(id).map(UserManagementService::toAccount);
+  }
+
+  /**
+   * Returns whether the account is the only administrator that can still log in, so it can neither
+   * be deactivated nor lose the ADMIN role. Used to hide these actions (spec 3.3.1).
+   *
+   * @param id the account
+   * @return true for the last usable administrator
+   */
+  @PreAuthorize("hasRole('ADMIN')")
+  public boolean isLastUsableAdmin(long id) {
+    return users.findById(id).filter(AppUser::isUsableAdmin).isPresent()
+        && users.countByRoleAndActiveTrueAndLockedAtIsNull(Role.ADMIN) <= 1;
   }
 
   /**
@@ -240,9 +256,10 @@ public class UserManagementService {
    * @param currentPassword the current password
    * @param newPassword the new password, checked by {@link PasswordPolicy}
    * @throws BusinessException with a German message if the current password is wrong or the new one
-   *     violates the policy or equals the current one
+   *     violates the policy or equals the current one. A wrong current password counts as a failed
+   *     login (lock after 5, F-80) and is audited; that is committed despite the exception.
    */
-  @Transactional
+  @Transactional(noRollbackFor = BusinessException.class)
   @PreAuthorize("isAuthenticated()")
   public void changeOwnPassword(String currentPassword, String newPassword) {
     String login = actor();
@@ -252,6 +269,14 @@ public class UserManagementService {
             .orElseThrow(() -> new BusinessException("Ihr Benutzerkonto wurde nicht gefunden."));
     if (currentPassword == null
         || !passwordEncoder.matches(currentPassword, user.getPasswordHash())) {
+      // otherwise a taken-over session could guess the password without limit
+      audit("PASSWORD_CHANGE_FAILED", user, Map.of());
+      users.registerFailedLogin(login);
+      if (users.lockIfLimitReached(login, AppUser.MAX_FAILED_LOGIN_ATTEMPTS, clock.instant())
+          == 1) {
+        events.publishEvent(
+            new AuditEvent("ACCOUNT_LOCKED", null, null, login, clock.instant(), Map.of()));
+      }
       throw new BusinessException("Das aktuelle Passwort ist nicht korrekt.");
     }
     PasswordPolicy.check(newPassword);

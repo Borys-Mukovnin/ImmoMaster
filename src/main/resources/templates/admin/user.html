@@ -40,6 +40,7 @@
           <label for="role" class="form-label">Rolle *</label>
           <select id="role" name="role" class="form-select" required>
             <option th:each="r : ${roles}" th:value="${r.name()}" th:text="${r.label()}"
+                    th:if="${!lastAdmin or r.name() == 'ADMIN'}"
                     th:selected="${r == form.role}">Sachbearbeitung</option>
           </select>
         </div>
@@ -83,13 +84,15 @@
         <p th:if="${account.status.name() == 'DEACTIVATED'}">
           Deaktiviert am <span th:text="${#temporals.format(account.deactivatedOn, 'dd.MM.yyyy')}">01.01.2026</span>.
           Das Konto wird 12 Monate danach automatisch gelöscht.</p>
+        <p th:if="${lastAdmin}" class="text-body-secondary">Dies ist der letzte aktive Administrator.
+          Er kann nicht deaktiviert werden und muss Administrator bleiben.</p>
         <div class="d-flex flex-wrap gap-2">
           <form method="post" th:if="${account.status.name() == 'LOCKED'}"
                 th:action="@{/admin/users/{id}/unlock(id=${account.id})}">
             <input type="hidden" name="version" th:value="${account.version}">
             <button type="submit" class="btn btn-outline-primary">Entsperren</button>
           </form>
-          <form method="post" th:if="${account.status.name() != 'DEACTIVATED'}"
+          <form method="post" th:if="${account.status.name() != 'DEACTIVATED' and !lastAdmin}"
                 th:action="@{/admin/users/{id}/deactivate(id=${account.id})}"
                 data-confirm="Konto wirklich deaktivieren? Es wird 12 Monate danach gelöscht.">
             <input type="hidden" name="version" th:value="${account.version}">

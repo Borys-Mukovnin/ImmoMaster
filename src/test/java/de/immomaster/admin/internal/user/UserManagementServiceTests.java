@@ -276,4 +276,49 @@ class UserManagementServiceTests {
     assertThatThrownBy(() -> service.deactivate(bossId, 0))
         .isInstanceOf(AccessDeniedException.class);
   }
+
+  @Test
+  @WithMockUser(username = "smuster", roles = "CLERK")
+  @DisplayName("F-80: wrong current passwords count as failed logins and lock after 5; audited")
+  void wrongCurrentPasswordCounts() {
+    users.saveAndFlush(
+        new AppUser("smuster", passwordEncoder.encode(PASSWORD), "Sabine", Role.CLERK, "test"));
+    for (int i = 0; i < AppUser.MAX_FAILED_LOGIN_ATTEMPTS; i++) {
+      assertThatThrownBy(() -> service.changeOwnPassword("falsch-falsch-1", "neues-passwort-1"))
+          .isInstanceOf(BusinessException.class);
+    }
+    em.clear();
+    AppUser stored = users.findByLogin("smuster").orElseThrow();
+    assertThat(stored.getFailedLoginAttempts()).isEqualTo(AppUser.MAX_FAILED_LOGIN_ATTEMPTS);
+    assertThat(stored.isLocked()).isTrue();
+    assertThat(audit("PASSWORD_CHANGE_FAILED"))
+        .hasSize(AppUser.MAX_FAILED_LOGIN_ATTEMPTS)
+        .allSatisfy(e -> assertThat(e.details()).isEmpty());
+    assertThat(audit("ACCOUNT_LOCKED"))
+        .singleElement()
+        .satisfies(e -> assertThat(e.actor()).isEqualTo("smuster"));
+  }
+
+  @Test
+  @DisplayName("F-80: password events carry no password or hash in the audit details")
+  void passwordEventsWithoutDetails() {
+    long id = service.create("smuster", "Sabine Muster", Role.CLERK, PASSWORD);
+    service.setPassword(id, "ganz-neues-passwort", account(id).version());
+    assertThat(audit("USER_PASSWORD_SET")).allSatisfy(e -> assertThat(e.details()).isEmpty());
+    assertThat(events.stream(AuditEvent.class))
+        .allSatisfy(e ->
+            assertThat(e.details().values())
+                .noneMatch(
+                    v -> v.contains(PASSWORD) || v.contains("ganz-neues") || v.startsWith("$2")));
+  }
+
+  @Test
+  @DisplayName("F-80: only the last usable administrator is reported as such")
+  void lastUsableAdmin() {
+    assertThat(service.isLastUsableAdmin(bossId)).isTrue();
+    long clerk = service.create("smuster", "Sabine Muster", Role.CLERK, PASSWORD);
+    assertThat(service.isLastUsableAdmin(clerk)).isFalse();
+    service.create("admin2", "Zweite", Role.ADMIN, PASSWORD);
+    assertThat(service.isLastUsableAdmin(bossId)).isFalse();
+  }
 }

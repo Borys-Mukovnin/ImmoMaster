@@ -166,10 +166,6 @@ class UserController {
   private String action(
       long id, Long version, RedirectAttributes redirect, String success, VersionedAction action) {
     String target = "redirect:/admin/users/" + id;
-    if (users.findById(id).isEmpty()) {
-      redirect.addFlashAttribute("error", NOT_FOUND);
-      return LIST;
-    }
     if (version == null) {
       redirect.addFlashAttribute("error", UNREADABLE);
       return target;
@@ -195,6 +191,7 @@ class UserController {
   private String renderForm(Model model, UserForm form, UserAccount account) {
     model.addAttribute("form", form);
     model.addAttribute("account", account);
+    model.addAttribute("lastAdmin", account != null && users.isLastUsableAdmin(account.id()));
     model.addAttribute("roles", Role.values());
     model.addAttribute("minPasswordLength", PasswordPolicy.MIN_LENGTH);
     return FORM_VIEW;

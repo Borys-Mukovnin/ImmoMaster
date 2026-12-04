@@ -19,6 +19,9 @@ public interface AppUserRepository extends JpaRepository<AppUser, Long> {
   /** True if a login exists regardless of case, so "Admin" and "admin" cannot both be created. */
   boolean existsByLoginIgnoreCase(String login);
 
+  /** Number of administrators that can log in (active and not locked). */
+  long countByRoleAndActiveTrueAndLockedAtIsNull(Role role);
+
   /** All accounts ordered by login, for the user list. */
   List<AppUser> findAllByOrderByLoginAsc();
 

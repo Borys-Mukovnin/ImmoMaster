@@ -12,9 +12,17 @@ import jakarta.persistence.Table;
 import jakarta.persistence.Version;
 import java.time.Instant;
 import java.time.LocalDate;
+import org.hibernate.annotations.DynamicUpdate;
 
-/** Personal user account (F-80, E-13). Table {@code app_user} from the baseline schema (B-4). */
+/**
+ * Personal user account (F-80, E-13). Table {@code app_user} from the baseline schema (B-4).
+ *
+ * <p>{@code @DynamicUpdate}: failed logins are counted and the account locked by native updates
+ * that do not touch {@code version} ({@link AppUserRepository}). Writing only the changed columns
+ * keeps an administrator's concurrent save from undoing such a lock.
+ */
 @Entity
+@DynamicUpdate
 @Table(name = "app_user")
 public class AppUser {
 

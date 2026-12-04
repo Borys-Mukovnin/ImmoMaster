@@ -180,6 +180,25 @@ class UserManagementPageTests {
   }
 
   @Test
+  @DisplayName("F-80: for the last usable administrator, Deaktivieren and other roles are hidden")
+  void lastAdministratorHidesActions() throws Exception {
+    jdbc.update("UPDATE app_user SET active = FALSE WHERE role = 'ADMIN'");
+    long adminId =
+        users
+            .saveAndFlush(
+                new AppUser("page-admin", passwordEncoder.encode(PASSWORD), "Ada", Role.ADMIN, "t"))
+            .getId();
+    mvc.perform(get("/admin/users/" + adminId).with(user("page-admin").roles("ADMIN")))
+        .andExpect(status().isOk())
+        .andExpect(content().string(containsString("letzte aktive Administrator")))
+        .andExpect(content().string(not(containsString("/deactivate"))))
+        .andExpect(content().string(not(containsString("value=\"CLERK\""))));
+    mvc.perform(get("/admin/users/" + clerkId).with(user("page-admin").roles("ADMIN")))
+        .andExpect(content().string(containsString("/deactivate")))
+        .andExpect(content().string(containsString("value=\"CLERK\"")));
+  }
+
+  @Test
   @DisplayName("F-85: saving with an outdated version shows the German note")
   void staleVersion() throws Exception {
     long version = version(clerkId);

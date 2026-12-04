@@ -42,7 +42,12 @@ class AccountController {
       Model model,
       RedirectAttributes redirect) {
     model.addAttribute("minPasswordLength", PasswordPolicy.MIN_LENGTH);
-    if (newPassword == null || !newPassword.equals(confirmPassword)) {
+    String violation = PasswordPolicy.violation(newPassword);
+    if (violation != null) {
+      model.addAttribute("error", violation);
+      return VIEW;
+    }
+    if (!newPassword.equals(confirmPassword)) {
       model.addAttribute("error", "Die Wiederholung stimmt nicht mit dem neuen Passwort überein.");
       return VIEW;
     }
