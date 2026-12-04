@@ -4,6 +4,7 @@ import de.immomaster.common.error.BusinessException;
 import de.immomaster.common.parameter.SystemParameters;
 import de.immomaster.lease.EndedLeaseParties;
 import de.immomaster.lease.LeaseAnonymizationService;
+import de.immomaster.lease.LeasePartySummary;
 import de.immomaster.lease.LeaseService;
 import de.immomaster.lease.LeaseSummary;
 import de.immomaster.ledger.LedgerService;
@@ -85,6 +86,64 @@ class DueTenants {
    */
   List<DeletionProposal> findAmong(Set<Long> personIds, LocalDate today) {
     return find(today, personIds::contains);
+  }
+
+  /**
+   * Checks, after the run has anonymized and locked them, that the given persons and their leases
+   * still meet the rule of {@link #findAmong}. Someone may have added one of them to a lease since
+   * the first check, also to an ended one, which {@link LeaseAnonymizationService#hasActiveLease}
+   * doesn't see. Then the person may not be due any more, or a lease that now has only anonymized
+   * parties would keep their data, and no later run would find it. Someone may also have added
+   * another person to one of the run's leases, which then must not be anonymized yet.
+   *
+   * @param personIds the persons anonymized by the run
+   * @param leaseIds the leases anonymized by the run
+   * @param today the day of the run
+   * @return true if every person is still due, every party of the run's leases is among them or
+   *     anonymized, and no ended lease of theirs is left with only anonymized parties
+   * @throws BusinessException as in {@link #find(LocalDate)}
+   */
+  boolean stillDueAfterLock(Set<Long> personIds, Set<Long> leaseIds, LocalDate today) {
+    if (personIds.isEmpty()) {
+      return true;
+    }
+    // The run's leases are locked, so their parties read here are the committed ones.
+    Set<Long> partiesOfRun =
+        leaseIds.stream()
+            .flatMap(id -> leases.partiesOf(id).stream())
+            .map(LeasePartySummary::personId)
+            .filter(id -> !personIds.contains(id))
+            .collect(Collectors.toSet());
+    if (!partiesOfRun.isEmpty()
+        && !persons.findByIds(partiesOfRun).stream()
+            .filter(PersonSummary::anonymized)
+            .map(PersonSummary::id)
+            .collect(Collectors.toSet())
+            .containsAll(partiesOfRun)) {
+      return false;
+    }
+    int months = retentionMonths();
+    if (!personIds.stream().allMatch(id -> dueSince(id, today, months).isPresent())) {
+      return false;
+    }
+    // The run's own leases are anonymized now and not listed any more. A listed lease with one of
+    // the persons as a party must still wait for another party, as in find().
+    List<EndedLeaseParties> ended =
+        endedLeases.endedLeases(today).stream()
+            .filter(e -> e.partyPersonIds().stream().anyMatch(personIds::contains))
+            .toList();
+    Set<Long> others =
+        ended.stream()
+            .flatMap(e -> e.partyPersonIds().stream())
+            .filter(id -> !personIds.contains(id))
+            .collect(Collectors.toSet());
+    Set<Long> doneWith =
+        persons.findByIds(others).stream()
+            .filter(PersonSummary::anonymized)
+            .map(PersonSummary::id)
+            .collect(Collectors.toCollection(HashSet::new));
+    doneWith.addAll(personIds);
+    return ended.stream().noneMatch(e -> doneWith.containsAll(e.partyPersonIds()));
   }
 
   private List<DeletionProposal> find(LocalDate today, Predicate<Long> candidate) {

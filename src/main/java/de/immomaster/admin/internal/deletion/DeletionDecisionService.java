@@ -79,7 +79,7 @@ public class DeletionDecisionService {
    * @throws OptimisticLockingFailureException if the run was decided or its list was replaced in
    *     the meantime
    * @throws BusinessException with a German message if the run does not exist, the retention
-   *     parameter is invalid or a person got a new lease during the run
+   *     parameter is invalid or a person or lease of the list changed during the run
    */
   @Transactional
   @PreAuthorize("hasRole('ADMIN')")
@@ -102,11 +102,11 @@ public class DeletionDecisionService {
     leaseIds.forEach(id -> leases.anonymizeLease(id, today));
     personIds.forEach(id -> persons.anonymize(id, today));
     // Now that the persons are locked, nobody can add them to a lease any more. Someone may have
-    // done so since the check above, and anonymizing a current tenant can't be undone.
-    if (personIds.stream().anyMatch(id -> leases.hasActiveLease(id, today))) {
+    // done so since the check above, also to an ended lease, and anonymizing can't be undone.
+    if (!dueTenants.stillDueAfterLock(Set.copyOf(personIds), Set.copyOf(leaseIds), today)) {
       throw new BusinessException(
-          "Eine Person auf der Liste hat gerade einen neuen Mietvertrag bekommen. Bitte prüfen Sie"
-              + " die Liste erneut.");
+          "Eine Person oder ein Vertrag auf der Liste wurde gerade geändert. Bitte prüfen Sie die"
+              + " Liste erneut.");
     }
 
     List<Long> skipped = proposed.stream().filter(id -> !personIds.contains(id)).sorted().toList();
