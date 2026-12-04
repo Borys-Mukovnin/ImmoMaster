@@ -18,6 +18,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import org.springframework.stereotype.Component;
 
@@ -69,6 +70,24 @@ class DueTenants {
    * @throws BusinessException if the retention parameter is missing or not a positive whole number
    */
   List<DeletionProposal> find(LocalDate today) {
+    return find(today, personId -> true);
+  }
+
+  /**
+   * Checks again who of the given persons is due, before they are anonymized. Their leases are
+   * included only if no party is left who is neither among the due ones nor already anonymized, so
+   * a person who became due in the meantime is not touched without confirmation.
+   *
+   * @param personIds the persons to check
+   * @param today the day of the check
+   * @return those who are still due, longest due first
+   * @throws BusinessException as in {@link #find(LocalDate)}
+   */
+  List<DeletionProposal> findAmong(Set<Long> personIds, LocalDate today) {
+    return find(today, personIds::contains);
+  }
+
+  private List<DeletionProposal> find(LocalDate today, Predicate<Long> candidate) {
     int months = retentionMonths();
     List<EndedLeaseParties> ended = endedLeases.endedLeases(today);
     Set<Long> parties =
@@ -81,7 +100,7 @@ class DueTenants {
 
     Map<Long, LocalDate> due = new TreeMap<>();
     for (Long personId : parties) {
-      if (!anonymized.contains(personId)) {
+      if (candidate.test(personId) && !anonymized.contains(personId)) {
         dueSince(personId, today, months).ifPresent(day -> due.put(personId, day));
       }
     }

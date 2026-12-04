@@ -23,14 +23,20 @@ import org.hibernate.type.SqlTypes;
 @Table(name = "deletion_run")
 public class DeletionRun {
 
-  /** Content of the JSON column. */
-  record Details(List<StoredProposal> proposals) {
+  /**
+   * Content of the JSON column.
+   *
+   * @param proposals who is proposed; in an executed run, who was anonymized
+   * @param skippedPersonIds who was proposed but not due any more when the run was executed
+   */
+  record Details(List<StoredProposal> proposals, List<Long> skippedPersonIds) {
 
-    static Details of(List<DeletionProposal> proposals) {
+    static Details of(List<DeletionProposal> proposals, List<Long> skippedPersonIds) {
       return new Details(
           proposals.stream()
               .map(p -> new StoredProposal(p.personId(), p.leaseIds(), p.dueSince().toString()))
-              .toList());
+              .toList(),
+          skippedPersonIds);
     }
   }
 
@@ -90,7 +96,7 @@ public class DeletionRun {
    * @param user the login of the administrator, or "system" for the monthly job
    */
   DeletionRun(List<DeletionProposal> proposals, Instant detectedAt, String user) {
-    this.details = Details.of(proposals);
+    this.details = Details.of(proposals, List.of());
     this.affectedCount = proposals.size();
     this.detectedAt = detectedAt;
     this.createdAt = detectedAt;
@@ -100,7 +106,7 @@ public class DeletionRun {
   /** Replaces the proposals of an undecided run with those of a new detection. */
   void replaceProposals(List<DeletionProposal> proposals, Instant now, String user) {
     requireProposed();
-    this.details = Details.of(proposals);
+    this.details = Details.of(proposals, List.of());
     this.affectedCount = proposals.size();
     this.detectedAt = now;
     modified(now, user);
@@ -111,6 +117,40 @@ public class DeletionRun {
     requireProposed();
     this.status = DeletionRunStatus.CANCELLED;
     this.affectedCount = 0;
+    modified(now, user);
+  }
+
+  /** The administrator discards the proposals; nobody is anonymized. */
+  void cancel(Instant now, String user) {
+    decide(DeletionRunStatus.CANCELLED, now, user);
+    this.affectedCount = 0;
+  }
+
+  /** The administrator confirms the proposals; {@link #markExecuted} follows. */
+  void confirm(Instant now, String user) {
+    decide(DeletionRunStatus.CONFIRMED, now, user);
+  }
+
+  /**
+   * Records what was done, as the protocol of the run.
+   *
+   * @param anonymized who was anonymized, with their leases
+   * @param skippedPersonIds who was proposed but not due any more
+   */
+  void markExecuted(List<DeletionProposal> anonymized, List<Long> skippedPersonIds) {
+    if (status != DeletionRunStatus.CONFIRMED) {
+      throw new IllegalStateException("Deletion run " + id + " is not confirmed but " + status);
+    }
+    this.status = DeletionRunStatus.EXECUTED;
+    this.details = Details.of(anonymized, skippedPersonIds);
+    this.affectedCount = anonymized.size();
+  }
+
+  private void decide(DeletionRunStatus decision, Instant now, String user) {
+    requireProposed();
+    this.status = decision;
+    this.confirmedAt = now;
+    this.confirmedBy = user;
     modified(now, user);
   }
 
@@ -156,6 +196,15 @@ public class DeletionRun {
     return details.proposals().stream()
         .map(p -> new DeletionProposal(p.personId(), p.leaseIds(), LocalDate.parse(p.dueSince())))
         .toList();
+  }
+
+  /** Number of persons the administrator decided about, skipped ones included. */
+  public int getProposedCount() {
+    int skipped =
+        details == null || details.skippedPersonIds() == null
+            ? 0
+            : details.skippedPersonIds().size();
+    return getProposals().size() + skipped;
   }
 
   public long getVersion() {
