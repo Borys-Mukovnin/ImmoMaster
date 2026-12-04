@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="de" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layout/main :: page('Systemparameter', 'admin', ~{::crumbs}, ~{}, ~{::content})}">
+<body>
+<th:block th:fragment="crumbs">
+  <li class="breadcrumb-item"><a th:href="@{/admin}">Administration</a></li>
+  <li class="breadcrumb-item active" aria-current="page">Systemparameter</li>
+</th:block>
+<th:block th:fragment="content">
+  <div th:replace="~{layout/fragments :: pageHeader('Systemparameter', 'Änderungen gelten sofort', ~{})}"></div>
+  <div th:replace="~{layout/fragments :: messages}"></div>
+
+  <table class="table table-striped app-table">
+    <thead>
+    <tr><th>Beschreibung</th><th>Aktueller Wert</th><th><span class="visually-hidden">Aktion</span></th></tr>
+    </thead>
+    <tbody>
+    <tr th:each="p : ${parameters}">
+      <td><span th:text="${p.description}">Abrechnungsfrist</span><br>
+        <code class="small" th:text="${p.key}">settlement.deadline-months</code></td>
+      <td th:text="${p.displayValue}">12 Monate</td>
+      <td class="text-end">
+        <a class="btn btn-sm btn-outline-primary" th:if="${p.type.name() != 'READ_ONLY'}"
+           th:href="@{/admin/parameters/{key}(key=${p.key})}"
+           th:attr="aria-label=|${p.key} bearbeiten|">Bearbeiten</a>
+      </td>
+    </tr>
+    </tbody>
+  </table>
+</th:block>
+</body>
+</html>

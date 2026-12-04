@@ -40,7 +40,9 @@ class AuditLogController {
           Map.entry("USER_UNLOCKED", "Konto entsperrt"),
           Map.entry("USER_DEACTIVATED", "Konto deaktiviert"),
           Map.entry("USER_REACTIVATED", "Konto reaktiviert"),
-          Map.entry("PASSWORD_CHANGED", "Eigenes Passwort geändert"));
+          Map.entry("PASSWORD_CHANGED", "Eigenes Passwort geändert"),
+          Map.entry("SYSTEM_PARAMETER_CHANGED", "Systemparameter geändert"),
+          Map.entry("TEXT_BLOCK_CHANGED", "Textbaustein geändert"));
 
   private final AuditLogQuery query;
 

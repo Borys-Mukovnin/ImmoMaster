@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="de" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layout/main :: page('Systemparameter bearbeiten', 'admin', ~{::crumbs}, ~{}, ~{::content})}">
+<body>
+<th:block th:fragment="crumbs">
+  <li class="breadcrumb-item"><a th:href="@{/admin}">Administration</a></li>
+  <li class="breadcrumb-item"><a th:href="@{/admin/parameters}">Systemparameter</a></li>
+  <li class="breadcrumb-item active" aria-current="page" th:text="${parameter.key}">Parameter</li>
+</th:block>
+<th:block th:fragment="content">
+  <div th:replace="~{layout/fragments :: pageHeader('Systemparameter bearbeiten', ${parameter.key}, ~{})}"></div>
+
+  <!--/* Not layout/fragments :: messages, because an outdated version needs the reload link (F-85). */-->
+  <div th:if="${error}" class="alert alert-danger" role="alert">
+    <span th:text="${error}">Fehler</span>
+    <a th:if="${stale}" th:href="@{/admin/parameters/{key}(key=${parameter.key})}">Aktuellen Stand neu laden</a>
+  </div>
+
+  <section class="card mb-3">
+    <div class="card-body">
+      <p th:text="${parameter.description}">Beschreibung</p>
+      <p>Aktueller Wert: <strong th:text="${parameter.displayValue}">12 Monate</strong></p>
+
+      <form method="post" th:object="${form}" th:if="${parameter.type.name() != 'READ_ONLY'}"
+            th:action="@{/admin/parameters/{key}(key=${parameter.key})}">
+        <input type="hidden" name="version" th:value="*{version}">
+
+        <div class="col-md-4 mb-3" th:if="${parameter.type.name() == 'NUMBER'}">
+          <label for="value" class="form-label">Neuer Wert *</label>
+          <input type="text" inputmode="decimal" id="value" name="value" required maxlength="20" class="form-control"
+                 autocomplete="off" aria-describedby="hint" th:value="*{value}">
+        </div>
+
+        <th:block th:if="${parameter.type.name() == 'ALLOCATION_ORDER'}">
+          <div class="col-md-5 mb-2" th:each="i : ${#numbers.sequence(0, components.size() - 1)}">
+            <label th:for="|order${i}|" class="form-label" th:text="|${i + 1}. Stelle *|">1. Stelle *</label>
+            <select th:id="|order${i}|" name="order" class="form-select" required aria-describedby="hint">
+              <option th:each="c : ${components}" th:value="${c.key}" th:text="${c.value}"
+                      th:selected="${i lt form.order.size() and c.key == form.order[i]}">Kaltmiete</option>
+            </select>
+          </div>
+        </th:block>
+
+        <table class="table app-table w-auto" th:if="${parameter.type.name() == 'CO2_TIERS'}">
+          <thead>
+          <tr><th>Stufe</th><th>ab kg CO2 je m² und Jahr</th><th>Vermieteranteil in %</th></tr>
+          </thead>
+          <tbody>
+          <tr th:each="tier, it : *{tiers}">
+            <td th:text="${it.count}">1</td>
+            <td><input type="text" inputmode="decimal" class="form-control" maxlength="20" autocomplete="off"
+                       th:name="|tiers[${it.index}].lowerBound|" th:value="${tier.lowerBound}"
+                       th:attr="aria-label=|Stufe ${it.count}: Untergrenze|" aria-describedby="hint"></td>
+            <td><input type="text" inputmode="decimal" class="form-control" maxlength="20" autocomplete="off"
+                       th:name="|tiers[${it.index}].percent|" th:value="${tier.percent}"
+                       th:attr="aria-label=|Stufe ${it.count}: Vermieteranteil|" aria-describedby="hint"></td>
+          </tr>
+          </tbody>
+        </table>
+
+        <p id="hint" class="form-text"><span th:text="|${parameter.hint}.|">Ganze Zahl von 1 bis 24 (Monate).</span>
+          <span th:if="${parameter.type.name() == 'CO2_TIERS'}">Leere Zeilen werden ignoriert. Zum Entfernen einer Stufe beide Felder leeren.</span></p>
+        <button type="submit" class="btn btn-primary">Speichern</button>
+        <a th:href="@{/admin/parameters}" class="btn btn-outline-primary">Abbrechen</a>
+      </form>
+      <p th:if="${parameter.type.name() == 'READ_ONLY'}" class="text-body-secondary mb-0">Dieser Systemparameter kann nicht geändert werden.</p>
+    </div>
+  </section>
+</th:block>
+</body>
+</html>
