@@ -1,10 +1,10 @@
 # The admin module may use the ledger module's public API
 
-- **Status:** proposed
+- **Status:** accepted
 - **Type:** module-structure
 - **Date:** 2026-12-03
 - **Proposed by:** Borys via Claude Code
-- **Approved by:** <!-- architecture owner fills in: name, date -->
+- **Approved by:** Borys, 2026-12-04
 - **Affected modules:** admin, ledger
 - **Spec refs:** F-82, F-83, E-11, E-20, S-04, T-24, 3.7, 5.1
 - **Triggered by:** #43, #145 (and the review of #182)
@@ -56,4 +56,13 @@ Nothing else changes. admin uses only ledger's public package, as every module d
 3. New issue: import `zahlungen.csv` through a ledger import API (after #145).
 
 ## Decision notes
-<!-- architecture owner: reasoning for accept/reject, conditions -->
+Accepted. The deletion run can't check "Konto ausgeglichen" (3.7, UC-15) without ledger, and the call points downward.
+
+Condition for #43: `arrearsFor` only finds what the tenant owes, not a credit they still have.
+
+- Arrears **block** the anonymization.
+- A remaining credit (`LeaseBalance.balance()` > 0) does **not** block it, but the proposal list shows the amount, so that
+  the administrator can check the refund before confirming. It can't block: ledger can't book refunds (payments must be
+  positive), so a former tenant whose last settlement ended in a credit would never be anonymized.
+
+#202 was merged before this decision, with the status still "proposed". This change records the decision.
