@@ -64,6 +64,10 @@
       <span class="app-user-role" th:text="${layoutUser.roleLabel}">Sachbearbeitung</span>
     </span>
   </div>
+  <a class="app-icon" th:if="${layoutUser != null}" th:href="@{/account/password}"
+     aria-label="Passwort ändern" title="Passwort ändern">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 11V8a5 5 0 0 1 10 0v3M5 11h14v10H5zM12 15v2"/></svg>
+  </a>
   <form method="post" th:action="@{/logout}">
     <button type="submit" class="app-icon" aria-label="Abmelden" title="Abmelden">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 4H5v16h5M10 12h10M16 8l4 4-4 4"/></svg>
