@@ -3,6 +3,7 @@ package de.immomaster.settlement.web;
 import de.immomaster.common.Money;
 import de.immomaster.common.error.BusinessException;
 import de.immomaster.document.PdfFile;
+import de.immomaster.document.PdfNotFoundException;
 import de.immomaster.document.PdfRenderer;
 import de.immomaster.masterdata.PropertyService;
 import de.immomaster.masterdata.PropertySummary;
@@ -14,6 +15,7 @@ import de.immomaster.settlement.SettlementService;
 import java.nio.charset.StandardCharsets;
 import java.security.Principal;
 import java.util.List;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -38,6 +40,10 @@ import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 class SettlementLettersController {
 
   private static final String WRITE_ROLES = "hasAnyRole('ADMIN', 'CLERK')";
+  private static final String CONCURRENT =
+      "Die Schreiben wurden gerade von jemand anderem erstellt. Bitte die Seite neu laden.";
+  private static final String FILE_MISSING =
+      "Die gespeicherte PDF-Datei des Schreibens fehlt. Bitte die Verwaltung informieren.";
 
   private final WizardFrame frame;
   private final SettlementLetterService letters;
@@ -82,6 +88,8 @@ class SettlementLettersController {
               : created + " Schreiben erstellt.");
     } catch (BusinessException e) {
       redirect.addFlashAttribute("error", e.getMessage());
+    } catch (OptimisticLockingFailureException e) {
+      redirect.addFlashAttribute("error", CONCURRENT);
     }
     return redirectTo(periodId);
   }
@@ -99,6 +107,8 @@ class SettlementLettersController {
               : "Das Schreiben ist bereits erstellt.");
     } catch (BusinessException e) {
       redirect.addFlashAttribute("error", e.getMessage());
+    } catch (OptimisticLockingFailureException e) {
+      redirect.addFlashAttribute("error", CONCURRENT);
     }
     return redirectTo(periodId);
   }
@@ -111,6 +121,8 @@ class SettlementLettersController {
       letter = letters.download(periodId, leaseId, principal.getName());
     } catch (BusinessException e) {
       throw new ResponseStatusException(HttpStatus.NOT_FOUND, e.getMessage());
+    } catch (PdfNotFoundException e) {
+      throw new ResponseStatusException(HttpStatus.NOT_FOUND, FILE_MISSING);
     }
     return file(letter.fileName(), MediaType.APPLICATION_PDF, letter.content());
   }
@@ -127,6 +139,8 @@ class SettlementLettersController {
       all = letters.downloadAll(periodId, principal.getName());
     } catch (BusinessException e) {
       throw new ResponseStatusException(HttpStatus.NOT_FOUND, e.getMessage());
+    } catch (PdfNotFoundException e) {
+      throw new ResponseStatusException(HttpStatus.NOT_FOUND, FILE_MISSING);
     }
     byte[] zip = pdf.zip(all.stream().map(l -> new PdfFile(l.fileName(), l.content())).toList());
     String property =
@@ -174,7 +188,7 @@ class SettlementLettersController {
     static Row of(SettlementLetterStatus s) {
       Money balance = s.balance();
       String label =
-          balance.isPositive() ? "Guthaben" : balance.isNegative() ? "Nachzahlung" : "ausgeglichen";
+          balance.isPositive() ? "Guthaben" : balance.isNegative() ? "Nachzahlung" : "Ausgeglichen";
       String state;
       if (s.current()) {
         state = "Version " + s.letterVersion();

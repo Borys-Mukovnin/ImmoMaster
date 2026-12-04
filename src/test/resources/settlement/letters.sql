@@ -55,7 +55,7 @@ VALUES (9971, 9981, 9931, '2025-01-01', '2025-12-31', 365, 2411.12, 2760.00, 276
 -- Mieter4: 17 cost item lines plus heating and CO2 parts; together 2,411.12 € (values synthetic but consistent).
 INSERT INTO settlement_line (party_settlement_id, cost_item_id, line_kind, key_code, party_units, total_units,
                              share_amount)
-SELECT 9971, 9950 + n, 'COST_ITEM', 'NHN', 28835, 120450, 100 + n
+SELECT 9971, 9950 + n, 'COST_ITEM', CASE WHEN n = 2 THEN 'MSE' ELSE 'NHN' END, 28835, 120450, 100 + n
 FROM generate_series(1, 17) AS n;
 INSERT INTO settlement_line (party_settlement_id, cost_item_id, line_kind, key_code, party_units, total_units,
                              share_amount) VALUES

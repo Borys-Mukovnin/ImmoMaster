@@ -144,9 +144,9 @@ class SettlementLettersTests {
                     n <= 3 ? "Öffentliche Lasten und Wasser" : null,
                     null,
                     null,
-                    "NHN",
-                    "Wohnfläche",
-                    AllocationMethod.NHN,
+                    n == 2 ? "MSE" : "NHN",
+                    n == 2 ? "Mischschlüssel Fläche/Personen" : "Wohnfläche",
+                    n == 2 ? AllocationMethod.MSE : AllocationMethod.NHN,
                     BigDecimal.ONE,
                     1,
                     Money.of("500.00"))));
@@ -273,12 +273,13 @@ class SettlementLettersTests {
             "CO2 Grundanteil (30 %)",
             "CO2 Verbrauchsanteil (70 %)",
             "Erläuterung der Schlüssel",
+            "Mischschlüssel Fläche/Personen: (Fläche ÷ 15, aufgerundet, + Personen) × Tage",
             "Wärmeverbrauchszähler",
             "Heizkostenabrechnung",
             "Heizkosten gesamt 2.689,53 €",
             "Anteil Vermieter (40 %) 80,00 €",
             "Anteil Mieter (60 %) 120,00 €")
-        .doesNotContain("{", "}");
+        .doesNotContain("{", "}", "Personen: Mischschlüssel");
     assertThat(ITEMS).allSatisfy(item -> assertThat(text).contains(item));
   }
 
@@ -332,6 +333,20 @@ class SettlementLettersTests {
   }
 
   @Test
+  @DisplayName("F-45: a letter whose stored file is gone answers 404 instead of an error page")
+  void missingFile() throws Exception {
+    createAll(PERIOD);
+    String path =
+        jdbc.queryForObject("SELECT pdf_path FROM party_settlement WHERE id = 9971", String.class);
+    java.nio.file.Files.delete(volume.resolve(path));
+
+    mvc.perform(get("/settlements/{id}/letters/{lease}.pdf", PERIOD, MIETER4).with(CLERK))
+        .andExpect(status().isNotFound());
+    mvc.perform(get("/settlements/{id}/letters.zip", PERIOD).with(CLERK))
+        .andExpect(status().isNotFound());
+  }
+
+  @Test
   @DisplayName("F-46: letters carry the release number, are kept, and a new release gets version 2")
   void versions() throws Exception {
     createAll(PERIOD);
@@ -347,12 +362,17 @@ class SettlementLettersTests {
     mvc.perform(post("/settlements/{id}/letters", PERIOD).with(CLERK).with(csrf()))
         .andExpect(flash().attribute("success", "Alle Schreiben sind bereits erstellt."));
 
-    // reopened and released again (release No. 2)
+    // reopened, recalculated and released again (release No. 2): the reopen deletes the party
+    // results, so the recalculated ones carry no letter yet; the version-1 file stays in the volume
     jdbc.update("UPDATE settlement_period SET release_number = 2 WHERE id = ?", PERIOD);
+    jdbc.update(
+        "UPDATE party_settlement SET pdf_path = NULL, letter_version = NULL"
+            + " WHERE settlement_period_id = ?",
+        PERIOD);
     entityManager.flush();
     entityManager.clear();
     mvc.perform(get("/settlements/{id}/letters", PERIOD).with(CLERK))
-        .andExpect(content().string(containsString("veraltet (Version 1)")));
+        .andExpect(content().string(containsString("noch nicht erstellt")));
     mvc.perform(post("/settlements/{id}/letters/{lease}", PERIOD, MIETER4).with(CLERK).with(csrf()))
         .andExpect(flash().attribute("success", "Schreiben erstellt."));
     entityManager.flush();

@@ -61,10 +61,9 @@ class LetterComposer {
       new EnumMap<>(
           Map.of(
               AllocationMethod.NHN, "Wohn- bzw. Nutzfläche × Anteil × Tage der Nutzung",
-              AllocationMethod.MSE,
-                  "Mischschlüssel Fläche/Personen: (Fläche ÷ 15, aufgerundet, + Personen) × Tage",
+              AllocationMethod.MSE, "(Fläche ÷ 15, aufgerundet, + Personen) × Tage",
               AllocationMethod.PNZ, "Personen im Haushalt × Tage der Nutzung",
-              AllocationMethod.AWE, "Wohneinheiten × Anteil × Tage der Nutzung",
+              AllocationMethod.AWE, "Wohneinheiten (nur Wohnungen) × Anteil × Tage der Nutzung",
               AllocationMethod.AGT, "Wohnfläche × Anteil × Gradtage des Nutzungszeitraums",
               AllocationMethod.WVZ, "gemessener Verbrauch laut Wärmeverbrauchszähler",
               AllocationMethod.FEST, "fest vereinbarter Anteil"));

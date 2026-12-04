@@ -74,7 +74,15 @@ class SettlementLetterServiceImpl implements SettlementLetterService {
     PeriodData data = composer.periodData(period);
     return partySettlements.findBySettlementPeriodIdOrderByLeaseIdAsc(periodId).stream()
         .map(p -> {
-          PartyHeader header = composer.header(data, p);
+          PartyHeader header;
+          try {
+            header = composer.header(data, p);
+          } catch (BusinessException e) {
+            // one broken party must not hide the others; creating its letter shows the reason
+            header =
+                new PartyHeader(
+                    composer.leaseNumber(p.getLeaseId()), "Mietpartei nicht ermittelbar", "–");
+          }
           return new SettlementLetterStatus(
               p.getLeaseId(),
               header.leaseNumber(),
