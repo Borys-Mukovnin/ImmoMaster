@@ -123,7 +123,6 @@ class PeriodResetListenerTests {
     setCalculated();
     tx.executeWithoutResult(s -> events.publishEvent(new RentalUnitChangedEvent(-1, propertyId)));
     await().atMost(Duration.ofSeconds(10)).until(() -> status() == SettlementStatus.OPEN);
-    assertThat(status()).isEqualTo(SettlementStatus.OPEN);
   }
 
   @Test

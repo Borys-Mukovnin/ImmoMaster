@@ -237,6 +237,7 @@ class PeriodResetTests {
     assertThat(reset.masterDataChanged(propertyId)).isEqualTo(2);
 
     assertThat(statusOf(y2024)).isEqualTo(SettlementStatus.OPEN);
+    assertThat(hasResults(y2024)).isFalse();
     assertThat(statusOf(y2025)).isEqualTo(SettlementStatus.OPEN);
     assertThat(hasResults(y2025)).isFalse();
     assertThat(statusOf(released)).isEqualTo(SettlementStatus.RELEASED);
