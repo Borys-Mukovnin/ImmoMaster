@@ -66,6 +66,8 @@
       <input type="hidden" name="version" th:value="${period.version}">
       <button type="submit" class="btn btn-primary" th:disabled="${!canRelease}">Freigeben</button>
     </form>
+    <a class="btn btn-primary ms-auto" th:if="${locked}"
+       th:href="@{/settlements/{id}/letters(id=${period.id})}">Weiter zu den Schreiben ›</a>
   </div>
 </th:block>
 </body>

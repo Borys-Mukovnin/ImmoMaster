@@ -292,7 +292,7 @@ class SettlementWizardPagesTests {
   }
 
   @Test
-  @DisplayName("UC-10: step 6 is shown but not linked yet; steps 1 to 5 are")
+  @DisplayName("UC-10: all 6 steps are linked")
   void progressBar() throws Exception {
     long id = period();
     mvc.perform(get("/settlements/{id}/consumption", id).with(CLERK))
@@ -305,7 +305,8 @@ class SettlementWizardPagesTests {
                         containsString("aria-current=\"step\">3 Verbrauch"),
                         containsString(">4 Berechnen</a>"),
                         containsString(">5 Freigeben</a>"),
-                        containsString("aria-disabled=\"true\">6 Schreiben"))));
+                        containsString("href=\"/settlements/" + id + "/letters\""),
+                        containsString(">6 Schreiben</a>"))));
   }
 
   @Test

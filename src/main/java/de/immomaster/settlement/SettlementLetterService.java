@@ -1,0 +1,65 @@
+package de.immomaster.settlement;
+
+import java.util.List;
+
+/**
+ * Settlement letters (Abrechnungsschreiben, F-45) of a released period: created once per release
+ * and party, kept in the PDF volume and versioned with the release number (F-46).
+ */
+public interface SettlementLetterService {
+
+  /**
+   * Returns the parties of a released or closed period with the state of their letter (UC-10 step
+   * 6).
+   *
+   * @param periodId the period
+   * @return one entry per party, ordered by lease; empty if the period is not released
+   */
+  List<SettlementLetterStatus> letters(long periodId);
+
+  /**
+   * Creates the missing letters of all parties of a period (batch run, F-45). Parties that already
+   * have the letter of the current release keep it: a letter is never overwritten.
+   *
+   * @param periodId the period
+   * @return the number of letters created
+   * @throws de.immomaster.common.error.BusinessException with a German message if the period does
+   *     not exist, is not released, or a letter cannot be written (e.g. no bank account for an
+   *     amount due)
+   */
+  int createLetters(long periodId);
+
+  /**
+   * Creates the letter of one party if the current release has none yet (single run, F-45).
+   *
+   * @param periodId the period
+   * @param leaseId the party's lease
+   * @return true if a letter was created, false if it already existed
+   * @throws de.immomaster.common.error.BusinessException with a German message if the period is not
+   *     released, the lease is not settled in it, or the letter cannot be written
+   */
+  boolean createLetter(long periodId, long leaseId);
+
+  /**
+   * Loads the stored letter of one party and logs the download in the audit log (F-81).
+   *
+   * @param periodId the period
+   * @param leaseId the party's lease
+   * @param actor login of the downloading user
+   * @return the letter
+   * @throws de.immomaster.common.error.BusinessException with a German message if no letter exists
+   *     for the current release
+   */
+  SettlementLetter download(long periodId, long leaseId, String actor);
+
+  /**
+   * Loads all stored letters of the current release of a period and logs the download (F-81).
+   *
+   * @param periodId the period
+   * @param actor login of the downloading user
+   * @return the letters, ordered by lease
+   * @throws de.immomaster.common.error.BusinessException with a German message if the period has no
+   *     letters of its current release
+   */
+  List<SettlementLetter> downloadAll(long periodId, String actor);
+}

@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<!--/*
+  Settlement wizard step 6 "Schreiben" (UC-10, F-45): the parties of a released period with their letters, creating
+  them for all parties (batch run) or one party, and downloading them as PDF or ZIP (S-03). Letters carry the release
+  number as version (F-46). Management only downloads.
+*/-->
+<html lang="de" xmlns:th="http://www.thymeleaf.org"
+      xmlns:sec="http://www.thymeleaf.org/extras/spring-security"
+      th:replace="~{layout/main :: page(|Abrechnung ${period.year} · Schreiben|, 'settlements',
+                  ~{settlement/wizard :: crumbs('Schreiben')}, ~{}, ~{::content})}">
+<body>
+<th:block th:fragment="content">
+  <div th:replace="~{settlement/wizard :: frame('Schreiben')}"></div>
+
+  <p class="alert alert-info" th:unless="${released}">Schreiben gibt es erst nach der Freigabe der Abrechnung.
+    Bitte zuerst in Schritt 5 freigeben.</p>
+
+  <th:block th:if="${released}">
+    <p th:text="|Die Schreiben tragen die Version ${period.releaseNumber} (Freigabe Nr. ${period.releaseNumber}).
+       Ein erstelltes Schreiben wird nicht mehr verändert.|">Die Schreiben tragen die Version 1.</p>
+
+    <table class="table table-striped app-table">
+      <caption class="visually-hidden">Schreiben je Mietpartei</caption>
+      <thead><tr>
+        <th scope="col">Mietpartei</th><th scope="col">Vertrag</th><th scope="col">Einheit</th>
+        <th scope="col" class="text-end">Ergebnis</th><th scope="col">Schreiben</th>
+        <th scope="col"><span class="visually-hidden">Aktionen</span></th>
+      </tr></thead>
+      <tbody>
+      <tr th:each="r : ${rows}">
+        <td th:text="${r.recipient}">Herr Max Mieter4</td>
+        <td th:text="${r.leaseNumber}">V-2025-783</td>
+        <td th:text="${r.units}">EG_R</td>
+        <td class="text-end" th:classappend="${r.additionalPayment} ? 'text-danger' : 'text-success'"
+            th:text="${r.result}">Guthaben 348,88 €</td>
+        <td th:text="${r.letter}">Version 1</td>
+        <td class="text-end">
+          <a th:if="${r.current}" th:href="@{/settlements/{id}/letters/{lease}.pdf(id=${period.id}, lease=${r.leaseId})}">PDF</a>
+          <form method="post" class="d-inline" th:unless="${r.current}"
+                th:action="@{/settlements/{id}/letters/{lease}(id=${period.id}, lease=${r.leaseId})}"
+                sec:authorize="hasAnyRole('ADMIN','CLERK')">
+            <button type="submit" class="btn btn-sm btn-outline-primary">Erstellen</button>
+          </form>
+        </td>
+      </tr>
+      <tr th:if="${rows.isEmpty()}"><td colspan="6">Keine Mietparteien abgerechnet.</td></tr>
+      </tbody>
+    </table>
+  </th:block>
+
+  <div class="d-flex flex-wrap gap-2 mt-3">
+    <a class="btn btn-outline-primary" th:href="@{/settlements/{id}/release(id=${period.id})}">‹ Zurück</a>
+    <a class="btn btn-outline-primary" th:if="${anyLetter}"
+       th:href="@{/settlements/{id}/letters.zip(id=${period.id})}">Alle Schreiben (ZIP)</a>
+    <form method="post" class="ms-auto" th:action="@{/settlements/{id}/letters(id=${period.id})}"
+          th:if="${released and missing > 0}" sec:authorize="hasAnyRole('ADMIN','CLERK')">
+      <button type="submit" class="btn btn-primary" th:text="|Alle Schreiben erstellen (${missing})|">Alle Schreiben erstellen (5)</button>
+    </form>
+  </div>
+</th:block>
+</body>
+</html>

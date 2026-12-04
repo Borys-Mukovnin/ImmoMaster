@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<!--/*
+  Settlement letter (Abrechnungsschreiben, F-45, E-19) in the DIN 5008 frame of document/letter.html.
+  Page 1: cover letter with facts and result text. Page 2: allocation table by cost group ("Ihr Anteil in x von
+  365/366 Tagen"), key explanations, heating and CO2 statement. Model: see LetterComposer.model.
+*/-->
+<html lang="de" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{document/letter :: letter(${subject}, ${sender}, ${recipient}, ~{::info}, ~{::style}, ~{::content})}">
+<head>
+  <style>
+    table.facts { border-collapse: collapse; margin: 4mm 0 5mm; }
+    table.facts td { padding: 0 8mm 1.2mm 0; vertical-align: top; }
+    table.facts td.number { text-align: right; padding-right: 0; }
+    p.result { font-weight: bold; font-size: 11pt; margin: 0 0 3mm; }
+    p.signatory { margin-top: 12mm; }
+    table.data td.key { white-space: nowrap; }
+    table.statement { border-collapse: collapse; font-size: 8.5pt; margin: 0 0 3mm; }
+    table.statement td { padding: 0 8mm 0.8mm 0; }
+  </style>
+</head>
+<body>
+<th:block th:fragment="info">
+  <tr th:each="r : ${info}"><td th:text="${r.label}">Datum</td><td th:text="${r.value}">04.12.2026</td></tr>
+</th:block>
+<th:block th:fragment="content">
+  <p th:text="${salutation}">Sehr geehrter Herr Mieter4,</p>
+  <p th:text="${intro}">anbei erhalten Sie die Abrechnung der Betriebskosten für den Zeitraum 01.01.–31.12.2025.</p>
+
+  <table class="facts keep"><tbody>
+    <tr th:each="f : ${facts}"><td th:text="${f.label}">Ihr Kostenanteil</td><td th:text="${f.value}">2.411,12 €</td></tr>
+  </tbody></table>
+
+  <p class="result" th:text="|${resultLabel} ${resultAmount}|">Guthaben 348,88 €</p>
+  <p th:text="${resultText}">Das Ergebnis Ihrer Abrechnung: Guthaben 348,88 €.</p>
+  <p th:text="${closing}">Bei Fragen sprechen Sie uns bitte an.</p>
+  <p>Mit freundlichen Grüßen</p>
+  <p class="signatory" th:if="${signatory != null}" th:text="${signatory}">S. Muster</p>
+
+  <div class="new-page">
+    <h2>Aufteilung der Kosten</h2>
+    <table class="data">
+      <thead><tr>
+        <th>Kostenposition</th><th>Schlüssel</th><th class="number">Gesamtkosten</th>
+        <th class="number">Gesamteinheiten</th><th class="number">Ihre Einheiten</th>
+        <th class="number" th:text="${shareTitle}">Ihr Anteil in 365 von 365 Tagen</th>
+      </tr></thead>
+      <tbody>
+      <th:block th:each="g : ${groups}">
+        <tr class="group"><td colspan="6" th:text="${g.name}">Öffentliche Lasten</td></tr>
+        <tr th:each="l : ${g.lines}">
+          <td th:text="${l.name}">Grundsteuer</td>
+          <td class="key" th:text="${l.key}">NHN</td>
+          <td class="number" th:text="${l.totalAmount}">1.000,00 €</td>
+          <td class="number" th:text="${l.totalUnits}">100.375,00</td>
+          <td class="number" th:text="${l.partyUnits}">28.835,00</td>
+          <td class="number" th:text="${l.share}">287,28 €</td>
+        </tr>
+      </th:block>
+      <tr class="total"><td colspan="5">Ihr Kostenanteil</td><td class="number" th:text="${totalShare}">2.411,12 €</td></tr>
+      </tbody>
+    </table>
+    <p class="small">Die Anteile je Position sind auf Cent gerundet; maßgeblich ist der Kostenanteil, der aus den ungerundeten
+      Anteilen gebildet wird.</p>
+
+    <div class="keep" th:unless="${keys.isEmpty()}">
+      <h2>Erläuterung der Schlüssel</h2>
+      <table class="statement"><tbody>
+        <tr th:each="k : ${keys}"><td th:text="${k.label}">NHN</td><td th:text="${k.value}">Wohnfläche</td></tr>
+      </tbody></table>
+    </div>
+
+    <div class="keep" th:if="${heating != null}">
+      <h2>Heizkostenabrechnung</h2>
+      <table class="statement"><tbody>
+        <tr th:each="r : ${heating}"><td th:text="${r.label}">Heizkosten gesamt</td><td class="number" th:text="${r.value}">2.689,53 €</td></tr>
+      </tbody></table>
+    </div>
+
+    <div class="keep" th:if="${co2 != null}">
+      <h2>CO2-Kosten nach dem Kohlendioxidkostenaufteilungsgesetz</h2>
+      <table class="statement"><tbody>
+        <tr th:each="r : ${co2}"><td th:text="${r.label}">Anteil Vermieter</td><td class="number" th:text="${r.value}">120,00 €</td></tr>
+      </tbody></table>
+      <p class="small">Den Anteil des Vermieters tragen nicht Sie; er ist in Ihrem Kostenanteil nicht enthalten.</p>
+    </div>
+  </div>
+</th:block>
+</body>
+</html>

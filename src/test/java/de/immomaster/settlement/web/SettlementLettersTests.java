@@ -1,0 +1,494 @@
+package de.immomaster.settlement.web;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.allOf;
+import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.not;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.when;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.flash;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import de.immomaster.TestcontainersConfiguration;
+import de.immomaster.common.Money;
+import de.immomaster.common.audit.AuditEvent;
+import de.immomaster.costs.AllocationMethod;
+import de.immomaster.costs.Co2CostSplit;
+import de.immomaster.costs.CostItemSummary;
+import de.immomaster.costs.CostService;
+import de.immomaster.costs.HeatingCostSplit;
+import de.immomaster.masterdata.Address;
+import de.immomaster.masterdata.PropertyData;
+import de.immomaster.masterdata.PropertyDetails;
+import de.immomaster.masterdata.PropertyService;
+import de.immomaster.masterdata.PropertySummary;
+import de.immomaster.settlement.SettlementDeadlineService;
+import jakarta.persistence.EntityManager;
+import java.io.ByteArrayInputStream;
+import java.math.BigDecimal;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+import java.util.stream.IntStream;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipInputStream;
+import org.apache.pdfbox.Loader;
+import org.apache.pdfbox.text.PDFTextStripper;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.context.annotation.Import;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.test.context.support.WithMockUser;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.context.event.ApplicationEvents;
+import org.springframework.test.context.event.RecordApplicationEvents;
+import org.springframework.test.context.jdbc.Sql;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.RequestPostProcessor;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * F-45: settlement letters of a released period, wizard step 6 (UC-10). Results, leases and persons
+ * come from {@code settlement/letters.sql}; cost data and the property (encrypted IBAN) are mocked.
+ */
+@SpringBootTest
+@AutoConfigureMockMvc
+@Import(TestcontainersConfiguration.class)
+@Transactional
+@Sql("/settlement/letters.sql")
+@RecordApplicationEvents
+@WithMockUser(roles = "CLERK")
+class SettlementLettersTests {
+
+  private static final RequestPostProcessor CLERK = user("sb1").roles("CLERK");
+  private static final RequestPostProcessor MANAGEMENT = user("gf").roles("MANAGEMENT");
+  private static final long PROPERTY = 9901;
+  private static final long LEAP_PROPERTY = 9902;
+  private static final long PERIOD = 9981;
+  private static final long LEAP_PERIOD = 9982;
+  private static final long MIETER4 = 9931;
+  private static final long MIETER15 = 9932;
+  private static final long MIETER10 = 9933;
+  private static final long MIETER20 = 9934;
+  private static final String IBAN = "DE02120300000000202051";
+
+  /** The 17 cost items of the reference letter (T-13); with heating and CO2 there are 19. */
+  private static final List<String> ITEMS =
+      List.of(
+          "Grundsteuer",
+          "Wasserversorgung",
+          "Entwässerung",
+          "Heizung Wartung",
+          "Warmwasser Wartung",
+          "Verbundene Anlagen",
+          "Aufzug",
+          "Straßenreinigung",
+          "Müllbeseitigung",
+          "Gebäudereinigung",
+          "Gartenpflege",
+          "Beleuchtung",
+          "Schornsteinreinigung",
+          "Sach- und Haftpflichtversicherung",
+          "Hauswart",
+          "Gemeinschaftsantenne",
+          "Wascheinrichtungen");
+
+  @TempDir static Path volume;
+
+  @DynamicPropertySource
+  static void storage(DynamicPropertyRegistry registry) {
+    registry.add("immomaster.document.storage-root", () -> volume.toString());
+  }
+
+  @Autowired MockMvc mvc;
+  @Autowired JdbcTemplate jdbc;
+  @Autowired EntityManager entityManager;
+  @Autowired ApplicationEvents events;
+
+  @MockitoBean CostService costs;
+  @MockitoBean PropertyService properties;
+  @MockitoBean SettlementDeadlineService deadlines;
+
+  @BeforeEach
+  void setUp() {
+    property(PROPERTY, "Fachinformatikerstraße 31", "Fachinformatikerstraße", "31", IBAN);
+    property(LEAP_PROPERTY, "Schaltjahrhaus", "Teststraße", "99", IBAN);
+    List<CostItemSummary> items = new ArrayList<>();
+    IntStream.rangeClosed(1, 17)
+        .forEach(n ->
+            items.add(
+                new CostItemSummary(
+                    9950 + n,
+                    PROPERTY,
+                    2025,
+                    n,
+                    ITEMS.get(n - 1),
+                    n,
+                    true,
+                    false,
+                    ITEMS.get(n - 1),
+                    n <= 3 ? "Öffentliche Lasten und Wasser" : null,
+                    null,
+                    null,
+                    n == 2 ? "MSE" : "NHN",
+                    n == 2 ? "Mischschlüssel Fläche/Personen" : "Wohnfläche",
+                    n == 2 ? AllocationMethod.MSE : AllocationMethod.NHN,
+                    BigDecimal.ONE,
+                    1,
+                    Money.of("500.00"))));
+    when(costs.costItems(PROPERTY, 2025)).thenReturn(items);
+    when(costs.heatingCostSplit(PROPERTY, 2025))
+        .thenReturn(
+            Optional.of(
+                HeatingCostSplit.of(
+                    PROPERTY,
+                    2025,
+                    Money.of("2000.00"),
+                    Money.of("689.53"),
+                    BigDecimal.valueOf(70),
+                    AllocationMethod.NHN)));
+    when(costs.co2CostSplit(PROPERTY, 2025))
+        .thenReturn(
+            Optional.of(
+                Co2CostSplit.of(
+                    PROPERTY,
+                    2025,
+                    Money.of("200.00"),
+                    new BigDecimal("4500"),
+                    new BigDecimal("28.4"),
+                    BigDecimal.valueOf(40))));
+    when(costs.costItems(LEAP_PROPERTY, 2028))
+        .thenReturn(
+            List.of(
+                new CostItemSummary(
+                    9968,
+                    LEAP_PROPERTY,
+                    2028,
+                    1,
+                    "Grundsteuer",
+                    1,
+                    true,
+                    false,
+                    "Grundsteuer",
+                    null,
+                    null,
+                    null,
+                    "NHN",
+                    "Wohnfläche",
+                    AllocationMethod.NHN,
+                    BigDecimal.ONE,
+                    1,
+                    Money.of("500.00"))));
+    when(deadlines.deadlines(anyLong(), org.mockito.ArgumentMatchers.any())).thenReturn(List.of());
+  }
+
+  private void property(long id, String name, String street, String number, String iban) {
+    PropertyData data =
+        new PropertyData(
+            "L-" + id,
+            name,
+            street,
+            number,
+            "42651",
+            "Solingen",
+            "Muster Immobilien GmbH",
+            "Hausverwaltung Muster, Musterweg 1, 42651 Solingen",
+            "Sabine Muster",
+            iban,
+            iban == null ? null : "GENODEF1S08",
+            "Testbank",
+            null,
+            null,
+            BigDecimal.valueOf(70),
+            null);
+    when(properties.findDetails(id))
+        .thenReturn(Optional.of(new PropertyDetails(id, data, true, 0)));
+    when(properties.findById(id))
+        .thenReturn(
+            Optional.of(
+                new PropertySummary(
+                    id, name, new Address(street, number, "42651", "Solingen"), true)));
+  }
+
+  private void createAll(long period) throws Exception {
+    mvc.perform(post("/settlements/{id}/letters", period).with(CLERK).with(csrf()))
+        .andExpect(status().is3xxRedirection())
+        .andExpect(flash().attributeExists("success"));
+    entityManager.flush();
+    entityManager.clear();
+  }
+
+  private String letterText(long period, long lease) throws Exception {
+    byte[] pdf =
+        mvc.perform(get("/settlements/{id}/letters/{lease}.pdf", period, lease).with(CLERK))
+            .andExpect(status().isOk())
+            .andReturn()
+            .getResponse()
+            .getContentAsByteArray();
+    try (var document = Loader.loadPDF(pdf)) {
+      assertThat(document.getNumberOfPages()).isGreaterThanOrEqualTo(2);
+      return new PDFTextStripper().getText(document).replaceAll("\\s+", " ");
+    }
+  }
+
+  @Test
+  @DisplayName(
+      "T-13: letter of Mieter4 with subject, salutation, facts, credit and all 19 positions")
+  void referenceLetterMieter4() throws Exception {
+    createAll(PERIOD);
+
+    String text = letterText(PERIOD, MIETER4);
+
+    assertThat(text)
+        .contains(
+            "Betriebskostenabrechnung 2025 – Fachinformatikerstraße 31, EG_R",
+            "Sehr geehrter Herr Mieter4,",
+            "Hausverwaltung Muster, Musterweg 1, 42651 Solingen",
+            "EG_R (79 m²)",
+            "01.01.–31.12.2025 (365 Tage)",
+            "2.411,12 €",
+            "2.760,00 €",
+            "Guthaben 348,88 €",
+            "Wir überweisen Ihnen den Betrag",
+            "V-2024-004",
+            "Sabine Muster",
+            "Ihr Anteil in 365 von 365 Tagen",
+            "Öffentliche Lasten und Wasser",
+            "Grundkosten (30 %)",
+            "Verbrauchskosten (70 %)",
+            "CO2 Grundanteil (30 %)",
+            "CO2 Verbrauchsanteil (70 %)",
+            "Erläuterung der Schlüssel",
+            "Mischschlüssel Fläche/Personen: (Fläche ÷ 15, aufgerundet, + Personen) × Tage",
+            "Wärmeverbrauchszähler",
+            "Heizkostenabrechnung",
+            "Heizkosten gesamt 2.689,53 €",
+            "Anteil Vermieter (40 %) 80,00 €",
+            "Anteil Mieter (60 %) 120,00 €")
+        .doesNotContain("{", "}", "Personen: Mischschlüssel");
+    assertThat(ITEMS).allSatisfy(item -> assertThat(text).contains(item));
+  }
+
+  @Test
+  @DisplayName("T-13: Mieter15 gets the usage period 01.08.–31.12.2025 (153 days) automatically")
+  void referenceLetterMieter15() throws Exception {
+    createAll(PERIOD);
+
+    assertThat(letterText(PERIOD, MIETER15))
+        .contains(
+            "Sehr geehrter Herr Mieter15,",
+            "Betriebskostenabrechnung 2025 – Fachinformatikerstraße 31, EG_L",
+            "01.08.–31.12.2025 (153 Tage)",
+            "Ihr Anteil in 153 von 365 Tagen",
+            "Guthaben 203,05 €");
+  }
+
+  @Test
+  @DisplayName("T-14: an amount due names 100,00 € with IBAN and BIC of the rent account")
+  void amountDue() throws Exception {
+    createAll(PERIOD);
+
+    assertThat(letterText(PERIOD, MIETER10))
+        .contains(
+            "Sehr geehrte Frau Mieter10,",
+            "Nachzahlung 100,00 €",
+            "IBAN DE02 1203 0000 0000 2020 51",
+            "BIC GENODEF1S08",
+            "Vertragsnummer V-2024-010");
+  }
+
+  @Test
+  @DisplayName("T-14: without a bank account the batch run stops with a German message")
+  void amountDueWithoutBankAccount() throws Exception {
+    property(PROPERTY, "Fachinformatikerstraße 31", "Fachinformatikerstraße", "31", null);
+
+    mvc.perform(post("/settlements/{id}/letters", PERIOD).with(CLERK).with(csrf()))
+        .andExpect(
+            flash()
+                .attribute(
+                    "error", containsString("keine vollständige Bankverbindung des Mietkontos")));
+  }
+
+  @Test
+  @DisplayName("T-29: in a leap year the column title reads \"Ihr Anteil in 366 von 366 Tagen\"")
+  void leapYear() throws Exception {
+    createAll(LEAP_PERIOD);
+
+    assertThat(letterText(LEAP_PERIOD, MIETER20))
+        .contains("Ihr Anteil in 366 von 366 Tagen", "01.01.–31.12.2028 (366 Tage)");
+  }
+
+  @Test
+  @DisplayName("F-45: a letter whose stored file is gone answers 404 instead of an error page")
+  void missingFile() throws Exception {
+    createAll(PERIOD);
+    String path =
+        jdbc.queryForObject("SELECT pdf_path FROM party_settlement WHERE id = 9971", String.class);
+    java.nio.file.Files.delete(volume.resolve(path));
+
+    mvc.perform(get("/settlements/{id}/letters/{lease}.pdf", PERIOD, MIETER4).with(CLERK))
+        .andExpect(status().isNotFound());
+    mvc.perform(get("/settlements/{id}/letters.zip", PERIOD).with(CLERK))
+        .andExpect(status().isNotFound());
+  }
+
+  @Test
+  @DisplayName("F-46: letters carry the release number, are kept, and a new release gets version 2")
+  void versions() throws Exception {
+    createAll(PERIOD);
+    String firstPath =
+        jdbc.queryForObject("SELECT pdf_path FROM party_settlement WHERE id = 9971", String.class);
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT letter_version FROM party_settlement WHERE id = 9971", Integer.class))
+        .isEqualTo(1);
+    assertThat(firstPath).startsWith("settlement/9981/9931/").doesNotContain("Mieter");
+
+    // a second batch run creates nothing: a letter is never overwritten
+    mvc.perform(post("/settlements/{id}/letters", PERIOD).with(CLERK).with(csrf()))
+        .andExpect(flash().attribute("success", "Alle Schreiben sind bereits erstellt."));
+
+    // reopened, recalculated and released again (release No. 2): the reopen deletes the party
+    // results, so the recalculated ones carry no letter yet; the version-1 file stays in the volume
+    jdbc.update("UPDATE settlement_period SET release_number = 2 WHERE id = ?", PERIOD);
+    jdbc.update(
+        "UPDATE party_settlement SET pdf_path = NULL, letter_version = NULL"
+            + " WHERE settlement_period_id = ?",
+        PERIOD);
+    entityManager.flush();
+    entityManager.clear();
+    mvc.perform(get("/settlements/{id}/letters", PERIOD).with(CLERK))
+        .andExpect(content().string(containsString("noch nicht erstellt")));
+    mvc.perform(post("/settlements/{id}/letters/{lease}", PERIOD, MIETER4).with(CLERK).with(csrf()))
+        .andExpect(flash().attribute("success", "Schreiben erstellt."));
+    entityManager.flush();
+    entityManager.clear();
+
+    String secondPath =
+        jdbc.queryForObject("SELECT pdf_path FROM party_settlement WHERE id = 9971", String.class);
+    assertThat(secondPath).isNotEqualTo(firstPath);
+    assertThat(volume.resolve(firstPath)).exists();
+    assertThat(letterText(PERIOD, MIETER4)).contains("Version 2");
+  }
+
+  @Test
+  @DisplayName(
+      "F-45: step 6 lists the parties; the batch run creates all letters, ZIP has them all")
+  void batchAndZip() throws Exception {
+    mvc.perform(get("/settlements/{id}/letters", PERIOD).with(CLERK))
+        .andExpect(status().isOk())
+        .andExpect(
+            content()
+                .string(
+                    allOf(
+                        containsString("Betriebskostenabrechnung 2025 – Schreiben"),
+                        containsString("aria-current=\"step\">6 Schreiben"),
+                        containsString("Herr Max Mieter4"),
+                        containsString("V-2024-004"),
+                        containsString("noch nicht erstellt"),
+                        containsString("Nachzahlung 100,00 €"),
+                        containsString("Alle Schreiben erstellen (3)"))));
+
+    createAll(PERIOD);
+
+    byte[] zip =
+        mvc.perform(get("/settlements/{id}/letters.zip", PERIOD).with(CLERK))
+            .andExpect(status().isOk())
+            .andReturn()
+            .getResponse()
+            .getContentAsByteArray();
+    List<String> names = new ArrayList<>();
+    try (var in = new ZipInputStream(new ByteArrayInputStream(zip))) {
+      for (ZipEntry e = in.getNextEntry(); e != null; e = in.getNextEntry()) {
+        names.add(e.getName());
+      }
+    }
+    assertThat(names)
+        .containsExactly(
+            "Betriebskostenabrechnung 2025 V-2024-004 V1.pdf",
+            "Betriebskostenabrechnung 2025 V-2025-015 V1.pdf",
+            "Betriebskostenabrechnung 2025 V-2024-010 V1.pdf");
+  }
+
+  @Test
+  @DisplayName("F-45, 3.3.1: management downloads existing letters but cannot create them")
+  void managementReadOnly() throws Exception {
+    mvc.perform(post("/settlements/{id}/letters", PERIOD).with(MANAGEMENT).with(csrf()))
+        .andExpect(status().isForbidden());
+    mvc.perform(
+            post("/settlements/{id}/letters/{lease}", PERIOD, MIETER4)
+                .with(MANAGEMENT)
+                .with(csrf()))
+        .andExpect(status().isForbidden());
+    mvc.perform(get("/settlements/{id}/letters/{lease}.pdf", PERIOD, MIETER4).with(MANAGEMENT))
+        .andExpect(status().isNotFound());
+
+    createAll(PERIOD);
+
+    mvc.perform(get("/settlements/{id}/letters", PERIOD).with(MANAGEMENT))
+        .andExpect(
+            content()
+                .string(
+                    allOf(
+                        containsString("Version 1"),
+                        containsString("Alle Schreiben (ZIP)"),
+                        not(containsString(">Erstellen<")),
+                        not(containsString("Alle Schreiben erstellen")))));
+    mvc.perform(get("/settlements/{id}/letters/{lease}.pdf", PERIOD, MIETER4).with(MANAGEMENT))
+        .andExpect(status().isOk());
+  }
+
+  @Test
+  @DisplayName("F-45: letters exist only after the release")
+  void notReleased() throws Exception {
+    jdbc.update("UPDATE settlement_period SET status = 'CALCULATED' WHERE id = ?", LEAP_PERIOD);
+    entityManager.flush();
+    entityManager.clear();
+
+    mvc.perform(get("/settlements/{id}/letters", LEAP_PERIOD).with(CLERK))
+        .andExpect(content().string(containsString("erst nach der Freigabe")));
+    mvc.perform(post("/settlements/{id}/letters", LEAP_PERIOD).with(CLERK).with(csrf()))
+        .andExpect(flash().attribute("error", containsString("erst nach der Freigabe")));
+  }
+
+  @Test
+  @DisplayName("F-81: creating and downloading letters is logged with user and period")
+  void audited() throws Exception {
+    createAll(PERIOD);
+    letterText(PERIOD, MIETER4);
+
+    assertThat(events.stream(AuditEvent.class).map(AuditEvent::action))
+        .containsExactly("SETTLEMENT_LETTERS_CREATED", "EXPORT_CREATED");
+    assertThat(events.stream(AuditEvent.class))
+        .allSatisfy(e -> {
+          assertThat(e.objectId()).isEqualTo(Long.toString(PERIOD));
+          assertThat(e.actor()).isEqualTo("sb1");
+        });
+  }
+
+  @Test
+  @DisplayName("UC-10: step 5 links to step 6 once the period is released")
+  void releasePageLinksToLetters() throws Exception {
+    when(costs.costItems(anyLong(), anyInt())).thenReturn(List.of());
+    mvc.perform(get("/settlements/{id}/release", PERIOD).with(CLERK))
+        .andExpect(
+            content()
+                .string(
+                    containsString(
+                        "href=\"/settlements/" + PERIOD + "/letters\">Weiter zu den Schreiben ›")));
+  }
+}
