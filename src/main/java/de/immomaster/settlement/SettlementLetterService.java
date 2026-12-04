@@ -6,9 +6,10 @@ import java.util.List;
  * Settlement letters (Abrechnungsschreiben, F-45) of a released period: created once per release
  * and party, kept in the PDF volume and versioned with the release number (F-46).
  *
- * <p>Once the deletion run anonymized the lease (F-82), its letters are the only place left with
- * the tenant's name and address. They are kept as a locked archive that only administrators can
- * open (spec 3.7, 3.3.1).
+ * <p>Once the deletion run anonymized the lease or one of the tenants named in a letter (F-82), the
+ * letter is the only place left with the name and address. Such letters are a locked archive that
+ * only administrators can open (spec 3.7, 3.3.1), even if another tenant of the lease is not
+ * anonymized yet.
  */
 public interface SettlementLetterService {
 
@@ -54,22 +55,22 @@ public interface SettlementLetterService {
    * @return the letter
    * @throws de.immomaster.common.error.BusinessException with a German message if no letter exists
    *     for the current release
-   * @throws org.springframework.security.access.AccessDeniedException if the lease is anonymized
-   *     and the user is not an administrator
+   * @throws org.springframework.security.access.AccessDeniedException if the letter is archived and
+   *     the user is not an administrator
    */
   SettlementLetter download(long periodId, long leaseId, String actor);
 
   /**
    * Loads all stored letters of the current release of a period and logs the download (F-81).
-   * Letters of anonymized leases are included for administrators only.
+   * Archived letters are included for administrators only.
    *
    * @param periodId the period
    * @param actor login of the downloading user
    * @return the letters, ordered by lease
    * @throws de.immomaster.common.error.BusinessException with a German message if the period has no
    *     letters of its current release
-   * @throws org.springframework.security.access.AccessDeniedException if all of them belong to
-   *     anonymized leases and the user is not an administrator
+   * @throws org.springframework.security.access.AccessDeniedException if all of them are archived
+   *     and the user is not an administrator
    */
   List<SettlementLetter> downloadAll(long periodId, String actor);
 

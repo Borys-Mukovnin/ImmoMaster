@@ -101,7 +101,7 @@ class SettlementLetterServiceImpl implements SettlementLetterService {
               p.getBalance(),
               p.getPdfPath() == null ? null : p.getLetterVersion(),
               isCurrent(p),
-              leases.isAnonymized(p.getLeaseId()));
+              isArchived(p));
         })
         .toList();
   }
@@ -263,18 +263,26 @@ class SettlementLetterServiceImpl implements SettlementLetterService {
         AuditEvent.of("EXPORT_CREATED", "SettlementLetter", periodId, actor).withDetails(details));
   }
 
-  /** Spec 3.7, 3.3.1: letters of anonymized leases are an archive for administrators only. */
+  /**
+   * Spec 3.7: letters of anonymized tenants are a locked archive. A shared lease is anonymized only
+   * with its last tenant, so the tenants count too, not only the lease.
+   */
+  private boolean isArchived(PartySettlement party) {
+    return leases.isAnonymized(party.getLeaseId()) || composer.namesAnonymizedPerson(party);
+  }
+
+  /** Only administrators may open the archive (3.3.1). */
   private boolean mayOpen(PartySettlement party) {
     Authentication user = SecurityContextHolder.getContext().getAuthentication();
     boolean admin =
         user != null
             && user.getAuthorities().stream()
                 .anyMatch(a -> Role.ADMIN.authority().equals(a.getAuthority()));
-    return admin || !leases.isAnonymized(party.getLeaseId());
+    return admin || !isArchived(party);
   }
 
   private static AccessDeniedException archived() {
-    return new AccessDeniedException("letters of anonymized leases are for administrators only");
+    return new AccessDeniedException("archived letters are for administrators only");
   }
 
   /** Whether the party has the letter of the period's current release (F-46). */

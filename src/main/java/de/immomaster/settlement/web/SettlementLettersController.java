@@ -37,7 +37,7 @@ import org.springframework.web.servlet.mvc.support.RedirectAttributes;
  * Settlement wizard step 6 "Schreiben" (UC-10, F-45): the parties of a released period with their
  * letters, creating them for all parties (batch) or one party, and downloading them as PDF or ZIP.
  * Once all letters exist the period can be closed as sent (F-40). Management can only download
- * letters that exist. Letters of anonymized leases are for administrators only (3.7).
+ * letters that exist. Letters of anonymized tenants are for administrators only (3.7).
  */
 @Controller
 @PreAuthorize("hasAnyRole('ADMIN', 'CLERK', 'MANAGEMENT')")
@@ -80,6 +80,7 @@ class SettlementLettersController {
     model.addAttribute("closed", period.status() == SettlementStatus.CLOSED);
     model.addAttribute("rows", rows);
     model.addAttribute("missing", rows.stream().filter(r -> !r.current()).count());
+    model.addAttribute("anyLocked", rows.stream().anyMatch(r -> r.current() && !r.downloadable()));
     model.addAttribute("anyLetter", rows.stream().anyMatch(Row::downloadable));
     return "settlement/letters";
   }
@@ -224,7 +225,7 @@ class SettlementLettersController {
       } else {
         state = "noch nicht erstellt";
       }
-      if (s.archived() && s.letterVersion() != null) {
+      if (s.archived() && s.current()) {
         state += ", im Archiv (nur Administrator)";
       }
       return new Row(

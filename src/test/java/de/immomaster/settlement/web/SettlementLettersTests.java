@@ -537,6 +537,42 @@ class SettlementLettersTests {
   }
 
   @Test
+  @DisplayName("F-82, 3.7: one anonymized tenant of a shared lease is enough to lock the letter")
+  void archivedLetterOfSharedLease() throws Exception {
+    long gone =
+        jdbc.queryForObject(
+            "INSERT INTO person (last_name) VALUES ('Mieter4b') RETURNING id", Long.class);
+    long leftBefore =
+        jdbc.queryForObject(
+            "INSERT INTO person (last_name, anonymized_on) VALUES ('Anonym', '2028-06-01')"
+                + " RETURNING id",
+            Long.class);
+    String party =
+        "INSERT INTO lease_party (lease_id, person_id, party_role, valid_from, valid_to)"
+            + " VALUES (?, ?, 'CO_TENANT', '2024-01-01', CAST(? AS DATE))";
+    jdbc.update(party, MIETER4, gone, null);
+    jdbc.update(party, MIETER15, leftBefore, "2024-12-31");
+    createAll(PERIOD);
+    entityManager.flush();
+    letterOfMieter4(CLERK).andExpect(status().isOk());
+
+    jdbc.update("UPDATE person SET anonymized_on = '2028-06-01' WHERE id = ?", gone);
+    entityManager.clear();
+
+    letterOfMieter4(CLERK).andExpect(status().isForbidden());
+    letterOfMieter4(ADMIN).andExpect(status().isOk());
+    assertThat(zipNames(CLERK))
+        .as("who left before the usage period is not named in the letter of Mieter15")
+        .containsExactly(
+            "Betriebskostenabrechnung 2025 V-2025-015 V1.pdf",
+            "Betriebskostenabrechnung 2025 V-2024-010 V1.pdf");
+    mvc.perform(get("/settlements/{id}/letters", PERIOD).with(CLERK))
+        .andExpect(content().string(containsString("Nur Administratoren können sie")));
+    mvc.perform(get("/settlements/{id}/letters", PERIOD).with(ADMIN))
+        .andExpect(content().string(not(containsString("Nur Administratoren können sie"))));
+  }
+
+  @Test
   @DisplayName("F-82, 3.7: if all leases are anonymized, only administrators get the ZIP")
   void archivedPeriod() throws Exception {
     createAll(PERIOD);
