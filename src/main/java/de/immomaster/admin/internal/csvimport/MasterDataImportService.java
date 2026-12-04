@@ -17,10 +17,12 @@ import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Function;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
@@ -529,8 +531,8 @@ public class MasterDataImportService {
     }
 
     /** The person numbers of {@code personen.csv}, lower case. */
-    java.util.Set<String> personNumbers() {
-      java.util.Set<String> numbers = new java.util.HashSet<>();
+    Set<String> personNumbers() {
+      Set<String> numbers = new HashSet<>();
       persons.stream()
           .filter(p -> p.data() != null && p.data().personNumber() != null)
           .forEach(p -> numbers.add(key(p.data().personNumber())));

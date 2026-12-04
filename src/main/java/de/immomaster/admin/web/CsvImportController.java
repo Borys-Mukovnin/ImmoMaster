@@ -8,6 +8,7 @@ import jakarta.servlet.http.HttpSession;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.security.Principal;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Controller;
@@ -73,6 +74,11 @@ class CsvImportController {
       model.addAttribute("result", result);
     } catch (BusinessException e) {
       model.addAttribute("error", e.getMessage());
+    } catch (OptimisticLockingFailureException | DataIntegrityViolationException e) {
+      model.addAttribute(
+          "error",
+          "Daten wurden während der Prüfung von jemand anderem geändert. Bitte die Dateien erneut"
+              + " prüfen.");
     }
     return VIEW;
   }
@@ -100,7 +106,8 @@ class CsvImportController {
       }
     } catch (BusinessException e) {
       model.addAttribute("error", e.getMessage() + " Es wurde nichts importiert.");
-    } catch (OptimisticLockingFailureException e) {
+    } catch (OptimisticLockingFailureException | DataIntegrityViolationException e) {
+      // e.g. a concurrent import created the same property code or person number
       model.addAttribute(
           "error",
           "Daten wurden während des Imports von jemand anderem geändert. Es wurde nichts"

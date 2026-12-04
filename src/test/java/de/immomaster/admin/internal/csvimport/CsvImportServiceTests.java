@@ -269,6 +269,38 @@ class CsvImportServiceTests {
   }
 
   @Test
+  @DisplayName("F-83, BR-09: household size is required, prepayments are reported in their column")
+  void conditionAmounts() {
+    String conditions =
+        CONDITION_HEADER
+            + "IMP-V1;01.01.2024;;650,00;;180,00;-90,00;\n"
+            + "IMP-V2;01.03.2024;1;50,00;IMPG1:20,00|IMPG1:5,00;10,00;;-1,00\n";
+
+    assertThat(texts(service.dryRun(files(LEASES, conditions))))
+        .containsExactly(
+            "konditionen.csv, Zeile 2, personen_haushalt: Pflichtfeld",
+            "konditionen.csv, Zeile 2, vz_heizkosten: Die Vorauszahlung darf nicht negativ sein.",
+            "konditionen.csv, Zeile 3, zusatzmiete: Die Einheit „IMPG1“ ist doppelt angegeben.",
+            "konditionen.csv, Zeile 3, vz_hausstrom_wasser: Die Vorauszahlung darf nicht negativ"
+                + " sein.");
+  }
+
+  @Test
+  @DisplayName("F-83, BR-02: a lease ending before its start is reported at its row")
+  void endBeforeStart() {
+    String leases =
+        LEASE_HEADER
+            + "IMP-V1;Wohnraum;01.01.2024;31.12.2023;3;IMP-P1|IMP-P2;IMPW1:1\n"
+            + "IMP-V2;Garage;01.03.2024;;1;IMP-P3;IMPG1\n";
+
+    CsvImportResult result = service.dryRun(files(leases, CONDITIONS));
+
+    assertThat(result.errors())
+        .extracting(ImportError::file, ImportError::row, ImportError::column)
+        .containsExactly(tuple("vertraege.csv", 2, "ende"));
+  }
+
+  @Test
   @DisplayName("F-83: with errors in the master data, leases may still reference its records")
   void masterDataErrorsKeepReferences() {
     String units = UNITS.replace("IMPW2;Wohnung;OG;55,0", "IMPW2;Wohnung;OG;");
@@ -280,6 +312,8 @@ class CsvImportServiceTests {
 
     assertThat(texts(result))
         .containsExactly("einheiten.csv, Zeile 3, wohnflaeche_qm: Pflichtfeld bei WOHNUNG");
+    // the lease rules need the written master data, so the page says they are still open
+    assertThat(result.warnings()).anyMatch(w -> w.contains("Vertragsregeln"));
   }
 
   @Test

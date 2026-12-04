@@ -203,6 +203,11 @@ public class CsvImportService {
       }
       if (masterDataWritten) {
         check.importLeases(warnings);
+      } else {
+        warnings.add(
+            "Verträge und Konditionen wurden nur auf Format und Verweise geprüft. Die Vertragsregeln"
+                + " (z. B. Überschneidungen bei der Belegung) werden geprüft, sobald die Stammdaten"
+                + " fehlerfrei sind.");
       }
     }
 
@@ -266,11 +271,13 @@ public class CsvImportService {
     int conditionRows;
     private Map<String, List<UnitRef>> unitIndex;
     private final Map<String, Optional<Long>> personIds = new HashMap<>();
+    private final Set<String> uploadedPersons;
 
     LeaseCheck(List<ImportError> errors, Plan plan, boolean masterDataWritten) {
       this.errors = errors;
       this.plan = plan;
       this.masterDataWritten = masterDataWritten;
+      this.uploadedPersons = plan == null ? Set.of() : plan.personNumbers();
     }
 
     void read(UploadedFiles files) {
@@ -478,7 +485,7 @@ public class CsvImportService {
             if (stored.isPresent()) {
               return stored;
             }
-            if (!masterDataWritten && plan != null && plan.personNumbers().contains(k)) {
+            if (!masterDataWritten && uploadedPersons.contains(k)) {
               return Optional.empty();
             }
             return null;
@@ -512,6 +519,7 @@ public class CsvImportService {
                   + " Datum.");
         }
       }
+      c.required("personen_haushalt");
       condition.householdSize = wholeNumber(c, "personen_haushalt");
       condition.baseRent = money(c, "kaltmiete");
       if (condition.baseRent == null) {
@@ -520,7 +528,10 @@ public class CsvImportService {
       readAdditionalRent(c, condition, lease);
       PREPAYMENT_COLUMNS.forEach((column, type) -> {
         Money amount = money(c, column);
-        if (amount != null) {
+        if (amount != null && amount.isNegative()) {
+          // checked here so the error names its own column (BR-09)
+          c.error(column, "Die Vorauszahlung darf nicht negativ sein.");
+        } else if (amount != null) {
           condition.prepayments.put(type, amount);
         }
       });
@@ -560,6 +571,10 @@ public class CsvImportService {
           c.error(
               "zusatzmiete",
               "Die Einheit „" + code + "“ gehört nicht zum Vertrag " + lease.number + ".");
+          return;
+        }
+        if (condition.additionalRent.containsKey(code)) {
+          c.error("zusatzmiete", "Die Einheit „" + code + "“ ist doppelt angegeben.");
           return;
         }
         condition.additionalRent.put(code, amount);

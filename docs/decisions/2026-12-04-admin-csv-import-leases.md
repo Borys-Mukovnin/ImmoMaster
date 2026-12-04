@@ -1,9 +1,9 @@
 # CSV import of leases and conditions: columns, references and dry run
 
-- **Status:** accepted
+- **Status:** proposed (waiting for the admin lead, see #145)
 - **Type:** spec
 - **Date:** 2026-12-04
-- **Deciders:** admin module (implemented under #145; Rawand asked on the issue)
+- **Deciders:** proposed by Krischan under #145; needs the OK of Rawand (admin lead)
 - **Spec refs:** F-83, UC-13, NF-25, BR-02, BR-03, BR-04, BR-08, BR-09, T-27
 
 ## Context
@@ -14,7 +14,7 @@ nothing, and the rules between leases (occupancy, BR-03) must also hold between 
 
 ## Decision
 - **Required columns:** `vertraege.csv`: `vertragsnr`, `vertragsart`, `beginn`, `parteien`, `einheiten`.
-  `konditionen.csv`: `vertragsnr`, `gueltig_ab`, `kaltmiete`. All other columns are optional. If the team reads the
+  `konditionen.csv`: `vertragsnr`, `gueltig_ab`, `personen_haushalt`, `kaltmiete` (the lease module requires a household size for every condition period, BR-09). All other columns are optional. If the team reads the
   bold markup differently, only `CsvFile` needs to change.
 - **Parties:** `parteien` lists person numbers separated by `|`. The first person is the main tenant, the others are
   co-tenants.
@@ -36,3 +36,7 @@ nothing, and the rules between leases (occupancy, BR-03) must also hold between 
 - Payments (`zahlungen.csv`) are not part of this decision.
 - NF-25 (1,000 records incl. dry run ≤ 60 s) depends mostly on the per-lease checks of the lease module. The import
   flushes and clears the persistence context in batches to stay linear.
+- Conveniences beyond the spec: shares as percentage (`50 %`), amounts with a trailing `€`, `GARAGE` and `STELLPLATZ`
+  as aliases of `GARAGE/STELLPLATZ`. Prepayments must not be negative and are reported in their own column.
+- If the master data files have errors, leases and conditions are only checked for format and references. The page
+  says that the lease rules (BR-02…BR-04, BR-09, occupancy) are checked once the master data is free of errors.

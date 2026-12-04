@@ -59,7 +59,7 @@ enum CsvFile {
           "einheiten")),
   CONDITIONS(
       "konditionen.csv",
-      List.of("vertragsnr", "gueltig_ab", "kaltmiete"),
+      List.of("vertragsnr", "gueltig_ab", "personen_haushalt", "kaltmiete"),
       List.of(
           "vertragsnr",
           "gueltig_ab",
