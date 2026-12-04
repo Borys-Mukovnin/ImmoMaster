@@ -81,4 +81,20 @@ public interface SettlementService {
    * @return true if the lease must not be anonymized yet
    */
   boolean hasOpenPeriod(long propertyId, DateRange leasePeriod);
+
+  /**
+   * Waits for running calculations and keeps new ones from starting until the caller's transaction
+   * ends (spec 2.3.3). For a module that changes calculation input without publishing an input
+   * event, e.g. a system parameter: call it first, then check that no period is CALCULATED and
+   * change the input in the same transaction. A run has then either committed before (and its
+   * period is seen as CALCULATED) or starts after the commit and reads the new input.
+   *
+   * <p>Call it before the transaction writes anything, keep the transaction short (new runs wait
+   * until it ends) and use the default isolation READ COMMITTED, so the check after the wait sees
+   * what the runs committed. Waits without a timeout for running calculations.
+   *
+   * @throws org.springframework.transaction.IllegalTransactionStateException if there is no
+   *     transaction
+   */
+  void holdCalculations();
 }
