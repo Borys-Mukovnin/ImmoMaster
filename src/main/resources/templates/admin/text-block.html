@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="de" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layout/main :: page('Textbaustein bearbeiten', 'admin', ~{::crumbs}, ~{}, ~{::content})}">
+<body>
+<th:block th:fragment="crumbs">
+  <li class="breadcrumb-item"><a th:href="@{/admin}">Administration</a></li>
+  <li class="breadcrumb-item"><a th:href="@{/admin/text-blocks}">Textbausteine</a></li>
+  <li class="breadcrumb-item active" aria-current="page" th:text="${block.key}">Textbaustein</li>
+</th:block>
+<th:block th:fragment="content">
+  <div th:replace="~{layout/fragments :: pageHeader('Textbaustein bearbeiten', ${block.key}, ~{})}"></div>
+
+  <!--/* Not layout/fragments :: messages, because an outdated version needs the reload link (F-85). */-->
+  <div th:if="${error}" class="alert alert-danger" role="alert">
+    <span th:text="${error}">Fehler</span>
+    <a th:if="${stale}" th:href="@{/admin/text-blocks/{key}(key=${block.key})}">Aktuellen Stand neu laden</a>
+  </div>
+
+  <section class="card mb-3">
+    <div class="card-body">
+      <p th:text="${block.description}">Beschreibung</p>
+      <form method="post" th:action="@{/admin/text-blocks/{key}(key=${block.key})}">
+        <input type="hidden" name="version" th:value="${version}">
+        <div class="mb-3">
+          <label for="content" class="form-label">Text *</label>
+          <!--/* The browser drops one line break directly after the opening tag, the text has none there. */-->
+          <textarea id="content" name="content" rows="8" required class="form-control" aria-describedby="placeholders"
+                    th:attr="maxlength=${maxLength}" th:text="${text}"></textarea>
+          <div id="placeholders" class="form-text">
+            <th:block th:if="${!block.placeholders.isEmpty()}">Erlaubte Platzhalter:
+              <code class="me-2" th:each="p : ${block.placeholders}" th:text="${p}">{Jahr}</code></th:block>
+            <th:block th:if="${block.placeholders.isEmpty()}">In diesem Text sind keine Platzhalter möglich.</th:block>
+          </div>
+        </div>
+        <button type="submit" class="btn btn-primary">Speichern</button>
+        <a th:href="@{/admin/text-blocks}" class="btn btn-outline-primary">Abbrechen</a>
+      </form>
+    </div>
+  </section>
+</th:block>
+</body>
+</html>
