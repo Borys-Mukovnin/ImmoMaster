@@ -90,7 +90,8 @@ public class SystemParameterService {
    * Saving the current value again changes nothing.
    *
    * <p>Allocation order and CO2 tiers cannot be changed while a settlement is calculated but not
-   * released: the release books the stored results, which would no longer match the new value.
+   * released: the release books the stored results, which would no longer match the new value. A
+   * change of them waits for running calculations, and new ones wait until it is committed.
    *
    * @param key the parameter key
    * @param value the new value in the stored format (dot as decimal separator)
@@ -118,6 +119,9 @@ public class SystemParameterService {
       return;
     }
     if (SETTLEMENT_INPUT.contains(key)) {
+      // A running calculation still shows OPEN. Wait for it and hold new ones until this change
+      // commits: a run is then either seen below as CALCULATED or reads the new value (2.3.3).
+      settlements.holdCalculations();
       requireNoCalculatedSettlement();
     }
     String actor = SecurityContextHolder.getContext().getAuthentication().getName();
