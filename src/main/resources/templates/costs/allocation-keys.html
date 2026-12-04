@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="de" xmlns:th="http://www.thymeleaf.org"
+      xmlns:sec="http://www.thymeleaf.org/extras/spring-security"
+      th:replace="~{layout/main :: page('Umlageschlüssel', 'costs', ~{::crumbs}, ~{}, ~{::content})}">
+<body>
+<th:block th:fragment="crumbs">
+  <li class="breadcrumb-item"><a th:href="@{/costs}">Kosten &amp; Belege</a></li>
+  <li class="breadcrumb-item active" aria-current="page">Umlageschlüssel</li>
+</th:block>
+<th:block th:fragment="content">
+  <div th:replace="~{layout/fragments :: pageHeader('Umlageschlüssel', null, ~{})}"></div>
+  <p class="alert alert-info">Bezeichnung und Erläuterung erscheinen in der Betriebskostenabrechnung.
+    Kürzel und Berechnungsart sind fest vorgegeben.</p>
+
+  <!--/* Not layout/fragments :: messages, because an outdated version needs the reload link (F-85). */-->
+  <div th:if="${success}" class="alert alert-success" role="status" th:text="${success}"></div>
+  <div th:if="${error}" class="alert alert-danger" role="alert">
+    <span th:text="${error}">Fehler</span>
+    <a th:if="${reloadId != null}" th:href="@{/costs/allocation-keys(edit=${reloadId})}">Aktuellen Stand neu laden</a>
+  </div>
+
+  <section class="card mb-3" sec:authorize="hasRole('ADMIN')" th:if="${editing != null}">
+    <div class="card-body">
+      <h2 class="h5">Umlageschlüssel bearbeiten</h2>
+      <form method="post" th:object="${form}" class="row g-3"
+            th:action="@{/costs/allocation-keys/{id}(id=${editing.id})}">
+        <input type="hidden" name="version" th:value="*{version}">
+        <p class="col-12 mb-0">Kürzel <strong th:text="${editing.code}">MSE</strong>,
+          Berechnungsart <strong th:text="${editing.allocationMethod}">MSE</strong> (nicht änderbar)</p>
+        <div class="col-md-6">
+          <label for="name" class="form-label">Bezeichnung *</label>
+          <input type="text" id="name" name="name" maxlength="200" required class="form-control"
+                 th:value="*{name}">
+        </div>
+        <div class="col-12">
+          <label for="description" class="form-label">Erläuterung</label>
+          <textarea id="description" name="description" maxlength="1000" rows="3" class="form-control"
+                    th:text="*{description}"></textarea>
+        </div>
+        <div class="col-12">
+          <button type="submit" class="btn btn-primary">Speichern</button>
+          <a th:href="@{/costs/allocation-keys}" class="btn btn-outline-primary">Abbrechen</a>
+        </div>
+      </form>
+      <p class="small text-body-secondary mt-2 mb-0">* Pflichtfeld</p>
+    </div>
+  </section>
+
+  <table class="table table-striped app-table">
+    <thead>
+    <tr>
+      <th>Kürzel</th><th>Berechnungsart</th><th>Bezeichnung</th><th>Erläuterung</th>
+      <th sec:authorize="hasRole('ADMIN')"><span class="visually-hidden">Aktionen</span></th>
+    </tr>
+    </thead>
+    <tbody>
+    <tr th:each="k : ${allocationKeys}" th:classappend="${editing != null and editing.id == k.id} ? 'table-warning'">
+      <td th:text="${k.code}">MSE</td>
+      <td th:text="${k.allocationMethod}">MSE</td>
+      <td th:text="${k.name}">Mischschlüssel Fläche/Personen</td>
+      <td th:text="${k.description}">Je angefangene 15 m² …</td>
+      <td sec:authorize="hasRole('ADMIN')">
+        <a th:href="@{/costs/allocation-keys(edit=${k.id})}">Bearbeiten</a></td>
+    </tr>
+    </tbody>
+  </table>
+</th:block>
+</body>
+</html>

@@ -8,6 +8,7 @@
 </th:block>
 <th:block th:fragment="actions">
     <a class="btn btn-outline-primary" th:href="@{/costs/cost-types}">Kostenarten</a>
+    <a class="btn btn-outline-primary" th:href="@{/costs/allocation-keys}">Umlageschlüssel</a>
     <a class="btn btn-primary" sec:authorize="hasAnyRole('ADMIN','CLERK')" th:if="${property != null}"
        th:href="@{/costs/items/new(property=${property.id},year=${year})}">Neue Kostenposition</a>
 </th:block>
