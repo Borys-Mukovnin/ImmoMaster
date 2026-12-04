@@ -340,6 +340,40 @@ class SettlementLettersTests {
   }
 
   @Test
+  @DisplayName("R-09, F-45: the letter shows the CO2 split of the calculation, not changed tiers")
+  void co2SplitOfTheCalculation() throws Exception {
+    // calculated with 20 % for the landlord; the mocked costs now answer 40 %, as after F-84
+    jdbc.update(
+        "UPDATE settlement_period SET co2_split_recorded = TRUE, co2_amount = 200,"
+            + " co2_emissions_kg = 1000, co2_specific_emissions = 20,"
+            + " co2_landlord_share_percent = 20 WHERE id = ?",
+        PERIOD);
+    entityManager.clear();
+
+    createAll(PERIOD);
+
+    assertThat(letterText(PERIOD, MIETER4))
+        .contains(
+            "Anteil Vermieter (20 %) 40,00 €",
+            "Anteil Mieter (80 %) 160,00 €",
+            // the totals of the CO2 lines: 160 € × 30 % and × 70 %
+            "48,00 €",
+            "112,00 €")
+        .doesNotContain("Anteil Vermieter (40 %)", "Anteil Mieter (60 %)");
+  }
+
+  @Test
+  @DisplayName("R-09, F-45: no CO2 statement if the period was calculated without CO2 costs")
+  void noCo2StatementWithoutCo2Costs() throws Exception {
+    jdbc.update("UPDATE settlement_period SET co2_split_recorded = TRUE WHERE id = ?", PERIOD);
+    entityManager.clear();
+
+    createAll(PERIOD);
+
+    assertThat(letterText(PERIOD, MIETER15)).doesNotContain("Anteil Vermieter", "CO2-Kosten");
+  }
+
+  @Test
   @DisplayName("E-19: a key without description falls back to the fixed text of its method")
   void keyTextFallback() throws Exception {
     jdbc.update("UPDATE allocation_key SET description = NULL WHERE code IN ('MSE', 'NHN')");

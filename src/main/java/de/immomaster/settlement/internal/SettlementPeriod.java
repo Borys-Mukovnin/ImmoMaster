@@ -1,6 +1,7 @@
 package de.immomaster.settlement.internal;
 
 import de.immomaster.common.DateRange;
+import de.immomaster.costs.Co2CostSplit;
 import de.immomaster.settlement.SettlementStatus;
 import jakarta.persistence.Column;
 import jakarta.persistence.Embedded;
@@ -11,6 +12,7 @@ import jakarta.persistence.Table;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.SortedSet;
 import java.util.TreeSet;
@@ -59,6 +61,13 @@ public class SettlementPeriod extends SettlementEntity {
 
   /** Totals and control totals of the current calculation (F-44, R-13); null while OPEN. */
   @Embedded private CalculationTotals calculationTotals;
+
+  /** False while OPEN and for periods calculated before the split was stored. */
+  @Column(name = "co2_split_recorded", nullable = false)
+  private boolean co2SplitRecorded;
+
+  /** The CO2 split of the current calculation (R-09); null without CO2 costs. */
+  @Embedded private StoredCo2Split co2Split;
 
   /** Confirmed pre-check warning keys (F-41), one per line, sorted; null if none. */
   @Column(name = "precheck_confirmed_warnings")
@@ -128,6 +137,8 @@ public class SettlementPeriod extends SettlementEntity {
     if (status == SettlementStatus.OPEN) {
       controlTotalsPassed = false;
       calculationTotals = null;
+      co2SplitRecorded = false;
+      co2Split = null;
     }
     this.status = status;
   }
@@ -171,6 +182,39 @@ public class SettlementPeriod extends SettlementEntity {
   /** The totals of the current calculation, or null while the period is OPEN. */
   public CalculationTotals getCalculationTotals() {
     return calculationTotals;
+  }
+
+  /**
+   * Records the CO2 split of a calculation, so letters show it even if the tiers change (R-09).
+   *
+   * @param split the split, or null if the period has no CO2 costs
+   * @throws IllegalStateException unless the period is CALCULATED
+   */
+  public void recordCo2Split(Co2CostSplit split) {
+    if (status != SettlementStatus.CALCULATED) {
+      throw new IllegalStateException("the CO2 split belongs to a calculation, status " + status);
+    }
+    this.co2SplitRecorded = true;
+    this.co2Split = split == null ? null : StoredCo2Split.of(split);
+  }
+
+  /**
+   * Returns whether the CO2 split of the calculation is known. If not, {@link #getCo2Split} says
+   * nothing about the period.
+   *
+   * @return false while OPEN and for periods calculated before the split was stored
+   */
+  public boolean isCo2SplitRecorded() {
+    return co2SplitRecorded;
+  }
+
+  /**
+   * Returns the CO2 split the period was calculated with.
+   *
+   * @return the split, empty without CO2 costs or if it was not recorded
+   */
+  public Optional<Co2CostSplit> getCo2Split() {
+    return Optional.ofNullable(co2Split).map(s -> s.toSplit(propertyId, year));
   }
 
   public Instant getReleasedAt() {
