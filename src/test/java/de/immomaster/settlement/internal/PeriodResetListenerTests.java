@@ -14,6 +14,7 @@ import de.immomaster.ledger.LedgerChangedEvent;
 import de.immomaster.masterdata.PropertyChangedEvent;
 import de.immomaster.masterdata.RentalUnitChangedEvent;
 import de.immomaster.settlement.SettlementCalculationService;
+import de.immomaster.settlement.SettlementReleaseService;
 import de.immomaster.settlement.SettlementStatus;
 import java.time.Duration;
 import java.time.LocalDate;
@@ -51,6 +52,7 @@ class PeriodResetListenerTests {
   @Autowired JdbcTemplate jdbc;
   @Autowired CalculationLock lock;
   @Autowired SettlementCalculationService calculation;
+  @Autowired SettlementReleaseService release;
 
   private long propertyId;
   private long periodId;
@@ -163,7 +165,7 @@ class PeriodResetListenerTests {
   }
 
   /** Waits until some transaction waits for the calculation lock in the given mode. */
-  private void awaitWaitingFor(String function) {
+  private void awaitWaitingFor(String query) {
     await()
         .atMost(Duration.ofSeconds(10))
         .until(() ->
@@ -172,7 +174,7 @@ class PeriodResetListenerTests {
                         + " AND datname = current_database() AND pid <> pg_backend_pid()"
                         + " AND query ILIKE ?",
                     Integer.class,
-                    "%" + function + "(%")
+                    "%" + query + "%")
                 > 0);
   }
 
@@ -199,7 +201,7 @@ class PeriodResetListenerTests {
     try {
       assertThat(running.await(10, TimeUnit.SECONDS)).isTrue();
       tx.executeWithoutResult(s -> events.publishEvent(new CostDataChangedEvent(propertyId, 2025)));
-      awaitWaitingFor("pg_advisory_xact_lock");
+      awaitWaitingFor("pg_advisory_xact_lock(");
     } finally {
       finish.countDown();
     }
@@ -240,7 +242,7 @@ class PeriodResetListenerTests {
               SecurityContextHolder.clearContext();
             }
           });
-      awaitWaitingFor("pg_advisory_xact_lock_shared");
+      awaitWaitingFor("pg_advisory_xact_lock_shared(");
       assertThat(calculating.isDone()).as("the run waits for the reset").isFalse();
     } finally {
       finish.countDown();
@@ -249,6 +251,94 @@ class PeriodResetListenerTests {
     CompletableFuture<Void> run = calculating;
     assertThatThrownBy(() -> run.get(10, TimeUnit.SECONDS))
         .hasCauseInstanceOf(BusinessException.class);
+  }
+
+  /** Runs as a clerk on this thread. */
+  private static <T> T asClerk(java.util.function.Supplier<T> action) {
+    SecurityContextHolder.getContext()
+        .setAuthentication(
+            new UsernamePasswordAuthenticationToken(
+                "clerk", "n/a", AuthorityUtils.createAuthorityList("ROLE_CLERK")));
+    try {
+      return action.get();
+    } finally {
+      SecurityContextHolder.clearContext();
+    }
+  }
+
+  @Test
+  @DisplayName(
+      "F-46 / 2.3.3: a release is refused while the reset of a committed input change is pending")
+  void releaseRefusedWhileResetPending() throws Exception {
+    tx.executeWithoutResult(
+        s -> periods.findById(periodId).orElseThrow().recordControlTotals(true));
+    long version = periods.findById(periodId).orElseThrow().getVersion();
+    CountDownLatch running = new CountDownLatch(1);
+    CountDownLatch finish = new CountDownLatch(1);
+    // a calculation run that keeps the reset waiting, so its publication stays pending
+    CompletableFuture<Void> run =
+        CompletableFuture.runAsync(() ->
+            tx.executeWithoutResult(s -> {
+              lock.forCalculation();
+              running.countDown();
+              waitFor(finish);
+            }));
+    try {
+      assertThat(running.await(10, TimeUnit.SECONDS)).isTrue();
+      tx.executeWithoutResult(s -> events.publishEvent(new CostDataChangedEvent(propertyId, 2025)));
+
+      assertThatThrownBy(() -> asClerk(() -> release.release(periodId, version)))
+          .isInstanceOf(BusinessException.class)
+          .hasMessageContaining("Gerade werden Datenänderungen verarbeitet");
+      assertThat(status()).isEqualTo(SettlementStatus.CALCULATED);
+    } finally {
+      finish.countDown();
+    }
+    run.get(10, TimeUnit.SECONDS);
+    // the change is handled after all
+    await().atMost(Duration.ofSeconds(10)).until(() -> status() == SettlementStatus.OPEN);
+  }
+
+  @Test
+  @DisplayName(
+      "F-46 / 2.3.3: a reset that meets a release going on waits for it and leaves the released"
+          + " period alone, instead of failing")
+  void resetWaitsForReleaseGoingOn() throws Exception {
+    CountDownLatch releasing = new CountDownLatch(1);
+    CountDownLatch finish = new CountDownLatch(1);
+    // stands for a release that has updated the period and commits later
+    CompletableFuture<Void> released =
+        CompletableFuture.runAsync(() ->
+            tx.executeWithoutResult(s -> {
+              jdbc.update(
+                  "UPDATE settlement_period SET status = 'RELEASED', released_at = now(),"
+                      + " released_by = 'clerk', version = version + 1 WHERE id = ?",
+                  periodId);
+              releasing.countDown();
+              waitFor(finish);
+            }));
+    try {
+      assertThat(releasing.await(10, TimeUnit.SECONDS)).isTrue();
+      tx.executeWithoutResult(s -> events.publishEvent(new CostDataChangedEvent(propertyId, 2025)));
+      awaitWaitingFor("from settlement_period");
+    } finally {
+      finish.countDown();
+    }
+    released.get(10, TimeUnit.SECONDS);
+
+    String publications =
+        "SELECT count(*) FROM event_publication WHERE listener_id LIKE ?"
+            + " AND serialized_event LIKE ? AND completion_date IS NULL";
+    await()
+        .atMost(Duration.ofSeconds(10))
+        .until(() ->
+            jdbc.queryForObject(
+                    publications,
+                    Integer.class,
+                    InputDataChangeListener.class.getName() + ".%",
+                    "%" + propertyId + "%")
+                == 0);
+    assertThat(status()).isEqualTo(SettlementStatus.RELEASED);
   }
 
   private static void waitFor(CountDownLatch latch) {

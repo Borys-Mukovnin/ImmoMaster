@@ -1,8 +1,12 @@
 package de.immomaster.settlement.internal;
 
 import de.immomaster.settlement.SettlementStatus;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.EntityNotFoundException;
+import jakarta.persistence.LockModeType;
 import java.time.LocalDate;
 import java.time.YearMonth;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -31,16 +35,19 @@ class PeriodResetService {
   private final PartySettlementRepository partySettlements;
   private final SettlementLineRepository lines;
   private final CalculationLock lock;
+  private final EntityManager em;
 
   PeriodResetService(
       SettlementPeriodRepository periods,
       PartySettlementRepository partySettlements,
       SettlementLineRepository lines,
-      CalculationLock lock) {
+      CalculationLock lock,
+      EntityManager em) {
     this.periods = periods;
     this.partySettlements = partySettlements;
     this.lines = lines;
     this.lock = lock;
+    this.em = em;
   }
 
   /**
@@ -132,7 +139,29 @@ class PeriodResetService {
   }
 
   private int reset(List<SettlementPeriod> affected) {
-    affected.forEach(this::resetToOpen);
-    return affected.size();
+    int count = 0;
+    // in ID order, so two resets lock the same periods in the same order
+    for (SettlementPeriod period :
+        affected.stream().sorted(Comparator.comparing(SettlementPeriod::getId)).toList()) {
+      if (lockIfStillCalculated(period)) {
+        resetToOpen(period);
+        count++;
+      }
+    }
+    return count;
+  }
+
+  /**
+   * Locks the period and reads it again. A release that is going on at the same moment is waited
+   * for; the period is then RELEASED and stays untouched (F-46), instead of failing this reset on
+   * its version and leaving the input change unhandled.
+   */
+  private boolean lockIfStillCalculated(SettlementPeriod period) {
+    try {
+      em.refresh(period, LockModeType.PESSIMISTIC_WRITE);
+    } catch (EntityNotFoundException e) {
+      return false; // deleted meanwhile
+    }
+    return period.getStatus() == SettlementStatus.CALCULATED;
   }
 }
