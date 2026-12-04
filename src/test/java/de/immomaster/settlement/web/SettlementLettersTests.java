@@ -273,7 +273,8 @@ class SettlementLettersTests {
             "CO2 Grundanteil (30 %)",
             "CO2 Verbrauchsanteil (70 %)",
             "Erläuterung der Schlüssel",
-            "Mischschlüssel Fläche/Personen: (Fläche ÷ 15, aufgerundet, + Personen) × Tage",
+            "Mischschlüssel Fläche/Personen: Je angefangene 15 m² eine Einheit plus Personen im"
+                + " Haushalt, × Nutzungstage",
             "Wärmeverbrauchszähler",
             "Heizkostenabrechnung",
             "Heizkosten gesamt 2.689,53 €",
@@ -281,6 +282,71 @@ class SettlementLettersTests {
             "Anteil Mieter (60 %) 120,00 €")
         .doesNotContain("{", "}", "Personen: Mischschlüssel");
     assertThat(ITEMS).allSatisfy(item -> assertThat(text).contains(item));
+  }
+
+  @Test
+  @DisplayName(
+      "E-19: a changed key name and description appear in a newly created letter; the existing"
+          + " letter keeps its text (F-46)")
+  void keyTextsFromMaintainedKeys() throws Exception {
+    createAll(PERIOD);
+    String before = letterText(PERIOD, MIETER4);
+    assertThat(before)
+        .contains(
+            "Wohnfläche: Umlage nach Wohnfläche × Nutzungstage",
+            "Wärmeverbrauchszähler: Umlage nach Verbrauchseinheiten laut Messdienst");
+
+    jdbc.update(
+        "UPDATE allocation_key SET name = 'Mischschlüssel neu', description = 'Neue Erklärung"
+            + " Mischschlüssel' WHERE code = 'MSE'");
+    jdbc.update(
+        "UPDATE allocation_key SET description = 'Neue Erklärung Wärmezähler' WHERE code = 'WVZ'");
+    jdbc.update(
+        "UPDATE allocation_key SET description = 'Neue Erklärung Wohnfläche' WHERE code = 'NHN'");
+    entityManager.flush();
+    entityManager.clear();
+
+    // the stored letter is frozen at its creation
+    assertThat(letterText(PERIOD, MIETER4)).isEqualTo(before);
+
+    // after a reopen and a new release the new letter shows the new texts
+    jdbc.update("UPDATE settlement_period SET release_number = 2 WHERE id = ?", PERIOD);
+    jdbc.update(
+        "UPDATE party_settlement SET pdf_path = NULL, letter_version = NULL"
+            + " WHERE settlement_period_id = ?",
+        PERIOD);
+    entityManager.flush();
+    entityManager.clear();
+    mvc.perform(post("/settlements/{id}/letters/{lease}", PERIOD, MIETER4).with(CLERK).with(csrf()))
+        .andExpect(flash().attribute("success", "Schreiben erstellt."));
+    entityManager.flush();
+    entityManager.clear();
+
+    assertThat(letterText(PERIOD, MIETER4))
+        .contains(
+            "Mischschlüssel neu: Neue Erklärung Mischschlüssel",
+            // cost items and the heating/CO2 base key (NHN here)
+            "Wohnfläche: Neue Erklärung Wohnfläche",
+            // heating/CO2 consumption part
+            "Wärmeverbrauchszähler: Neue Erklärung Wärmezähler")
+        .doesNotContain("Umlage nach Wohnfläche × Nutzungstage");
+  }
+
+  @Test
+  @DisplayName("E-19: a key without description falls back to the fixed text of its method")
+  void keyTextFallback() throws Exception {
+    jdbc.update("UPDATE allocation_key SET description = NULL WHERE code IN ('MSE', 'NHN')");
+    jdbc.update("UPDATE allocation_key SET description = '   ' WHERE code = 'WVZ'");
+    entityManager.flush();
+    entityManager.clear();
+
+    createAll(PERIOD);
+
+    assertThat(letterText(PERIOD, MIETER4))
+        .contains(
+            "Mischschlüssel Fläche/Personen: (Fläche ÷ 15, aufgerundet, + Personen) × Tage",
+            "Wohnfläche: Wohn- bzw. Nutzfläche × Anteil × Tage der Nutzung",
+            "Wärmeverbrauchszähler: gemessener Verbrauch laut Wärmeverbrauchszähler");
   }
 
   @Test

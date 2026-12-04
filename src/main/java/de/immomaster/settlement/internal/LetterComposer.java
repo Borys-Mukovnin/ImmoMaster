@@ -5,6 +5,8 @@ import de.immomaster.common.Money;
 import de.immomaster.common.error.BusinessException;
 import de.immomaster.common.iban.Iban;
 import de.immomaster.common.text.TextBlocks;
+import de.immomaster.costs.AllocationKeyService;
+import de.immomaster.costs.AllocationKeySummary;
 import de.immomaster.costs.AllocationMethod;
 import de.immomaster.costs.Co2CostSplit;
 import de.immomaster.costs.CostItemSummary;
@@ -56,7 +58,10 @@ class LetterComposer {
   private static final String HEATING_GROUP = "Heizkosten";
   private static final String CO2_GROUP = "CO2-Kosten (Mieteranteil)";
 
-  /** How the key units of each allocation method are calculated, for the key explanations. */
+  /**
+   * How the key units of each allocation method are calculated. Fallback for the key explanations
+   * when a key has no maintained description (E-19).
+   */
   private static final Map<AllocationMethod, String> KEY_EXPLANATIONS =
       new EnumMap<>(
           Map.of(
@@ -73,6 +78,7 @@ class LetterComposer {
   private final RentalUnitService rentalUnits;
   private final LeaseService leases;
   private final CostService costs;
+  private final AllocationKeyService allocationKeys;
   private final TextBlocks texts;
 
   LetterComposer(
@@ -81,12 +87,14 @@ class LetterComposer {
       RentalUnitService rentalUnits,
       LeaseService leases,
       CostService costs,
+      AllocationKeyService allocationKeys,
       TextBlocks texts) {
     this.properties = properties;
     this.persons = persons;
     this.rentalUnits = rentalUnits;
     this.leases = leases;
     this.costs = costs;
+    this.allocationKeys = allocationKeys;
     this.texts = texts;
   }
 
@@ -98,7 +106,8 @@ class LetterComposer {
       HeatingCostSplit heating,
       Co2CostSplit co2,
       Map<Long, LeaseDetails> leases,
-      Map<Long, RentalUnitSummary> units) {}
+      Map<Long, RentalUnitSummary> units,
+      Map<String, AllocationKeySummary> allocationKeys) {}
 
   /**
    * Loads the data shared by all letters of a period.
@@ -135,7 +144,11 @@ class LetterComposer {
         costs.heatingCostSplit(propertyId, period.getYear()).orElse(null),
         costs.co2CostSplit(propertyId, period.getYear()).orElse(null),
         details,
-        units);
+        units,
+        // read when the letters are created: a letter keeps the texts of its creation (F-46)
+        allocationKeys.findAll().stream()
+            .collect(
+                Collectors.toMap(AllocationKeySummary::code, Function.identity(), (a, b) -> a)));
   }
 
   /** Recipient names and the units of a party, for the overview of step 6. */
@@ -463,7 +476,10 @@ class LetterComposer {
     return percent == null ? "" : " (" + decimal(percent, 0, 2) + " %)";
   }
 
-  /** The keys used in the letter with their names and how their units are calculated. */
+  /**
+   * The keys used in the letter with their names and how their units are calculated: name and
+   * description as maintained for the key (E-19), the fixed text of its method if it has none.
+   */
   private static List<Row> keys(PeriodData data, List<SettlementLine> lines) {
     Map<String, String> keys = new LinkedHashMap<>();
     lines.stream()
@@ -473,11 +489,18 @@ class LetterComposer {
             CostItemSummary item = data.costItems().get(l.getCostItemId());
             if (item != null) {
               String code = l.getKeyCode() != null ? l.getKeyCode() : item.allocationKeyCode();
-              keys.putIfAbsent(code, explain(item.allocationKeyName(), item.allocationMethod()));
+              keys.computeIfAbsent(
+                  code,
+                  c ->
+                      explain(
+                          data.allocationKeys().get(c),
+                          item.allocationKeyName(),
+                          item.allocationMethod()));
             }
           } else if (l.getKeyCode() != null) {
             AllocationMethod method = method(data, l.getLineKind());
-            keys.putIfAbsent(l.getKeyCode(), explain(null, method));
+            keys.computeIfAbsent(
+                l.getKeyCode(), c -> explain(data.allocationKeys().get(c), null, method));
           }
         });
     return keys.entrySet().stream().map(e -> new Row(e.getKey(), e.getValue())).toList();
@@ -492,8 +515,20 @@ class LetterComposer {
     };
   }
 
-  private static String explain(String name, AllocationMethod method) {
-    String how = method == null ? null : KEY_EXPLANATIONS.get(method);
+  /**
+   * The explanation of one key.
+   *
+   * @param key the maintained key, null if there is none with this code
+   * @param itemKeyName the key name stored with the cost item, null for heating and CO2 lines
+   * @param method the allocation method, for the fallback text
+   */
+  private static String explain(
+      AllocationKeySummary key, String itemKeyName, AllocationMethod method) {
+    String name = key != null ? key.name() : itemKeyName;
+    String how =
+        key != null && key.description() != null && !key.description().isBlank()
+            ? key.description().strip()
+            : method == null ? null : KEY_EXPLANATIONS.get(method);
     if (name == null) {
       return how == null ? "" : how;
     }
