@@ -8,7 +8,7 @@
  */
 @ApplicationModule(
     displayName = "Admin",
-    allowedDependencies = {"common", "masterdata", "lease", "settlement"})
+    allowedDependencies = {"common", "masterdata", "lease", "ledger", "settlement"})
 package de.immomaster.admin;
 
 import org.springframework.modulith.ApplicationModule;
