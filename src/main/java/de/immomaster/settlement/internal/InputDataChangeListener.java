@@ -3,6 +3,8 @@ package de.immomaster.settlement.internal;
 import de.immomaster.costs.CostDataChangedEvent;
 import de.immomaster.lease.LeaseChangedEvent;
 import de.immomaster.ledger.LedgerChangedEvent;
+import de.immomaster.masterdata.PropertyChangedEvent;
+import de.immomaster.masterdata.RentalUnitChangedEvent;
 import org.springframework.modulith.events.ApplicationModuleListener;
 import org.springframework.stereotype.Component;
 
@@ -33,5 +35,15 @@ class InputDataChangeListener {
   @ApplicationModuleListener
   void on(LedgerChangedEvent event) {
     reset.ledgerChanged(event.leaseId(), event.month());
+  }
+
+  @ApplicationModuleListener
+  void on(PropertyChangedEvent event) {
+    reset.masterDataChanged(event.propertyId());
+  }
+
+  @ApplicationModuleListener
+  void on(RentalUnitChangedEvent event) {
+    reset.masterDataChanged(event.propertyId());
   }
 }

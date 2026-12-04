@@ -9,6 +9,8 @@ import de.immomaster.common.Money;
 import de.immomaster.costs.CostDataChangedEvent;
 import de.immomaster.lease.LeaseChangedEvent;
 import de.immomaster.ledger.LedgerChangedEvent;
+import de.immomaster.masterdata.PropertyChangedEvent;
+import de.immomaster.masterdata.RentalUnitChangedEvent;
 import de.immomaster.settlement.SettlementStatus;
 import java.time.Duration;
 import java.time.LocalDate;
@@ -106,6 +108,20 @@ class PeriodResetListenerTests {
     setCalculated();
     tx.executeWithoutResult(
         s -> events.publishEvent(new LeaseChangedEvent(-1, propertyId, LocalDate.of(2025, 6, 1))));
+    await().atMost(Duration.ofSeconds(10)).until(() -> status() == SettlementStatus.OPEN);
+    assertThat(status()).isEqualTo(SettlementStatus.OPEN);
+  }
+
+  @Test
+  @DisplayName(
+      "R-07 / 2.3.3: a committed change of the property or of a rental unit resets the CALCULATED"
+          + " period")
+  void masterDataEventsResetAfterCommit() {
+    tx.executeWithoutResult(s -> events.publishEvent(new PropertyChangedEvent(propertyId)));
+    await().atMost(Duration.ofSeconds(10)).until(() -> status() == SettlementStatus.OPEN);
+
+    setCalculated();
+    tx.executeWithoutResult(s -> events.publishEvent(new RentalUnitChangedEvent(-1, propertyId)));
     await().atMost(Duration.ofSeconds(10)).until(() -> status() == SettlementStatus.OPEN);
     assertThat(status()).isEqualTo(SettlementStatus.OPEN);
   }

@@ -15,6 +15,10 @@ public interface SettlementPeriodRepository extends JpaRepository<SettlementPeri
   /** The period of a property and year (unique). */
   Optional<SettlementPeriod> findByPropertyIdAndYear(long propertyId, int year);
 
+  /** The periods of a property in a status, e.g. the CALCULATED ones to reset. */
+  List<SettlementPeriod> findByPropertyIdAndStatusOrderByYearAsc(
+      long propertyId, SettlementStatus status);
+
   /** All periods of a property, newest first. */
   List<SettlementPeriod> findByPropertyIdOrderByYearDesc(long propertyId);
 

@@ -221,4 +221,31 @@ class PeriodResetTests {
     // another lease without a settlement in the period changes nothing
     assertThat(reset.ledgerChanged(-1, YearMonth.of(2024, 3))).isZero();
   }
+
+  @Test
+  @DisplayName(
+      "R-07 / 2.3.3: a change of the property or a rental unit resets every CALCULATED period of"
+          + " the property; RELEASED, CLOSED and other properties stay")
+  void masterDataChange() {
+    SettlementPeriod y2024 = period(propertyId, 2024, SettlementStatus.CALCULATED);
+    SettlementPeriod y2025 = period(propertyId, 2025, SettlementStatus.CALCULATED);
+    SettlementPeriod released = period(propertyId, 2023, SettlementStatus.RELEASED);
+    SettlementPeriod closed = period(propertyId, 2022, SettlementStatus.CLOSED);
+    SettlementPeriod open = period(propertyId, 2026, SettlementStatus.OPEN);
+    SettlementPeriod otherProperty = period(otherPropertyId, 2025, SettlementStatus.CALCULATED);
+
+    assertThat(reset.masterDataChanged(propertyId)).isEqualTo(2);
+
+    assertThat(statusOf(y2024)).isEqualTo(SettlementStatus.OPEN);
+    assertThat(statusOf(y2025)).isEqualTo(SettlementStatus.OPEN);
+    assertThat(hasResults(y2025)).isFalse();
+    assertThat(statusOf(released)).isEqualTo(SettlementStatus.RELEASED);
+    assertThat(hasResults(released)).isTrue();
+    assertThat(statusOf(closed)).isEqualTo(SettlementStatus.CLOSED);
+    assertThat(statusOf(open)).isEqualTo(SettlementStatus.OPEN);
+    assertThat(statusOf(otherProperty)).isEqualTo(SettlementStatus.CALCULATED);
+    assertThat(hasResults(otherProperty)).isTrue();
+    // handled again (redelivery): nothing left to reset
+    assertThat(reset.masterDataChanged(propertyId)).isZero();
+  }
 }
