@@ -31,7 +31,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 /**
  * {@link LeaseWriteService} with a commit after every call, as in the application: version raises
  * and deferred constraints only happen at commit, which a {@code @Transactional} test never
- * reaches. Drafts only, so no {@link LeaseChangedEvent} starts other modules' listeners.
+ * reaches. Drafts, plus one active lease whose change is rejected, so no {@link LeaseChangedEvent}
+ * starts other modules' listeners.
  */
 @SpringBootTest
 @Import(TestcontainersConfiguration.class)
@@ -44,6 +45,9 @@ class LeaseWriteServiceCommitTests {
 
   private static final LocalDate START = LocalDate.of(2027, 1, 1);
   private static final long CLARA = 8621;
+
+  /** Created by a test, removed by the cleanup script. */
+  private static final long PAUL = 8622;
 
   @Autowired LeaseWriteService writes;
   @Autowired PartyChangeService partyChanges;
@@ -122,11 +126,12 @@ class LeaseWriteServiceCommitTests {
     SecurityContext clerk = SecurityContextHolder.getContext();
     ExecutorService executor = Executors.newFixedThreadPool(2);
     try {
-      // the deletion run holds the person row (FOR UPDATE) until it commits the anonymization
+      // the deletion run holds the person row (FOR NO KEY UPDATE, as PersonService.anonymize does)
+      // until it commits; that lock does not block the FK check of lease_party
       Future<?> run =
           executor.submit(() ->
               tx.executeWithoutResult(status -> {
-                jdbc.queryForList("SELECT id FROM person WHERE id = ? FOR UPDATE", CLARA);
+                jdbc.queryForList("SELECT id FROM person WHERE id = ? FOR NO KEY UPDATE", CLARA);
                 jdbc.update("UPDATE person SET anonymized_on = CURRENT_DATE WHERE id = ?", CLARA);
                 anonymizing.countDown();
                 await(commit);
@@ -161,11 +166,10 @@ class LeaseWriteServiceCommitTests {
   @DisplayName(
       "F-82: a party added while a deletion run anonymizes the person waits and is then rejected")
   void concurrentAnonymizationRejectsAddedParty() throws Exception {
-    long paul = 8622;
     jdbc.update(
         "INSERT INTO person (id, first_name, last_name) OVERRIDING SYSTEM VALUE"
             + " VALUES (?, 'Paul', 'Partei')",
-        paul);
+        PAUL);
     long leaseId =
         jdbc.queryForObject(
             "INSERT INTO lease (lease_number, lease_type, start_date, draft)"
@@ -197,8 +201,8 @@ class LeaseWriteServiceCommitTests {
       Future<?> run =
           executor.submit(() ->
               tx.executeWithoutResult(status -> {
-                jdbc.queryForList("SELECT id FROM person WHERE id = ? FOR UPDATE", paul);
-                jdbc.update("UPDATE person SET anonymized_on = CURRENT_DATE WHERE id = ?", paul);
+                jdbc.queryForList("SELECT id FROM person WHERE id = ? FOR NO KEY UPDATE", PAUL);
+                jdbc.update("UPDATE person SET anonymized_on = CURRENT_DATE WHERE id = ?", PAUL);
                 anonymizing.countDown();
                 await(commit);
               }));
@@ -207,7 +211,7 @@ class LeaseWriteServiceCommitTests {
           executor.submit(() -> {
             SecurityContextHolder.setContext(clerk);
             return partyChanges.addParty(
-                leaseId, version, new LeasePartyData(paul, PartyRole.CO_TENANT), START);
+                leaseId, version, new LeasePartyData(PAUL, PartyRole.CO_TENANT), START);
           });
 
       awaitBlockedOnLock();
@@ -219,7 +223,7 @@ class LeaseWriteServiceCommitTests {
           .hasMessageContaining("Die gewählte Person existiert nicht.");
       assertThat(
               jdbc.queryForObject(
-                  "SELECT count(*) FROM lease_party WHERE person_id = ?", Integer.class, paul))
+                  "SELECT count(*) FROM lease_party WHERE person_id = ?", Integer.class, PAUL))
           .isZero();
     } finally {
       commit.countDown();
@@ -234,7 +238,7 @@ class LeaseWriteServiceCommitTests {
       Integer waiting =
           jdbc.queryForObject(
               "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database()"
-                  + " AND wait_event_type = 'Lock' AND query ILIKE '%person%'",
+                  + " AND wait_event_type = 'Lock' AND query ILIKE '%from person%'",
               Integer.class);
       if (waiting != null && waiting > 0) {
         return;
