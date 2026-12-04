@@ -16,6 +16,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import de.immomaster.TestcontainersConfiguration;
 import de.immomaster.admin.internal.AppUser;
 import de.immomaster.admin.internal.AppUserRepository;
+import de.immomaster.admin.internal.user.UserManagementService;
 import de.immomaster.common.security.Role;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -35,6 +36,10 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.mock.web.MockHttpSession;
+import org.springframework.security.authentication.TestingAuthenticationToken;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
@@ -56,6 +61,7 @@ class SecurityIntegrationTests {
   @Autowired AppUserRepository users;
   @Autowired PasswordEncoder passwordEncoder;
   @Autowired JdbcTemplate jdbc;
+  @Autowired UserManagementService userManagement;
 
   @Autowired
   @Qualifier("initialAdminCreator")
@@ -234,5 +240,65 @@ class SecurityIntegrationTests {
     mvc.perform(formLogin().user(login).password("wrong-password"))
         .andExpect(unauthenticated())
         .andExpect(redirectedUrl("/login?error"));
+  }
+
+  @Test
+  @DisplayName("3.7: passwords are hashed with BCrypt cost factor 12; older hashes stay valid")
+  void bcryptCostFactor12() {
+    assertThat(passwordEncoder.encode(PASSWORD)).startsWith("$2a$12$");
+    String cost10 = new BCryptPasswordEncoder(10).encode(PASSWORD);
+    assertThat(passwordEncoder.matches(PASSWORD, cost10)).isTrue();
+  }
+
+  @Test
+  @DisplayName("3.5: the page header links to the own password change")
+  void headerLinksToPasswordChange() throws Exception {
+    mvc.perform(get("/dashboard").session(login("clerk")))
+        .andExpect(status().isOk())
+        .andExpect(content().string(org.hamcrest.Matchers.containsString("/account/password")));
+  }
+
+  @Test
+  @DisplayName("F-80: deactivating a user ends their open session at once")
+  void deactivationEndsOpenSession() throws Exception {
+    MockHttpSession session = login("clerk");
+    mvc.perform(get("/dashboard").session(session)).andExpect(status().isOk());
+
+    AppUser clerk = users.findByLogin("clerk").orElseThrow();
+    asAdmin(() -> userManagement.deactivate(clerk.getId(), clerk.getVersion()));
+
+    mvc.perform(get("/dashboard").session(session)).andExpect(redirectedUrl("/login?expired"));
+  }
+
+  @Test
+  @DisplayName("F-80: a role change ends the open session, so the old rights end at once")
+  void roleChangeEndsOpenSession() throws Exception {
+    MockHttpSession session = login("clerk");
+    AppUser clerk = users.findByLogin("clerk").orElseThrow();
+    asAdmin(() ->
+        userManagement.update(
+            clerk.getId(), "Sachbearbeiter", Role.MANAGEMENT, clerk.getVersion()));
+    mvc.perform(get("/dashboard").session(session)).andExpect(redirectedUrl("/login?expired"));
+    mvc.perform(formLogin().user("clerk").password(PASSWORD))
+        .andExpect(authenticated().withRoles("MANAGEMENT"));
+  }
+
+  private MockHttpSession login(String login) throws Exception {
+    return (MockHttpSession)
+        mvc.perform(formLogin().user(login).password(PASSWORD))
+            .andExpect(authenticated())
+            .andReturn()
+            .getRequest()
+            .getSession();
+  }
+
+  private static void asAdmin(Runnable action) {
+    SecurityContextHolder.getContext()
+        .setAuthentication(new TestingAuthenticationToken("test-admin", "x", "ROLE_ADMIN"));
+    try {
+      action.run();
+    } finally {
+      SecurityContextHolder.clearContext();
+    }
   }
 }

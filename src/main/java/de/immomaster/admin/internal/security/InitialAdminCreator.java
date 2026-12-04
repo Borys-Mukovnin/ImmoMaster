@@ -2,6 +2,7 @@ package de.immomaster.admin.internal.security;
 
 import de.immomaster.admin.internal.AppUser;
 import de.immomaster.admin.internal.AppUserRepository;
+import de.immomaster.admin.internal.user.PasswordPolicy;
 import de.immomaster.common.security.Role;
 import java.time.Instant;
 import org.slf4j.Logger;
@@ -21,9 +22,6 @@ import org.springframework.transaction.annotation.Transactional;
 @Component
 @EnableConfigurationProperties(InitialAdminProperties.class)
 class InitialAdminCreator implements ApplicationRunner {
-
-  /** F-80: password policy, at least 12 characters. */
-  static final int MIN_PASSWORD_LENGTH = 12;
 
   private static final Logger log = LoggerFactory.getLogger(InitialAdminCreator.class);
 
@@ -52,11 +50,13 @@ class InitialAdminCreator implements ApplicationRunner {
               + " IMMOMASTER_ADMIN_INITIAL_USER_PASSWORD to create one on startup.");
       return;
     }
-    if (password.length() < MIN_PASSWORD_LENGTH) {
+    if (PasswordPolicy.violation(password) != null) {
       throw new IllegalStateException(
-          "Initial admin password must have at least "
-              + MIN_PASSWORD_LENGTH
-              + " characters (F-80)");
+          "Initial admin password violates the password policy (F-80): at least "
+              + PasswordPolicy.MIN_LENGTH
+              + " characters and at most "
+              + PasswordPolicy.MAX_BYTES
+              + " bytes");
     }
     String hash = passwordEncoder.encode(password);
     users

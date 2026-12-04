@@ -2,6 +2,7 @@ package de.immomaster.admin.internal.user;
 
 import de.immomaster.admin.internal.AppUser;
 import de.immomaster.admin.internal.AppUserRepository;
+import de.immomaster.admin.internal.security.UserSessions;
 import de.immomaster.admin.internal.user.UserAccount.UserStatus;
 import de.immomaster.common.audit.AuditEvent;
 import de.immomaster.common.error.BusinessException;
@@ -23,6 +24,8 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /**
  * User management (F-80, E-13, UC-14): administrators create accounts, change name and role, set
@@ -46,6 +49,7 @@ public class UserManagementService {
   private final AppUserRepository users;
   private final PasswordEncoder passwordEncoder;
   private final ApplicationEventPublisher events;
+  private final UserSessions sessions;
   private final Clock clock;
 
   @Autowired
@@ -53,18 +57,21 @@ public class UserManagementService {
       AppUserRepository users,
       PasswordEncoder passwordEncoder,
       ApplicationEventPublisher events,
+      UserSessions sessions,
       @Value("${immomaster.admin.retention.purge-zone}") String zone) {
-    this(users, passwordEncoder, events, Clock.system(ZoneId.of(zone)));
+    this(users, passwordEncoder, events, sessions, Clock.system(ZoneId.of(zone)));
   }
 
   UserManagementService(
       AppUserRepository users,
       PasswordEncoder passwordEncoder,
       ApplicationEventPublisher events,
+      UserSessions sessions,
       Clock clock) {
     this.users = users;
     this.passwordEncoder = passwordEncoder;
     this.events = events;
+    this.sessions = sessions;
     this.clock = clock;
   }
 
@@ -161,6 +168,7 @@ public class UserManagementService {
     users.flush();
     if (oldRole != role) {
       audit("USER_ROLE_CHANGED", user, Map.of("from", oldRole.name(), "to", role.name()));
+      endSessionsAfterCommit(user);
     }
   }
 
@@ -182,6 +190,7 @@ public class UserManagementService {
     user.changePassword(passwordEncoder.encode(password), actor(), clock.instant());
     users.flush();
     audit("USER_PASSWORD_SET", user, Map.of());
+    endSessionsAfterCommit(user);
   }
 
   /**
@@ -228,6 +237,7 @@ public class UserManagementService {
     user.deactivate(LocalDate.now(clock), actor(), clock.instant());
     users.flush();
     audit("USER_DEACTIVATED", user, Map.of());
+    endSessionsAfterCommit(user);
   }
 
   /**
@@ -312,6 +322,25 @@ public class UserManagementService {
             .anyMatch(other -> !other.getId().equals(user.getId()) && other.isUsableAdmin());
     if (!otherExists) {
       throw new BusinessException(message);
+    }
+  }
+
+  /**
+   * Ends the user's open sessions once the change is committed, so the new role, status or password
+   * applies at once and not only at the next login (spec 3.3.1).
+   */
+  private void endSessionsAfterCommit(AppUser user) {
+    String login = user.getLogin();
+    if (TransactionSynchronizationManager.isSynchronizationActive()) {
+      TransactionSynchronizationManager.registerSynchronization(
+          new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+              sessions.expireAll(login);
+            }
+          });
+    } else {
+      sessions.expireAll(login);
     }
   }
 
