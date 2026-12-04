@@ -132,4 +132,36 @@ class CostsAuditTests {
       }
     }
   }
+
+  @Test
+  @DisplayName("F-81: changing the texts of an allocation key is audited (E-19)")
+  void auditsAllocationKeyChanges() {
+    AllocationKey mse = allocationKeys.findByCode("MSE").orElseThrow();
+    long id = mse.getId();
+    String name = mse.getName();
+    String description = mse.getDescription();
+    try {
+      tx.executeWithoutResult(
+          status -> allocationKeys.findById(id).orElseThrow().updateTexts("Mischschlüssel", "Neu"));
+      List<Map<String, Object>> revisions =
+          jdbc.queryForList(
+              "SELECT revtype, code, name, description FROM allocation_key_aud WHERE id = ?"
+                  + " ORDER BY rev",
+              id);
+      assertThat(revisions).hasSize(1);
+      assertThat(((Number) revisions.get(0).get("revtype")).intValue()).isEqualTo(1);
+      assertThat(revisions.get(0).get("code")).isEqualTo("MSE");
+      assertThat(revisions.get(0).get("name")).isEqualTo("Mischschlüssel");
+      assertThat(revisions.get(0).get("description")).isEqualTo("Neu");
+    } finally {
+      tx.executeWithoutResult(
+          status -> allocationKeys.findById(id).orElseThrow().updateTexts(name, description));
+      List<Integer> revs =
+          jdbc.queryForList("SELECT rev FROM allocation_key_aud WHERE id = ?", Integer.class, id);
+      jdbc.update("DELETE FROM allocation_key_aud WHERE id = ?", id);
+      for (Integer rev : revs) {
+        jdbc.update("DELETE FROM revinfo WHERE rev = ?", rev);
+      }
+    }
+  }
 }
