@@ -1,5 +1,7 @@
 package de.immomaster.settlement;
 
+import de.immomaster.common.DateRange;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
 
@@ -49,4 +51,34 @@ public interface SettlementService {
    * @return the periods; empty if there are none
    */
   List<SettlementPeriodSummary> periodsOf(long propertyId);
+
+  /**
+   * Returns the day the last settlement of a lease was released, for the retention period of former
+   * tenants (E-11: anonymized 24 months after the later of lease end and this release; F-82, T-24).
+   *
+   * <p>Considered are the RELEASED and CLOSED periods of the property that overlap the lease. Of
+   * those, the latest release counts, so a period that was reopened and released again counts with
+   * its new release day. The day is the release instant in Europe/Berlin.
+   *
+   * @param propertyId the lease's property
+   * @param leasePeriod the lease's term; may be open-ended
+   * @return the release day, or empty if no overlapping period was released yet
+   */
+  Optional<LocalDate> lastReleaseDate(long propertyId, DateRange leasePeriod);
+
+  /**
+   * Returns whether a lease still takes part in a settlement that is not finished, so the deletion
+   * run must leave it alone (F-82: "offene Perioden bleiben unberührt").
+   *
+   * <p>True if the lease has no end, if a period of the property that overlaps the lease is OPEN or
+   * CALCULATED, or if no period of the property covers the lease's last day yet (its final year was
+   * not settled). Leases that ended before the property's first settlement period therefore stay
+   * "open" until such a period is released; that is the safe side for retention. A year inside the
+   * lease without any period does not count as open: E-11 only depends on the last settlement.
+   *
+   * @param propertyId the lease's property
+   * @param leasePeriod the lease's term; may be open-ended
+   * @return true if the lease must not be anonymized yet
+   */
+  boolean hasOpenPeriod(long propertyId, DateRange leasePeriod);
 }
