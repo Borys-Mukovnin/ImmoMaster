@@ -100,7 +100,29 @@ class PrecheckServiceImpl implements PrecheckService {
   @Override
   @PreAuthorize(WRITE_ROLES)
   public PrecheckResult requireCalculable(long periodId) {
-    PrecheckResult result = run(period(periodId));
+    return requireNoBlockers(run(period(periodId)));
+  }
+
+  /**
+   * The pre-check of a period, evaluated on input that was already collected. The calculation run
+   * uses it so it collects the input only once (NF-22).
+   */
+  static PrecheckResult evaluate(
+      Precheck precheck, SettlementPeriod period, SettlementInputCollector.CollectedInput input) {
+    return new PrecheckResult(
+        period.getPropertyId(),
+        period.getYear(),
+        period.getPeriod(),
+        precheck.check(input),
+        period.getPrecheckConfirmedWarnings());
+  }
+
+  /**
+   * Returns the result if the period can be calculated (F-41).
+   *
+   * @throws BusinessException with a German message if it has errors or unconfirmed warnings
+   */
+  static PrecheckResult requireNoBlockers(PrecheckResult result) {
     int errors = result.errors().size();
     if (errors > 0) {
       throw new BusinessException(
@@ -125,11 +147,10 @@ class PrecheckServiceImpl implements PrecheckService {
   }
 
   private PrecheckResult run(SettlementPeriod period) {
-    return run(
-        period.getPropertyId(),
-        period.getYear(),
-        period.getPeriod(),
-        period.getPrecheckConfirmedWarnings());
+    return evaluate(
+        precheck,
+        period,
+        collector.collect(period.getPropertyId(), period.getYear(), period.getPeriod()));
   }
 
   private PrecheckResult run(long propertyId, int year, DateRange range, Set<String> confirmed) {

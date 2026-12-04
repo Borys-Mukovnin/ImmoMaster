@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
+import org.hibernate.Session;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -34,6 +35,9 @@ class PeriodResetService {
   private static final Logger LOG = LoggerFactory.getLogger(PeriodResetService.class);
 
   private static final LocalDate NO_END = LocalDate.of(9999, 12, 31);
+
+  /** Rows per JDBC batch when the results are deleted (a property has up to ~1,000 lines). */
+  private static final int DELETE_BATCH_SIZE = 100;
 
   private final SettlementPeriodRepository periods;
   private final PartySettlementRepository partySettlements;
@@ -135,11 +139,28 @@ class PeriodResetService {
    */
   void resetToOpen(SettlementPeriod period) {
     PeriodStatusTransitions.require(period.getStatus(), SettlementStatus.OPEN);
-    // entity deletes (not bulk queries), so Envers records them (F-81); lines first (FK)
-    lines.deleteAll(lines.findByPeriodId(period.getId()));
-    partySettlements.deleteAll(
-        partySettlements.findBySettlementPeriodIdOrderByLeaseIdAsc(period.getId()));
+    deleteResults(period.getId());
     PeriodStatusTransitions.change(period, SettlementStatus.OPEN);
+  }
+
+  /**
+   * Deletes the results as entities (not with bulk queries), so Envers records them (F-81); lines
+   * first (FK). The deletes are flushed in JDBC batches: one statement per row would cost a round
+   * trip each, about 1,000 for a property with 50 parties (NF-22, T-30). The session's batch size
+   * is restored afterwards, so nothing else in the transaction changes its behaviour.
+   */
+  private void deleteResults(long periodId) {
+    Session session = em.unwrap(Session.class);
+    Integer previous = session.getJdbcBatchSize();
+    session.setJdbcBatchSize(DELETE_BATCH_SIZE);
+    try {
+      lines.deleteAll(lines.findByPeriodId(periodId));
+      partySettlements.deleteAll(
+          partySettlements.findBySettlementPeriodIdOrderByLeaseIdAsc(periodId));
+      em.flush();
+    } finally {
+      session.setJdbcBatchSize(previous);
+    }
   }
 
   private int reset(List<SettlementPeriod> affected) {

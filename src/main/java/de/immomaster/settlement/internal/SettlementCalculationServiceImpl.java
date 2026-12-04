@@ -3,7 +3,6 @@ package de.immomaster.settlement.internal;
 import de.immomaster.common.DateRange;
 import de.immomaster.common.error.BusinessException;
 import de.immomaster.ledger.LedgerService;
-import de.immomaster.settlement.PrecheckService;
 import de.immomaster.settlement.SettlementCalculationService;
 import de.immomaster.settlement.SettlementRunResult;
 import de.immomaster.settlement.SettlementStatus;
@@ -34,10 +33,10 @@ class SettlementCalculationServiceImpl implements SettlementCalculationService {
   private final PartySettlementRepository partySettlements;
   private final SettlementLineRepository lines;
   private final PeriodResetService reset;
-  private final PrecheckService precheck;
   private final SettlementInputCollector collector;
   private final LedgerService ledger;
   private final CalculationLock lock;
+  private final Precheck precheck = new Precheck();
   private final SettlementEngine engine = new SettlementEngine();
 
   SettlementCalculationServiceImpl(
@@ -45,7 +44,6 @@ class SettlementCalculationServiceImpl implements SettlementCalculationService {
       PartySettlementRepository partySettlements,
       SettlementLineRepository lines,
       PeriodResetService reset,
-      PrecheckService precheck,
       SettlementInputCollector collector,
       LedgerService ledger,
       CalculationLock lock) {
@@ -53,7 +51,6 @@ class SettlementCalculationServiceImpl implements SettlementCalculationService {
     this.partySettlements = partySettlements;
     this.lines = lines;
     this.reset = reset;
-    this.precheck = precheck;
     this.collector = collector;
     this.ledger = ledger;
     this.lock = lock;
@@ -77,16 +74,16 @@ class SettlementCalculationServiceImpl implements SettlementCalculationService {
       throw new BusinessException(
           "Die Abrechnungsperiode ist freigegeben und kann nicht neu berechnet werden.");
     }
-    precheck.requireCalculable(periodId);
+    // the pre-check (F-41) and the run use the same collected input, so it is read only once
+    SettlementInputCollector.CollectedInput collected =
+        collector.collect(period.getPropertyId(), period.getYear(), period.getPeriod());
+    PrecheckServiceImpl.requireNoBlockers(
+        PrecheckServiceImpl.evaluate(precheck, period, collected));
     if (period.getStatus() == SettlementStatus.CALCULATED) {
       reset.resetToOpen(period); // a new run replaces the previous results
     }
 
-    SettlementInput input =
-        withPrepayments(
-            collector
-                .collect(period.getPropertyId(), period.getYear(), period.getPeriod())
-                .settlement());
+    SettlementInput input = withPrepayments(collected.settlement());
     SettlementCalculation calculation;
     try {
       calculation = engine.settle(input);
