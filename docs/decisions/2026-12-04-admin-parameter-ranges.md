@@ -44,4 +44,5 @@ The defaults of the spec don't change. The administrator may set:
 - Retention periods can be shortened within the range; the next purge or deletion run then works with the new
   value. Every change is in the audit log with the old and new value.
 - RELEASED periods don't block a change. Settlement stores the CO2 split with the calculation, so letters created
-  after a change of the tiers still show the split of the result (#248).
+  after a change of the tiers still show the split of the result (#248). Periods calculated before #248 have no
+  stored split and still read it live: create their letters before changing the tiers, or reopen and recalculate.

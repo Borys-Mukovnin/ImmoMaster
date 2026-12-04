@@ -342,11 +342,11 @@ class SettlementLettersTests {
   @Test
   @DisplayName("R-09, F-45: the letter shows the CO2 split of the calculation, not changed tiers")
   void co2SplitOfTheCalculation() throws Exception {
-    // calculated with 20 % for the landlord; the mocked costs now answer 40 %, as after F-84
+    // calculated with 15 % for the landlord; the mocked costs now answer 40 %, as after F-84
     jdbc.update(
         "UPDATE settlement_period SET co2_split_recorded = TRUE, co2_amount = 200,"
             + " co2_emissions_kg = 1000, co2_specific_emissions = 20,"
-            + " co2_landlord_share_percent = 20 WHERE id = ?",
+            + " co2_landlord_share_percent = 15 WHERE id = ?",
         PERIOD);
     entityManager.clear();
 
@@ -354,12 +354,28 @@ class SettlementLettersTests {
 
     assertThat(letterText(PERIOD, MIETER4))
         .contains(
-            "Anteil Vermieter (20 %) 40,00 €",
-            "Anteil Mieter (80 %) 160,00 €",
-            // the totals of the CO2 lines: 160 € × 30 % and × 70 %
-            "48,00 €",
-            "112,00 €")
+            "Anteil Vermieter (15 %) 30,00 €",
+            "Anteil Mieter (85 %) 170,00 €",
+            // the totals of the CO2 lines: 170 € × 30 % and × 70 %
+            "CO2 Grundanteil (30 %) NHN 51,00 €",
+            "CO2 Verbrauchsanteil (70 %) WVZ 119,00 €")
         .doesNotContain("Anteil Vermieter (40 %)", "Anteil Mieter (60 %)");
+  }
+
+  @Test
+  @DisplayName("E-07, F-45: a stored split of 0 € (wood pellets) still shows the CO2 statement")
+  void zeroCo2Split() throws Exception {
+    jdbc.update(
+        "UPDATE settlement_period SET co2_split_recorded = TRUE, co2_amount = 0,"
+            + " co2_emissions_kg = 0, co2_specific_emissions = 0,"
+            + " co2_landlord_share_percent = 0 WHERE id = ?",
+        PERIOD);
+    entityManager.clear();
+
+    createAll(PERIOD);
+
+    assertThat(letterText(PERIOD, MIETER15))
+        .contains("CO2-Kosten gesamt 0,00 €", "Anteil Vermieter (0 %) 0,00 €");
   }
 
   @Test

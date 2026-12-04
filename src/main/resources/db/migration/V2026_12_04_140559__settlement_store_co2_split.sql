@@ -10,7 +10,10 @@ ALTER TABLE settlement_period
   ADD COLUMN co2_amount                 NUMERIC(14, 2),
   ADD COLUMN co2_emissions_kg           NUMERIC(24, 10),
   ADD COLUMN co2_specific_emissions     NUMERIC(24, 10),
-  ADD COLUMN co2_landlord_share_percent NUMERIC(5, 2);
+  ADD COLUMN co2_landlord_share_percent NUMERIC(5, 2),
+  ADD CONSTRAINT ck_settlement_period_co2_split CHECK (
+    num_nulls(co2_amount, co2_emissions_kg, co2_specific_emissions, co2_landlord_share_percent) IN (0, 4)
+    AND (co2_split_recorded OR co2_amount IS NULL));
 
 ALTER TABLE settlement_period_aud
   ADD COLUMN co2_split_recorded         BOOLEAN,
