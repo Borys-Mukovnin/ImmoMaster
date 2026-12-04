@@ -90,12 +90,22 @@ final class Co2Tiers {
    * @return the landlord share in percent
    */
   BigDecimal landlordSharePercent(BigDecimal specificEmissions) {
-    BigDecimal percent = tiers.getFirst().percent();
-    for (Tier tier : tiers) {
-      if (tier.lowerBound().compareTo(specificEmissions) <= 0) {
-        percent = tier.percent();
+    return tiers.get(tierNumber(specificEmissions) - 1).percent();
+  }
+
+  /**
+   * Returns the tier of a specific emission value.
+   *
+   * @param specificEmissions kg CO2 per m² and year, ≥ 0
+   * @return the position in the table, starting at 1
+   */
+  int tierNumber(BigDecimal specificEmissions) {
+    int number = 1;
+    for (int i = 1; i < tiers.size(); i++) {
+      if (tiers.get(i).lowerBound().compareTo(specificEmissions) <= 0) {
+        number = i + 1;
       }
     }
-    return percent;
+    return number;
   }
 }

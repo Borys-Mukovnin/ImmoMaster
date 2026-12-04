@@ -1,16 +1,340 @@
 <!DOCTYPE html>
 <html lang="de" xmlns:th="http://www.thymeleaf.org"
+      xmlns:sec="http://www.thymeleaf.org/extras/spring-security"
       th:replace="~{layout/main :: page('Heizung &amp; Verbrauch', 'heating', ~{::crumbs}, ~{}, ~{::content})}">
 <body>
 <th:block th:fragment="crumbs">
   <li class="breadcrumb-item active" aria-current="page">Heizung &amp; Verbrauch</li>
 </th:block>
-<th:block th:fragment="content">
-  <div th:replace="~{layout/fragments :: pageHeader('Heizung &amp; Verbrauch', null, ~{})}"></div>
-  <ul>
-    <li><a th:href="@{/costs/degree-days}">Gradtagtabelle</a></li>
-  </ul>
-  <p class="alert alert-info">Brennstoff, CO2-Kosten und Verbrauchswerte sind noch in Arbeit.</p>
+<th:block th:fragment="actions">
+  <a class="btn btn-outline-primary" th:href="@{/costs/degree-days}">Gradtagtabelle</a>
+</th:block>
+<th:block th:fragment="target">
+  <input type="hidden" name="propertyId" th:value="${property.id}">
+  <input type="hidden" name="year" th:value="${year}">
+</th:block>
+<table th:fragment="calculation(lines, caption)" class="table app-table mb-0">
+  <caption class="visually-hidden" th:text="${caption}">Berechnung</caption>
+  <tbody>
+  <tr th:each="l : ${lines}" th:classappend="${l.result} ? 'fw-semibold'">
+    <th scope="row" th:class="${l.result} ? '' : 'fw-normal'" th:text="${l.label}">Anfangsbestand</th>
+    <td class="text-end" th:text="${l.quantity}">9.441 kg</td>
+    <td class="text-end" th:text="${l.amount}">2.862,23 €</td>
+  </tr>
+  </tbody>
+</table>
+<th:block th:fragment="content"
+          th:with="canEdit=${#authorization.expression('hasAnyRole(''ADMIN'',''CLERK'')')}">
+  <th:block th:with="subtitle=${property != null} ? |${property.name} · Abrechnungsjahr ${year}| : null">
+    <div th:replace="~{layout/fragments :: pageHeader('Heizung &amp; Verbrauch', ${subtitle}, ~{::actions})}"></div>
+  </th:block>
+  <div class="alert alert-success" role="status" th:if="${success}" th:text="${success}">Gespeichert.</div>
+  <div class="alert alert-danger" role="alert" th:if="${error}">
+    <span th:text="${error}">Fehler</span>
+    <a th:if="${errorAnchor != null and reload == null}" th:href="${errorAnchor}">Zur Eingabe</a>
+    <a th:if="${reload != null}" th:href="@{${reload}}">Aktuellen Stand neu laden</a>
+  </div>
+
+  <form method="get" th:action="@{/costs/heating}" class="row g-2 align-items-end mb-3" aria-label="Auswahl">
+    <div class="col-auto">
+      <label for="propertyId" class="form-label">Liegenschaft</label>
+      <select id="propertyId" name="propertyId" class="form-select">
+        <option th:each="p : ${properties}" th:value="${p.id}"
+                th:selected="${property != null and p.id == property.id}"
+                th:text="${p.active} ? ${p.name} : |${p.name} (deaktiviert)|">Musterstraße 1</option>
+      </select>
+    </div>
+    <div class="col-auto">
+      <label for="year" class="form-label">Abrechnungsjahr</label>
+      <input type="number" id="year" name="year" min="2000" max="2100" step="1" class="form-control"
+             th:value="${year}">
+    </div>
+    <div class="col-auto"><button type="submit" class="btn btn-outline-primary">Anzeigen</button></div>
+  </form>
+
+  <p class="alert alert-info" th:if="${properties.isEmpty()}">Es sind noch keine Liegenschaften erfasst.</p>
+
+  <th:block th:if="${property != null}">
+    <section id="fuel" class="card mb-4" aria-labelledby="fuel-heading">
+      <div class="card-body">
+        <h2 id="fuel-heading" class="h5">Brennstoff</h2>
+        <p class="alert alert-warning" th:if="${fuelProblem}"
+           th:text="|Noch nicht berechenbar: ${fuelProblem}|">Noch nicht berechenbar</p>
+        <p th:if="${fuelProblem == null and fuelLines == null}" th:text="|Für ${year} ist kein Brennstoff erfasst.|">…</p>
+        <div class="mb-4" th:if="${fuelLines != null}">
+          <table th:replace="~{:: calculation(${fuelLines}, 'Verbrauch und Brennstoffkosten')}"></table>
+        </div>
+
+        <h3 class="h6">Lieferungen</h3>
+        <table class="table table-striped app-table">
+          <caption class="visually-hidden">Lieferungen</caption>
+          <thead><tr>
+            <th scope="col">Datum</th><th scope="col">Lieferant</th><th scope="col" class="text-end">Menge</th>
+            <th scope="col" class="text-end">Betrag</th>
+            <th scope="col" th:if="${canEdit}"><span class="visually-hidden">Aktionen</span></th>
+          </tr></thead>
+          <tbody>
+          <tr th:if="${deliveries.isEmpty()}">
+            <td th:colspan="${canEdit} ? 5 : 4" th:text="|Keine Lieferungen in ${year}.|">Keine Lieferungen</td></tr>
+          <tr th:each="d : ${deliveries}" th:classappend="${d.id == editingDeliveryId} ? 'table-warning'">
+            <td th:text="${d.date}">10.03.2025</td>
+            <td th:text="${d.supplier}">Pellets GmbH</td>
+            <td class="text-end" th:text="${d.quantity}">8.800 kg</td>
+            <td class="text-end" th:text="${d.amount}">2.587,20 €</td>
+            <td class="text-end text-nowrap" th:if="${canEdit}">
+              <a th:href="@{/costs/heating(propertyId=${property.id},year=${year},delivery=${d.id})} + '#delivery-form'"
+                 th:attr="aria-label=|Bearbeiten: Lieferung vom ${d.date}|">Bearbeiten</a>
+              <form method="post" class="d-inline ms-2" data-confirm="Lieferung wirklich löschen?"
+                    th:action="@{/costs/heating/deliveries/{id}/delete(id=${d.id})}">
+                <th:block th:replace="~{:: target}"></th:block>
+                <input type="hidden" name="version" th:value="${d.version}">
+                <button type="submit" class="btn btn-link p-0 align-baseline"
+                        th:attr="aria-label=|Löschen: Lieferung vom ${d.date}|">Löschen</button>
+              </form>
+            </td>
+          </tr>
+          </tbody>
+        </table>
+
+        <form id="delivery-form" method="post" th:if="${canEdit}" th:object="${deliveryForm}" novalidate
+              class="row g-3 mb-4" aria-labelledby="delivery-form-heading"
+              th:action="${editingDeliveryId != null}
+                ? @{/costs/heating/deliveries/{id}(id=${editingDeliveryId})} : @{/costs/heating/deliveries}">
+          <h4 id="delivery-form-heading" class="h6 mb-0"
+              th:text="${editingDeliveryId != null} ? 'Lieferung bearbeiten' : 'Neue Lieferung'">Neue Lieferung</h4>
+          <th:block th:replace="~{:: target}"></th:block>
+          <input type="hidden" name="version" th:if="${editingDeliveryId != null}" th:value="*{version}">
+          <div class="col-md-3">
+            <label for="deliveryDate" class="form-label">Lieferdatum *</label>
+            <input type="date" id="deliveryDate" name="deliveryDate" required class="form-control"
+                   th:value="*{deliveryDate}" th:errorclass="is-invalid" aria-describedby="deliveryDate-error">
+            <div th:replace="~{layout/fragments :: fieldError('deliveryDate')}"></div>
+          </div>
+          <div class="col-md-3">
+            <label for="supplier" class="form-label">Lieferant</label>
+            <input type="text" id="supplier" name="supplier" maxlength="200" class="form-control"
+                   th:value="*{supplier}">
+          </div>
+          <div class="col-md-2">
+            <label for="delivery-quantity" class="form-label">Menge *</label>
+            <input type="text" id="delivery-quantity" name="quantity" inputmode="decimal" required
+                   class="form-control text-end" th:value="*{quantity}" th:errorclass="is-invalid"
+                   aria-describedby="quantity-error">
+            <div th:replace="~{layout/fragments :: fieldError('quantity')}"></div>
+          </div>
+          <div class="col-md-2">
+            <label for="unit" class="form-label">Einheit *</label>
+            <input type="text" id="unit" name="unit" maxlength="20" required class="form-control" list="units"
+                   th:value="*{unit}" th:errorclass="is-invalid" aria-describedby="unit-error">
+            <datalist id="units"><option value="kg"></option><option value="l"></option></datalist>
+            <div th:replace="~{layout/fragments :: fieldError('unit')}"></div>
+          </div>
+          <div class="col-md-2">
+            <label for="delivery-amount" class="form-label">Betrag in € *</label>
+            <input type="text" id="delivery-amount" name="amount" inputmode="decimal" required placeholder="1.234,56"
+                   class="form-control text-end" th:value="*{amount}" th:errorclass="is-invalid"
+                   aria-describedby="amount-error">
+            <div th:replace="~{layout/fragments :: fieldError('amount')}"></div>
+          </div>
+          <div class="col-12">
+            <button type="submit" class="btn btn-primary">Lieferung speichern</button>
+            <a th:if="${editingDeliveryId != null}" class="btn btn-outline-primary"
+               th:href="@{/costs/heating(propertyId=${property.id},year=${year})}">Abbrechen</a>
+          </div>
+        </form>
+
+        <h3 class="h6">Bestandsablesungen</h3>
+        <table class="table table-striped app-table">
+          <caption class="visually-hidden">Bestandsablesungen</caption>
+          <thead><tr>
+            <th scope="col">Stichtag</th><th scope="col" class="text-end">Bestand</th>
+            <th scope="col" class="text-end">Lagerkapazität</th><th scope="col">Ermittlung</th>
+            <th scope="col" class="text-end">Wert</th>
+            <th scope="col" th:if="${canEdit}"><span class="visually-hidden">Aktionen</span></th>
+          </tr></thead>
+          <tbody>
+          <tr th:if="${readings.isEmpty()}">
+            <td th:colspan="${canEdit} ? 6 : 5"
+                th:text="|Keine Ablesungen vom 31.12.${year - 1} bis 31.12.${year}.|">Keine Ablesungen</td></tr>
+          <tr th:each="r : ${readings}" th:classappend="${r.id == editingReadingId} ? 'table-warning'">
+            <td th:text="${r.date}">31.12.2024</td>
+            <td class="text-end" th:text="${r.quantity}">9.441 kg</td>
+            <td class="text-end" th:text="${r.capacity}">20.000 kg</td>
+            <td th:text="${r.method}">Messung</td>
+            <td class="text-end" th:text="${r.value}">2.862,23 €</td>
+            <td class="text-end text-nowrap" th:if="${canEdit}">
+              <a th:href="@{/costs/heating(propertyId=${property.id},year=${year},reading=${r.id})} + '#reading-form'"
+                 th:attr="aria-label=|Bearbeiten: Ablesung vom ${r.date}|">Bearbeiten</a>
+              <form method="post" class="d-inline ms-2" data-confirm="Bestandsablesung wirklich löschen?"
+                    th:action="@{/costs/heating/readings/{id}/delete(id=${r.id})}">
+                <th:block th:replace="~{:: target}"></th:block>
+                <input type="hidden" name="version" th:value="${r.version}">
+                <button type="submit" class="btn btn-link p-0 align-baseline"
+                        th:attr="aria-label=|Löschen: Ablesung vom ${r.date}|">Löschen</button>
+              </form>
+            </td>
+          </tr>
+          </tbody>
+        </table>
+        <p class="form-text">Der Bestand am 31.12. ist der Endbestand des Jahres und der Anfangsbestand des Folgejahres.
+          Ein Wert wird nur für die erste Ablesung erfasst, alle späteren Werte ergeben sich aus der FIFO-Bewertung.</p>
+
+        <form id="reading-form" method="post" th:if="${canEdit}" th:object="${readingForm}" novalidate
+              class="row g-3" aria-labelledby="reading-form-heading"
+              th:action="${editingReadingId != null}
+                ? @{/costs/heating/readings/{id}(id=${editingReadingId})} : @{/costs/heating/readings}">
+          <h4 id="reading-form-heading" class="h6 mb-0"
+              th:text="${editingReadingId != null} ? 'Ablesung bearbeiten' : 'Neue Ablesung'">Neue Ablesung</h4>
+          <th:block th:replace="~{:: target}"></th:block>
+          <input type="hidden" name="version" th:if="${editingReadingId != null}" th:value="*{version}">
+          <div class="col-md-3">
+            <label for="readingDate" class="form-label">Stichtag *</label>
+            <input type="date" id="readingDate" name="readingDate" required class="form-control"
+                   th:readonly="${editingReadingId != null}" th:value="*{readingDate}" th:errorclass="is-invalid"
+                   aria-describedby="readingDate-hint readingDate-error">
+            <div id="readingDate-hint" class="form-text" th:if="${editingReadingId != null}">
+              Falscher Stichtag? Bitte die Ablesung löschen und neu erfassen.</div>
+            <div th:replace="~{layout/fragments :: fieldError('readingDate')}"></div>
+          </div>
+          <div class="col-md-2">
+            <label for="reading-quantity" class="form-label">Bestand *</label>
+            <input type="text" id="reading-quantity" name="quantity" inputmode="decimal" required
+                   class="form-control text-end" th:value="*{quantity}"
+                   th:classappend="${#fields.hasErrors('quantity')} ? 'is-invalid'"
+                   aria-describedby="reading-quantity-error">
+            <div id="reading-quantity-error" class="field-error" th:if="${#fields.hasErrors('quantity')}"
+                 th:errors="*{quantity}"></div>
+          </div>
+          <div class="col-md-2">
+            <label for="capacity" class="form-label">Lagerkapazität</label>
+            <input type="text" id="capacity" name="capacity" inputmode="decimal" class="form-control text-end"
+                   th:value="*{capacity}" th:errorclass="is-invalid" aria-describedby="capacity-error">
+            <div th:replace="~{layout/fragments :: fieldError('capacity')}"></div>
+          </div>
+          <div class="col-md-3">
+            <label for="determinationMethod" class="form-label">Art der Ermittlung</label>
+            <input type="text" id="determinationMethod" name="determinationMethod" maxlength="30" class="form-control"
+                   list="methods" th:value="*{determinationMethod}">
+            <datalist id="methods">
+              <option value="Messung"></option><option value="Schätzung"></option><option value="Berechnung"></option>
+            </datalist>
+          </div>
+          <div class="col-md-2">
+            <label for="value" class="form-label">Wert in €</label>
+            <input type="text" id="value" name="value" inputmode="decimal" class="form-control text-end"
+                   th:value="*{value}" th:errorclass="is-invalid" aria-describedby="value-hint value-error">
+            <div id="value-hint" class="form-text">nur erste Ablesung am 31.12.</div>
+            <div th:replace="~{layout/fragments :: fieldError('value')}"></div>
+          </div>
+          <div class="col-12">
+            <button type="submit" class="btn btn-primary">Ablesung speichern</button>
+            <a th:if="${editingReadingId != null}" class="btn btn-outline-primary"
+               th:href="@{/costs/heating(propertyId=${property.id},year=${year})}">Abbrechen</a>
+          </div>
+        </form>
+      </div>
+    </section>
+
+    <section id="heating-costs" class="card mb-4" aria-labelledby="heating-costs-heading">
+      <div class="card-body">
+        <h2 id="heating-costs-heading" class="h5">Heizkosten</h2>
+        <p class="alert alert-warning" th:if="${heatingProblem}"
+           th:text="|Noch nicht berechenbar: ${heatingProblem}|">Noch nicht berechenbar</p>
+        <p th:if="${heatingProblem == null and heatingLines == null}"
+           th:text="|Für ${year} sind weder Brennstoff noch Heiznebenkosten erfasst.|">…</p>
+        <div th:if="${heatingLines != null}">
+          <table th:replace="~{:: calculation(${heatingLines}, 'Heizkosten und ihre Aufteilung')}"></table>
+        </div>
+        <p class="form-text mb-0">Verbrauchsanteil und Schlüssel der Grundkosten werden bei der
+          <a th:href="@{/properties/{id}(id=${property.id})}">Liegenschaft</a> gepflegt, die Heiznebenkosten unter
+          <a th:href="@{/costs(property=${property.id},year=${year})}">Kosten &amp; Belege</a>.</p>
+      </div>
+    </section>
+
+    <section id="co2" class="card mb-4" aria-labelledby="co2-heading">
+      <div class="card-body">
+        <h2 id="co2-heading" class="h5">CO2-Kosten</h2>
+        <p class="alert alert-warning" th:if="${co2Problem}" th:text="${co2Problem}">Nicht berechenbar</p>
+        <dl class="row" th:if="${co2 != null}">
+          <dt class="col-sm-4">CO2-Kosten</dt><dd class="col-sm-8" th:text="${co2.amount}">120,00 €</dd>
+          <dt class="col-sm-4">Spezifischer Ausstoß</dt>
+          <dd class="col-sm-8" th:text="${co2.specificEmissions}">24,5 kg CO2 je m² und Jahr</dd>
+          <dt class="col-sm-4" th:if="${co2.tier != null}">Stufe</dt>
+          <dd class="col-sm-8" th:if="${co2.tier != null}" th:text="${co2.tier}">4</dd>
+          <dt class="col-sm-4">Anteil Vermieter</dt>
+          <dd class="col-sm-8" th:text="|${co2.landlordShare} (${co2.landlordPercent})|">36,00 € (30 %)</dd>
+          <dt class="col-sm-4">Anteil Mieter</dt>
+          <dd class="col-sm-8" th:text="|${co2.tenantShare} (${co2.tenantPercent})|">84,00 € (70 %)</dd>
+        </dl>
+        <p th:if="${co2 == null and co2Problem == null}" th:text="|Für ${year} sind keine CO2-Kosten erfasst.|">…</p>
+        <form method="post" th:if="${canEdit}" th:action="@{/costs/heating/co2}" th:object="${co2Form}" novalidate
+              class="row g-3" aria-labelledby="co2-heading">
+          <th:block th:replace="~{:: target}"></th:block>
+          <input type="hidden" name="version" th:if="*{version != null}" th:value="*{version}">
+          <div class="col-md-3">
+            <label for="co2-amount" class="form-label">Betrag in € *</label>
+            <input type="text" id="co2-amount" name="amount" inputmode="decimal" required placeholder="1.234,56"
+                   class="form-control text-end" th:value="*{amount}"
+                   th:classappend="${#fields.hasErrors('amount')} ? 'is-invalid'" aria-describedby="co2-amount-error">
+            <div id="co2-amount-error" class="field-error" th:if="${#fields.hasErrors('amount')}"
+                 th:errors="*{amount}"></div>
+          </div>
+          <div class="col-md-3">
+            <label for="emissions" class="form-label">Ausstoß in kg CO2 *</label>
+            <input type="text" id="emissions" name="emissions" inputmode="decimal" required
+                   class="form-control text-end" th:value="*{emissions}" th:errorclass="is-invalid"
+                   aria-describedby="emissions-error">
+            <div th:replace="~{layout/fragments :: fieldError('emissions')}"></div>
+          </div>
+          <div class="col-12"><button type="submit" class="btn btn-primary">CO2-Kosten speichern</button></div>
+        </form>
+      </div>
+    </section>
+
+    <section id="consumption" class="card mb-4" aria-labelledby="consumption-heading">
+      <div class="card-body">
+        <h2 id="consumption-heading" class="h5">Verbrauchswerte</h2>
+        <p class="form-text">Werte aus der Abrechnung des Messdienstes, je Vertrag und für Leerstand. Ein leeres Feld
+          entfernt den Wert.</p>
+        <p th:if="${users.isEmpty()}" th:text="|In ${year} gab es keine Nutzer, für die ein Wert nötig ist.|">…</p>
+        <form method="post" th:if="${!users.isEmpty()}" th:action="@{/costs/heating/consumption}"
+              th:object="${consumptionForm}" novalidate aria-labelledby="consumption-heading">
+          <th:block th:if="${canEdit}"><th:block th:replace="~{:: target}"></th:block></th:block>
+          <table class="table table-striped app-table align-middle">
+            <caption class="visually-hidden">Verbrauchswerte</caption>
+            <thead><tr>
+              <th scope="col">Einheit</th><th scope="col">Nutzer</th><th scope="col">Zeitraum</th>
+              <th scope="col" class="text-end">Verbrauchseinheiten (WVZ)</th>
+            </tr></thead>
+            <tbody>
+            <tr th:each="u, it : ${users}" th:with="i=${it.index}">
+              <td th:text="${u.unit}">EG_L</td>
+              <td><span th:text="${u.user}">Vertrag V-2025-001</span>
+                <span class="badge text-bg-warning" th:if="${u.outdated}">kein Nutzer mehr, bitte Wert entfernen</span></td>
+              <td th:text="${u.period}">01.01.2025 – 31.12.2025</td>
+              <td class="text-end">
+                <th:block th:if="${canEdit}">
+                  <input type="hidden" th:name="|rows[${i}].rentalUnitId|" th:value="*{rows[__${i}__].rentalUnitId}">
+                  <input type="hidden" th:name="|rows[${i}].leaseUnitId|" th:value="*{rows[__${i}__].leaseUnitId}">
+                  <input type="hidden" th:name="|rows[${i}].original|" th:value="*{rows[__${i}__].original}">
+                  <input type="text" inputmode="decimal" class="form-control text-end"
+                         th:name="|rows[${i}].value|" th:value="*{rows[__${i}__].value}"
+                         th:classappend="${#fields.hasErrors('rows[__${i}__].value')} ? 'is-invalid'"
+                         th:attr="aria-label=|Verbrauchswert ${u.unit}, ${u.user}|,aria-describedby=|value-${i}-error|">
+                  <div class="field-error" th:id="|value-${i}-error|"
+                       th:if="${#fields.hasErrors('rows[__${i}__].value')}" th:errors="*{rows[__${i}__].value}"></div>
+                </th:block>
+                <span th:unless="${canEdit}" th:text="*{rows[__${i}__].value} ?: '–'">812,5</span>
+              </td>
+            </tr>
+            </tbody>
+          </table>
+          <button type="submit" class="btn btn-primary" th:if="${canEdit}">Verbrauchswerte speichern</button>
+        </form>
+      </div>
+    </section>
+    <p class="small text-body-secondary" th:if="${canEdit}">* Pflichtfeld</p>
+  </th:block>
 </th:block>
 </body>
 </html>

@@ -53,6 +53,20 @@ public class FuelDelivery extends CostsEntity {
       String unit,
       Money amount) {
     this.propertyId = propertyId;
+    change(deliveryDate, supplier, quantity, unit, amount);
+  }
+
+  /**
+   * Replaces all values of the delivery (correction).
+   *
+   * @param deliveryDate the delivery date
+   * @param supplier the supplier, may be null
+   * @param quantity the delivered quantity, greater than 0
+   * @param unit the unit
+   * @param amount the invoice amount, at least 0
+   */
+  final void change(
+      LocalDate deliveryDate, String supplier, BigDecimal quantity, String unit, Money amount) {
     this.deliveryDate = Objects.requireNonNull(deliveryDate, "deliveryDate");
     this.supplier = supplier;
     Objects.requireNonNull(quantity, "quantity");

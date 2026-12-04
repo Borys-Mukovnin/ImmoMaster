@@ -26,6 +26,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -107,6 +108,18 @@ class ConsumptionReadingServiceImpl implements ConsumptionReadingService {
   @PreAuthorize("hasAnyRole('ADMIN', 'CLERK')")
   public void saveReadings(
       long propertyId, int year, String allocationKeyCode, List<ConsumptionReadingData> input) {
+    saveReadings(propertyId, year, allocationKeyCode, input, List.of());
+  }
+
+  @Override
+  @Transactional
+  @PreAuthorize("hasAnyRole('ADMIN', 'CLERK')")
+  public void saveReadings(
+      long propertyId,
+      int year,
+      String allocationKeyCode,
+      List<ConsumptionReadingData> input,
+      List<ConsumptionReadingData> seen) {
     List<ConsumptionReadingData> data = input == null ? List.of() : input;
     if (year < MIN_YEAR || year > MAX_YEAR) {
       throw new BusinessException(
@@ -126,7 +139,7 @@ class ConsumptionReadingServiceImpl implements ConsumptionReadingService {
     // a stored value without a user any more may only be removed
     existing.forEach((user, reading) -> allowed.putIfAbsent(user, outdated(reading, codes, year)));
 
-    Set<String> seen = new HashSet<>();
+    Set<String> given = new HashSet<>();
     for (ConsumptionReadingData reading : data) {
       String user = user(reading.rentalUnitId(), reading.leaseUnitId());
       ConsumptionSlot slot = allowed.get(user);
@@ -148,13 +161,21 @@ class ConsumptionReadingServiceImpl implements ConsumptionReadingService {
                 + year
                 + " keinen Nutzer mehr; der Wert kann nur noch entfernt werden.");
       }
-      if (!seen.add(user)) {
+      if (!given.add(user)) {
         throw new BusinessException(
             "Für " + describe(slot) + " ist der Verbrauchswert doppelt angegeben.");
       }
       checkValue(reading.value(), slot);
     }
     lock.getIfAvailable(SettlementLock::none).assertNotLocked(propertyId, DateRange.ofYear(year));
+    for (ConsumptionReadingData expected : seen) {
+      ConsumptionReading stored =
+          existing.get(user(expected.rentalUnitId(), expected.leaseUnitId()));
+      if (!sameValue(stored == null ? null : stored.getReadingValue(), expected.value())) {
+        throw new OptimisticLockingFailureException(
+            "consumption values of property " + propertyId + " in " + year + " were changed");
+      }
+    }
 
     boolean changed = false;
     for (ConsumptionReadingData reading : data) {
@@ -182,6 +203,10 @@ class ConsumptionReadingServiceImpl implements ConsumptionReadingService {
     if (changed) {
       changes.changed(propertyId, year);
     }
+  }
+
+  private static boolean sameValue(BigDecimal a, BigDecimal b) {
+    return a == null || b == null ? a == b : a.compareTo(b) == 0;
   }
 
   private AllocationKey consumptionKey(String code) {

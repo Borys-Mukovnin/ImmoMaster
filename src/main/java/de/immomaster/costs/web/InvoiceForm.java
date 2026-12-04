@@ -62,7 +62,7 @@ public class InvoiceForm {
     return binding.hasErrors() ? null : new InvoiceData(date, invoiceNumber, from, to, money, year);
   }
 
-  private static LocalDate parseDate(String field, String text, BindingResult binding) {
+  static LocalDate parseDate(String field, String text, BindingResult binding) {
     if (text == null || text.isBlank()) {
       return null;
     }
