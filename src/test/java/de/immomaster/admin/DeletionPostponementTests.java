@@ -109,6 +109,15 @@ class DeletionPostponementTests {
             + " FROM deletion_run WHERE status = 'PROPOSED'");
   }
 
+  /** The leases the open run would anonymize. */
+  private List<Long> proposedLeases() {
+    return jdbc.queryForList(
+        "SELECT l::text::bigint FROM deletion_run r,"
+            + " jsonb_array_elements(r.details -> 'proposals') p,"
+            + " jsonb_array_elements(p -> 'leaseIds') l WHERE r.status = 'PROPOSED'",
+        Long.class);
+  }
+
   private long openRuns() {
     return jdbc.queryForObject(
         "SELECT count(*) FROM deletion_run WHERE status = 'PROPOSED'", Long.class);
@@ -368,9 +377,13 @@ class DeletionPostponementTests {
     long partner = data.person("PostPartner");
     long shared = data.lease(property, "V-PST-3", START, END, partner, first);
     detect();
-    postpone(openRun(), first, REASON, today().plusMonths(1));
-    detect();
+    assertThat(proposedLeases()).contains(shared);
 
+    postpone(openRun(), first, REASON, today().plusMonths(1));
+
+    assertThat(proposedLeases())
+        .as("the list no longer says the shared lease is anonymized")
+        .doesNotContain(shared);
     assertThat(confirmSelected(openRun(), partner).get("success"))
         .isEqualTo(
             "Löschlauf ausgeführt: 1 Person und 0 Verträge anonymisiert."
@@ -387,15 +400,70 @@ class DeletionPostponementTests {
   @DisplayName("F-82/3.7: anonymizing a person deletes their expired postponement with the reason")
   void anonymizingDeletesReason() throws Exception {
     detect();
-    postpone(openRun(), first, REASON, today().plusDays(1));
-    jdbc.update("UPDATE deletion_postponement SET follow_up_date = ?", today());
-    detect();
+    // Ran out after the detection, so the detection hasn't deleted it yet.
+    jdbc.update(
+        "INSERT INTO deletion_postponement (person_id, reason, follow_up_date) VALUES (?, ?, ?)",
+        first,
+        REASON,
+        today());
 
     confirmSelected(openRun(), first);
 
     assertThat(anonymized(first)).isTrue();
     assertThat(jdbc.queryForObject("SELECT count(*) FROM deletion_postponement", Long.class))
         .isZero();
+  }
+
+  @Test
+  @DisplayName("F-82/3.7: the detection deletes run-out postponements of persons no longer due")
+  void detectionDeletesRunOut() throws Exception {
+    detect();
+    postpone(openRun(), first, REASON, today().plusDays(1));
+    jdbc.update("UPDATE lease SET end_date = NULL WHERE id = ?", firstLease);
+    jdbc.update("UPDATE deletion_postponement SET follow_up_date = ?", today());
+
+    assertThat(detect().get("success")).isEqualTo("Geprüft: 1 Person ist fällig.");
+
+    assertThat(jdbc.queryForObject("SELECT count(*) FROM deletion_postponement", Long.class))
+        .isZero();
+  }
+
+  @Test
+  @DisplayName("F-82/UC-15: a lease shared with a co-tenant who is not selected stays")
+  void sharedLeaseWaitsForUnselected() throws Exception {
+    long partner = data.person("PostPartner");
+    long shared = data.lease(property, "V-PST-3", START, END, partner, first);
+    detect();
+
+    assertThat(confirmSelected(openRun(), partner).get("success"))
+        .isEqualTo(
+            "Löschlauf ausgeführt: 1 Person und 0 Verträge anonymisiert."
+                + " Noch auf der Vorschlagsliste: 2 Personen.");
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT anonymized_on FROM lease WHERE id = ?", LocalDate.class, shared))
+        .isNull();
+    assertThat(openRun().get("details").toString()).contains("\"personId\": " + first);
+    assertThat(proposedLeases()).contains(shared);
+
+    confirmSelected(openRun(), first);
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT anonymized_on FROM lease WHERE id = ?", LocalDate.class, shared))
+        .as("with the last party the shared lease goes too")
+        .isNotNull();
+  }
+
+  @Test
+  @DisplayName("F-85: confirming a selection on an outdated list is refused")
+  void refusesStaleSelection() throws Exception {
+    detect();
+    Map<String, Object> run = openRun();
+    detect();
+
+    assertThat(confirmSelected(run, first).get("error"))
+        .isEqualTo(GlobalExceptionHandler.OPTIMISTIC_LOCK_MESSAGE);
+    assertThat(anonymized(first)).isFalse();
   }
 
   @ParameterizedTest

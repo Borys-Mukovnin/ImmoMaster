@@ -15,10 +15,13 @@ import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -52,16 +55,19 @@ class DeletionRunController {
   private final DeletionDecisionService decisions;
   private final DeletionProposalQuery proposals;
   private final DeletionPostponementService postponements;
+  private final ZoneId zone;
 
   DeletionRunController(
       DeletionRunService runs,
       DeletionDecisionService decisions,
       DeletionProposalQuery proposals,
-      DeletionPostponementService postponements) {
+      DeletionPostponementService postponements,
+      @Value("${immomaster.admin.retention.purge-zone}") String zone) {
     this.runs = runs;
     this.decisions = decisions;
     this.proposals = proposals;
     this.postponements = postponements;
+    this.zone = ZoneId.of(zone);
   }
 
   /** A past run in the history table. */
@@ -114,7 +120,7 @@ class DeletionRunController {
     model.addAttribute("total", all.size());
     model.addAttribute("postponed", postponements.active());
     model.addAttribute("maxReasonLength", DeletionPostponement.MAX_REASON_LENGTH);
-    model.addAttribute("tomorrow", LocalDate.now(ZoneId.of("Europe/Berlin")).plusDays(1));
+    model.addAttribute("tomorrow", LocalDate.now(zone).plusDays(1));
     model.addAttribute("history", runs.history().stream().map(HistoryRow::of).toList());
     model.addAttribute("date", DATE);
     return "admin/deletions";
@@ -150,8 +156,13 @@ class DeletionRunController {
       @RequestParam(required = false) List<Long> personIds,
       Principal principal,
       RedirectAttributes redirect) {
+    // An empty value arrives as null.
     Set<Long> selected =
-        "selected".equals(scope) ? Set.copyOf(personIds == null ? List.of() : personIds) : null;
+        "selected".equals(scope)
+            ? (personIds == null
+                ? Set.of()
+                : personIds.stream().filter(Objects::nonNull).collect(Collectors.toSet()))
+            : null;
     try {
       redirect.addFlashAttribute(
           "success", message(decisions.confirm(runId, version, selected, principal.getName())));

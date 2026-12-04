@@ -60,11 +60,6 @@ public class DeletionPostponement {
     this.createdBy = user;
   }
 
-  /** Whether the person is still kept off the deletion run on a day. */
-  boolean isActiveOn(LocalDate day) {
-    return followUpDate.isAfter(day);
-  }
-
   public Long getId() {
     return id;
   }

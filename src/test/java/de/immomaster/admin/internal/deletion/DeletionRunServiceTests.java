@@ -43,6 +43,7 @@ class DeletionRunServiceTests {
 
   @Autowired DeletionRunRepository runs;
   @Autowired DueTenants dueTenants;
+  @Autowired DeletionPostponementRepository postponements;
   @Autowired JdbcTemplate jdbc;
   @Autowired EntityManager em;
   @Autowired ScheduledTaskHolder scheduledTasks;
@@ -63,7 +64,10 @@ class DeletionRunServiceTests {
 
   private DeletionRunService serviceOn(LocalDate day) {
     return new DeletionRunService(
-        runs, dueTenants, Clock.fixed(day.atTime(4, 0).atZone(BERLIN).toInstant(), BERLIN));
+        runs,
+        dueTenants,
+        postponements,
+        Clock.fixed(day.atTime(4, 0).atZone(BERLIN).toInstant(), BERLIN));
   }
 
   private int detectOn(LocalDate day) {

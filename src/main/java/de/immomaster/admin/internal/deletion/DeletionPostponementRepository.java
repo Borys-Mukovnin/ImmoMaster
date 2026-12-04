@@ -16,4 +16,7 @@ interface DeletionPostponementRepository extends JpaRepository<DeletionPostponem
       LocalDate day);
 
   void deleteByPersonIdIn(Collection<Long> personIds);
+
+  /** Deletes the postponements that have run out on a day. */
+  void deleteByFollowUpDateLessThanEqual(LocalDate day);
 }

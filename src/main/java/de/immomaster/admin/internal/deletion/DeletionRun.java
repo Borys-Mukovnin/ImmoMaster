@@ -13,6 +13,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Set;
+import java.util.stream.Collectors;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
@@ -140,8 +141,18 @@ public class DeletionRun {
     List<DeletionProposal> removed =
         all.stream().filter(p -> personIds.contains(p.personId())).toList();
     if (!removed.isEmpty()) {
+      // A lease of a removed person now waits for them, so it is not anonymized with the others.
+      Set<Long> waiting =
+          removed.stream().flatMap(p -> p.leaseIds().stream()).collect(Collectors.toSet());
       List<DeletionProposal> rest =
-          all.stream().filter(p -> !personIds.contains(p.personId())).toList();
+          all.stream()
+              .filter(p -> !personIds.contains(p.personId()))
+              .map(p ->
+                  new DeletionProposal(
+                      p.personId(),
+                      p.leaseIds().stream().filter(id -> !waiting.contains(id)).toList(),
+                      p.dueSince()))
+              .toList();
       this.details = Details.of(rest, List.of());
       this.affectedCount = rest.size();
       modified(now, user);
