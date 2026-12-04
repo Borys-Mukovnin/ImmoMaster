@@ -4,6 +4,7 @@ import de.immomaster.common.error.BusinessException;
 import de.immomaster.common.parameter.SystemParameters;
 import de.immomaster.lease.EndedLeaseParties;
 import de.immomaster.lease.LeaseAnonymizationService;
+import de.immomaster.lease.LeasePartySummary;
 import de.immomaster.lease.LeaseService;
 import de.immomaster.lease.LeaseSummary;
 import de.immomaster.ledger.LedgerService;
@@ -92,16 +93,34 @@ class DueTenants {
    * still meet the rule of {@link #findAmong}. Someone may have added one of them to a lease since
    * the first check, also to an ended one, which {@link LeaseAnonymizationService#hasActiveLease}
    * doesn't see. Then the person may not be due any more, or a lease that now has only anonymized
-   * parties would keep their data, and no later run would find it.
+   * parties would keep their data, and no later run would find it. Someone may also have added
+   * another person to one of the run's leases, which then must not be anonymized yet.
    *
    * @param personIds the persons anonymized by the run
+   * @param leaseIds the leases anonymized by the run
    * @param today the day of the run
-   * @return true if every person is still due and no ended lease left with only anonymized parties
+   * @return true if every person is still due, every party of the run's leases is among them or
+   *     anonymized, and no ended lease of theirs is left with only anonymized parties
    * @throws BusinessException as in {@link #find(LocalDate)}
    */
-  boolean stillDueAfterLock(Set<Long> personIds, LocalDate today) {
+  boolean stillDueAfterLock(Set<Long> personIds, Set<Long> leaseIds, LocalDate today) {
     if (personIds.isEmpty()) {
       return true;
+    }
+    // The run's leases are locked, so their parties read here are the committed ones.
+    Set<Long> partiesOfRun =
+        leaseIds.stream()
+            .flatMap(id -> leases.partiesOf(id).stream())
+            .map(LeasePartySummary::personId)
+            .filter(id -> !personIds.contains(id))
+            .collect(Collectors.toSet());
+    if (!partiesOfRun.isEmpty()
+        && !persons.findByIds(partiesOfRun).stream()
+            .filter(PersonSummary::anonymized)
+            .map(PersonSummary::id)
+            .collect(Collectors.toSet())
+            .containsAll(partiesOfRun)) {
+      return false;
     }
     int months = retentionMonths();
     if (!personIds.stream().allMatch(id -> dueSince(id, today, months).isPresent())) {

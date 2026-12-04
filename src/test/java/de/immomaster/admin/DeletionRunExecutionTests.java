@@ -275,7 +275,7 @@ class DeletionRunExecutionTests {
             + " EXECUTE FUNCTION test_new_lease()");
 
     assertThat(decide("confirm", run(), "chef").get("error").toString())
-        .contains("gerade einem Mietvertrag zugeordnet", "Es wurde nichts anonymisiert.");
+        .contains("wurde gerade geändert", "Es wurde nichts anonymisiert.");
     assertThat(person(mieter11)).containsEntry("last_name", "DelMieter11");
     assertThat(leaseAnonymizedOn(lease)).isNull();
     assertThat(run()).containsEntry("status", "PROPOSED");
@@ -283,11 +283,18 @@ class DeletionRunExecutionTests {
 
   /** Stands for a clerk who adds the person to a lease between the check and the lock. */
   private void addedToLeaseDuringTheRun(long leaseId, String validFrom) {
+    addedDuringTheRun(leaseId, "NEW.id", validFrom);
+  }
+
+  /** Stands for a clerk who adds a party to a lease between the check and the lock. */
+  private void addedDuringTheRun(long leaseId, String personId, String validFrom) {
     jdbc.execute(
         "CREATE OR REPLACE FUNCTION test_new_lease() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN"
             + " INSERT INTO lease_party (lease_id, person_id, party_role, valid_from) VALUES ("
             + leaseId
-            + ", NEW.id, 'CO_TENANT', '"
+            + ", "
+            + personId
+            + ", 'CO_TENANT', '"
             + validFrom
             + "'); RETURN NEW; END $$");
     jdbc.execute(
@@ -297,7 +304,7 @@ class DeletionRunExecutionTests {
 
   private void assertNothingAnonymized(Map<String, ?> flash) {
     assertThat(flash.get("error").toString())
-        .contains("gerade einem Mietvertrag zugeordnet", "Es wurde nichts anonymisiert.");
+        .contains("wurde gerade geändert", "Es wurde nichts anonymisiert.");
     assertThat(person(mieter11)).containsEntry("last_name", "DelMieter11");
     assertThat(leaseAnonymizedOn(lease)).isNull();
     assertThat(run()).containsEntry("status", "PROPOSED");
@@ -333,6 +340,34 @@ class DeletionRunExecutionTests {
 
     assertNothingAnonymized(decide("confirm", run(), "chef"));
     assertThat(leaseAnonymizedOn(settled)).isNull();
+  }
+
+  @Test
+  @DisplayName("F-82: a person who is not on the list and is added to a lease of the run stops it")
+  void otherPersonAddedToLeaseOfTheRun() throws Exception {
+    long newcomer = data.person("DelNewcomer");
+    data.lease(property, "V-DEL-24", LocalDate.of(2026, 1, 1), null, newcomer);
+    detect();
+    addedDuringTheRun(lease, Long.toString(newcomer), "2023-01-01");
+
+    assertNothingAnonymized(decide("confirm", run(), "chef"));
+  }
+
+  @Test
+  @DisplayName(
+      "F-82: a person added during the run to a settled lease that waits for a co-tenant is"
+          + " still anonymized, as the detection would have proposed")
+  void addedToLeaseWaitingForCoTenant() throws Exception {
+    long stays = data.person("DelStays");
+    long waiting = data.lease(property, "V-DEL-22", START, END, stays);
+    data.charge(data.lease(property, "V-DEL-23", START, END, stays), END, "10.00");
+    detect();
+    addedToLeaseDuringTheRun(waiting, "2020-01-01");
+
+    assertThat(decide("confirm", run(), "chef").get("success").toString())
+        .contains("1 Person und 1 Vertrag anonymisiert");
+    assertThat(person(mieter11).get("anonymized_on")).isNotNull();
+    assertThat(leaseAnonymizedOn(waiting)).isNull();
   }
 
   @Test
