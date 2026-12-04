@@ -89,8 +89,8 @@ public interface LeaseService {
   /**
    * The rental units a lease holds on a date, e.g. for the header of the account page (F-23, figure
    * 8). Validities are limited to the lease term. If no lease unit is in force on the date, the
-   * units of the nearest day on which one is: the last ones if the date is later (e.g. an ended
-   * lease), otherwise the first ones. Code and area come from masterdata by rental unit ID.
+   * units of the last day before it on which one is (a gap or an ended lease), or else those of the
+   * first such day (a lease not yet started). Code and area come from masterdata by rental unit ID.
    *
    * @param leaseId the lease
    * @param date the reference date, e.g. today

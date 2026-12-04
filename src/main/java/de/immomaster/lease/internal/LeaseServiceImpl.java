@@ -211,19 +211,20 @@ class LeaseServiceImpl implements LeaseService {
       return List.of();
     }
     DateRange term = new DateRange(lease.getStartDate(), lease.getEndDate());
-    Map<LeaseUnit, DateRange> activeOf = new HashMap<>();
-    lease
-        .getLeaseUnits()
-        .forEach(u ->
-            new DateRange(u.getValidFrom(), u.getValidTo())
-                .intersection(term)
-                .ifPresent(active -> activeOf.put(u, active)));
-    if (activeOf.isEmpty()) {
+    record Held(long rentalUnitId, DateRange active) {}
+    List<Held> held =
+        lease.getLeaseUnits().stream()
+            .flatMap(u ->
+                new DateRange(u.getValidFrom(), u.getValidTo())
+                    .intersection(term).stream()
+                        .map(active -> new Held(u.getRentalUnitId(), active)))
+            .toList();
+    if (held.isEmpty()) {
       return List.of();
     }
-    // Nearest day with a unit in force: the date itself, else the last end before it (a gap or an
-    // ended lease), else the first start after it.
-    Collection<DateRange> actives = activeOf.values();
+    // The day to show: the date itself if a unit is in force then, else the last day with a unit
+    // before it (a gap or an ended lease), else the first day with one.
+    List<DateRange> actives = held.stream().map(Held::active).toList();
     LocalDate day =
         actives.stream().anyMatch(a -> a.contains(date))
             ? date
@@ -236,9 +237,9 @@ class LeaseServiceImpl implements LeaseService {
                         .map(DateRange::start)
                         .min(Comparator.naturalOrder())
                         .orElseThrow());
-    return activeOf.entrySet().stream()
-        .filter(e -> e.getValue().contains(day))
-        .map(e -> e.getKey().getRentalUnitId())
+    return held.stream()
+        .filter(h -> h.active().contains(day))
+        .map(Held::rentalUnitId)
         .distinct()
         .sorted()
         .toList();

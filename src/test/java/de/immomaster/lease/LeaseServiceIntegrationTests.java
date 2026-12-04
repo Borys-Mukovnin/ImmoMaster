@@ -354,8 +354,34 @@ class LeaseServiceIntegrationTests {
     assertThat(leases.rentalUnitIdsOf(OLD, LocalDate.of(2023, 6, 1)))
         .as("before the start: the units of the first day")
         .containsExactly(9812L, 9813L);
+    assertThat(leases.rentalUnitIdsOf(OLD, LocalDate.of(2024, 12, 31)))
+        .as("last day of the term")
+        .containsExactly(9813L);
     assertThat(leases.rentalUnitIdsOf(RENT, LocalDate.of(2024, 12, 31)))
         .containsExactly(9811L, 9812L);
+  }
+
+  @Test
+  @DisplayName(
+      "F-23: in a gap between units a lease shows the units before it; none within the term, none")
+  void rentalUnitIdsInGap() {
+    // Staggered units with a gap in April/May 2026; a second lease whose only unit lies outside
+    // its term.
+    jdbc.update(
+        "INSERT INTO lease (id, lease_number, lease_type, start_date, end_date, draft)"
+            + " OVERRIDING SYSTEM VALUE VALUES (9834, 'V-L-GAP', 'RESIDENTIAL', '2026-01-01', NULL,"
+            + " FALSE), (9835, 'V-L-NONE', 'RESIDENTIAL', '2026-01-01', '2026-12-31', FALSE)");
+    jdbc.update(
+        "INSERT INTO lease_unit (id, lease_id, rental_unit_id, share, valid_from, valid_to)"
+            + " OVERRIDING SYSTEM VALUE VALUES (9846, 9834, 9813, 1, '2026-01-01', '2026-03-31'),"
+            + " (9847, 9834, 9812, 1, '2026-06-01', NULL),"
+            + " (9848, 9835, 9812, 1, '2025-01-01', '2025-12-31')");
+
+    assertThat(leases.rentalUnitIdsOf(9834, LocalDate.of(2026, 5, 31)))
+        .as("the last day with a unit before the gap, although the next start is closer")
+        .containsExactly(9813L);
+    assertThat(leases.rentalUnitIdsOf(9834, LocalDate.of(2026, 6, 1))).containsExactly(9812L);
+    assertThat(leases.rentalUnitIdsOf(9835, LocalDate.of(2026, 6, 1))).isEmpty();
   }
 
   private static List<Long> ours(List<LeaseSummary> found) {
