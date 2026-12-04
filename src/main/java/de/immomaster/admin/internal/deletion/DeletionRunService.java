@@ -27,6 +27,7 @@ public class DeletionRunService {
 
   private final DeletionRunRepository runs;
   private final DueTenants dueTenants;
+  private final DeletionPostponementRepository postponements;
   private final Clock clock;
 
   // "Today" is the day in the zone the job is scheduled in, independent of the server zone.
@@ -34,19 +35,26 @@ public class DeletionRunService {
   DeletionRunService(
       DeletionRunRepository runs,
       DueTenants dueTenants,
+      DeletionPostponementRepository postponements,
       @Value("${immomaster.admin.retention.purge-zone}") String zone) {
-    this(runs, dueTenants, Clock.system(ZoneId.of(zone)));
+    this(runs, dueTenants, postponements, Clock.system(ZoneId.of(zone)));
   }
 
-  DeletionRunService(DeletionRunRepository runs, DueTenants dueTenants, Clock clock) {
+  DeletionRunService(
+      DeletionRunRepository runs,
+      DueTenants dueTenants,
+      DeletionPostponementRepository postponements,
+      Clock clock) {
     this.runs = runs;
     this.dueTenants = dueTenants;
+    this.postponements = postponements;
     this.clock = clock;
   }
 
   /**
-   * Detects who is due today. The result replaces the proposals of an undecided run, so there is
-   * never more than one. If nobody is due, no run is created and an undecided one is closed.
+   * Detects who is due today and deletes the postponements that have run out. The result replaces
+   * the proposals of an undecided run, so there is never more than one. If nobody is due, no run is
+   * created and an undecided one is closed.
    *
    * @param user the login of the administrator, or "system"
    * @return the number of persons who are due
@@ -57,7 +65,11 @@ public class DeletionRunService {
   public int detect(String user) {
     runs.lockRuns();
     Instant now = clock.instant();
-    List<DeletionProposal> proposals = dueTenants.find(LocalDate.now(clock));
+    LocalDate today = LocalDate.now(clock);
+    // A postponement that has run out has no use any more, but its reason may describe the person
+    // (3.7). Whoever is still due is proposed again below.
+    postponements.deleteByFollowUpDateLessThanEqual(today);
+    List<DeletionProposal> proposals = dueTenants.find(today);
     Optional<DeletionRun> open = openRun();
     if (proposals.isEmpty()) {
       open.ifPresent(run -> run.cancelAsObsolete(now, user));

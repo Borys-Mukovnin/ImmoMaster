@@ -12,6 +12,8 @@ import jakarta.persistence.Version;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Set;
+import java.util.stream.Collectors;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
@@ -96,10 +98,25 @@ public class DeletionRun {
    * @param user the login of the administrator, or "system" for the monthly job
    */
   DeletionRun(List<DeletionProposal> proposals, Instant detectedAt, String user) {
+    this(proposals, detectedAt, detectedAt, user);
+  }
+
+  /**
+   * Creates a proposed run, e.g. for the persons left over when only some were confirmed.
+   *
+   * @param proposals who is due, not empty
+   * @param detectedAt when they were detected
+   * @param now when the run is created
+   * @param user the login of the administrator, or "system" for the monthly job
+   */
+  DeletionRun(List<DeletionProposal> proposals, Instant detectedAt, Instant now, String user) {
+    if (proposals.isEmpty()) {
+      throw new IllegalArgumentException("A deletion run needs at least one proposal");
+    }
     this.details = Details.of(proposals, List.of());
     this.affectedCount = proposals.size();
     this.detectedAt = detectedAt;
-    this.createdAt = detectedAt;
+    this.createdAt = now;
     this.createdBy = user;
   }
 
@@ -110,6 +127,37 @@ public class DeletionRun {
     this.affectedCount = proposals.size();
     this.detectedAt = now;
     modified(now, user);
+  }
+
+  /**
+   * Takes persons off the undecided list, e.g. because the administrator postponed them or decides
+   * about them later.
+   *
+   * @return the proposals taken off, empty if none of the persons was on the list
+   */
+  List<DeletionProposal> removeProposals(Set<Long> personIds, Instant now, String user) {
+    requireProposed();
+    List<DeletionProposal> all = getProposals();
+    List<DeletionProposal> removed =
+        all.stream().filter(p -> personIds.contains(p.personId())).toList();
+    if (!removed.isEmpty()) {
+      // A lease of a removed person now waits for them, so it is not anonymized with the others.
+      Set<Long> waiting =
+          removed.stream().flatMap(p -> p.leaseIds().stream()).collect(Collectors.toSet());
+      List<DeletionProposal> rest =
+          all.stream()
+              .filter(p -> !personIds.contains(p.personId()))
+              .map(p ->
+                  new DeletionProposal(
+                      p.personId(),
+                      p.leaseIds().stream().filter(id -> !waiting.contains(id)).toList(),
+                      p.dueSince()))
+              .toList();
+      this.details = Details.of(rest, List.of());
+      this.affectedCount = rest.size();
+      modified(now, user);
+    }
+    return removed;
   }
 
   /** Closes an undecided run because nobody is due any more; {@code confirmedBy} stays empty. */
