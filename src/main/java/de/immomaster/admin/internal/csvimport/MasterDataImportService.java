@@ -95,16 +95,19 @@ public class MasterDataImportService {
   private final RentalUnitService rentalUnits;
   private final PersonService persons;
   private final Validator validator;
+  private final WriteBatches batches;
 
   MasterDataImportService(
       PropertyService properties,
       RentalUnitService rentalUnits,
       PersonService persons,
-      Validator validator) {
+      Validator validator,
+      WriteBatches batches) {
     this.properties = properties;
     this.rentalUnits = rentalUnits;
     this.persons = persons;
     this.validator = validator;
+    this.batches = batches;
   }
 
   /**
@@ -139,8 +142,20 @@ public class MasterDataImportService {
     if (!plan.errors.isEmpty()) {
       return plan.report(false);
     }
+    write(plan);
+    return plan.report(true);
+  }
+
+  /**
+   * Writes a checked plan without errors: new records are created, changed ones updated. Runs in
+   * the caller's transaction; the combined import ({@link CsvImportService}) imports the leases
+   * after it.
+   */
+  void write(Plan plan) {
+    int written = 0;
     Map<String, Long> propertyIds = new HashMap<>();
     for (Entry<PropertyData> property : plan.properties) {
+      batches.written(++written);
       long id;
       if (property.isNew()) {
         id = properties.create(property.data());
@@ -153,6 +168,7 @@ public class MasterDataImportService {
       propertyIds.put(key(property.data().code()), id);
     }
     for (UnitEntry unit : plan.units) {
+      batches.written(++written);
       Entry<RentalUnitData> entry = unit.entry();
       if (!entry.isNew()) {
         if (entry.changed()) {
@@ -176,16 +192,17 @@ public class MasterDataImportService {
       rentalUnits.create(propertyId, entry.data());
     }
     for (Entry<PersonData> person : plan.persons) {
+      batches.written(++written);
       if (person.isNew()) {
         persons.create(person.data());
       } else if (person.changed()) {
         persons.update(person.id(), person.data(), person.version());
       }
     }
-    return plan.report(true);
   }
 
-  private Plan check(ImportFiles files) {
+  /** Checks the master data files; nothing is written. */
+  Plan check(ImportFiles files) {
     if (files == null || files.isEmpty()) {
       throw new BusinessException("Bitte mindestens eine Datei auswählen.");
     }
@@ -446,12 +463,12 @@ public class MasterDataImportService {
   }
 
   /** Business keys are unique ignoring case. */
-  private static String key(String code) {
+  static String key(String code) {
     return code.strip().toLowerCase(Locale.ROOT);
   }
 
   /** By file, row and column as in spec 5.1; whole-file and whole-row errors first. */
-  private static final Comparator<ImportError> ORDER =
+  static final Comparator<ImportError> ORDER =
       Comparator.comparing((ImportError e) -> file(e.file()).ordinal())
           .thenComparing(ImportError::row, Comparator.nullsFirst(Comparator.naturalOrder()))
           .thenComparing(e -> columnIndex(file(e.file()), e.column()));
@@ -497,11 +514,41 @@ public class MasterDataImportService {
   private record UnitEntry(String propertyCode, Entry<RentalUnitData> entry) {}
 
   /** What the files contain and what is wrong with them. */
-  private static final class Plan {
+  static final class Plan {
     final List<ImportError> errors = new ArrayList<>();
     final List<Entry<PropertyData>> properties = new ArrayList<>();
     final List<UnitEntry> units = new ArrayList<>();
     final List<Entry<PersonData>> persons = new ArrayList<>();
+
+    /** The unit codes of {@code einheiten.csv} with their property code, as given. */
+    List<String[]> unitKeys() {
+      return units.stream()
+          .filter(u -> u.entry().data() != null && u.entry().data().code() != null)
+          .map(u -> new String[] {u.propertyCode(), u.entry().data().code()})
+          .toList();
+    }
+
+    /** The person numbers of {@code personen.csv}, lower case. */
+    java.util.Set<String> personNumbers() {
+      java.util.Set<String> numbers = new java.util.HashSet<>();
+      persons.stream()
+          .filter(p -> p.data() != null && p.data().personNumber() != null)
+          .forEach(p -> numbers.add(key(p.data().personNumber())));
+      return numbers;
+    }
+
+    /** Number of records per file name, for the files that were given. */
+    void countRows(Map<String, Integer> counts, ImportFiles files) {
+      if (files.properties() != null) {
+        counts.put(CsvFile.PROPERTIES.fileName(), properties.size());
+      }
+      if (files.rentalUnits() != null) {
+        counts.put(CsvFile.RENTAL_UNITS.fileName(), units.size());
+      }
+      if (files.persons() != null) {
+        counts.put(CsvFile.PERSONS.fileName(), persons.size());
+      }
+    }
 
     ImportReport report(boolean imported) {
       List<ImportError> sorted = new ArrayList<>(errors);

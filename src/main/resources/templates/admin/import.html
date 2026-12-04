@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<!--/*
+  CSV import (F-83, UC-13, S-04): upload of the files of spec 5.1, dry run with the error log (Datei, Zeile, Spalte,
+  Ursache), then "Importieren" for all files or none. zahlungen.csv is not part of R1's import yet.
+*/-->
+<html lang="de" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layout/main :: page('CSV-Import', 'admin', ~{::crumbs}, ~{}, ~{::content})}">
+<body>
+<th:block th:fragment="crumbs">
+  <li class="breadcrumb-item"><a th:href="@{/admin}">Administration</a></li>
+  <li class="breadcrumb-item active" aria-current="page">CSV-Import</li>
+</th:block>
+<th:block th:fragment="content">
+  <div th:replace="~{layout/fragments :: pageHeader('CSV-Import', 'Stammdaten, Verträge und Konditionen übernehmen', ~{})}"></div>
+  <div th:replace="~{layout/fragments :: messages}"></div>
+
+  <th:block th:if="${result != null}">
+    <section class="mb-4" aria-labelledby="result-heading">
+      <h2 id="result-heading" class="h5" th:text="${result.imported} ? 'Ergebnis des Imports' : 'Ergebnis der Prüfung'">Ergebnis der Prüfung</h2>
+      <table class="table app-table w-auto">
+        <caption class="visually-hidden">Datensätze je Datei</caption>
+        <thead><tr><th scope="col">Datei</th><th scope="col" class="text-end">Datensätze</th></tr></thead>
+        <tbody>
+        <tr th:each="entry : ${result.rows}">
+          <td th:text="${entry.key}">vertraege.csv</td>
+          <td class="text-end" th:text="${entry.value}">12</td>
+        </tr>
+        </tbody>
+      </table>
+
+      <th:block th:unless="${result.valid}">
+        <p class="alert alert-danger" role="alert"
+           th:text="|${result.errors.size()} Fehler gefunden. Importiert wird erst, wenn alle Dateien fehlerfrei sind.|">2 Fehler gefunden.</p>
+        <table class="table table-sm table-striped app-table">
+          <caption class="visually-hidden">Fehlerprotokoll</caption>
+          <thead><tr>
+            <th scope="col">Datei</th><th scope="col" class="text-end">Zeile</th><th scope="col">Spalte</th>
+            <th scope="col">Ursache</th>
+          </tr></thead>
+          <tbody>
+          <tr th:each="e : ${result.errors}">
+            <td th:text="${e.file}">einheiten.csv</td>
+            <td class="text-end" th:text="${e.row}">5</td>
+            <td th:text="${e.column}">wohnflaeche_qm</td>
+            <td th:text="${e.cause}">Pflichtfeld bei WOHNUNG</td>
+          </tr>
+          </tbody>
+        </table>
+      </th:block>
+
+      <th:block th:unless="${result.warnings.isEmpty()}">
+        <h3 class="h6">Hinweise</h3>
+        <ul>
+          <li th:each="w : ${result.warnings}" th:text="${w}">Hinweis</li>
+        </ul>
+      </th:block>
+
+      <div class="d-flex gap-2" th:if="${result.valid and not result.imported}">
+        <form method="post" th:action="@{/admin/import}"
+              data-confirm="Alle geprüften Dateien jetzt importieren? Es wird alles oder nichts übernommen.">
+          <button type="submit" class="btn btn-primary">Importieren</button>
+        </form>
+        <form method="post" th:action="@{/admin/import/cancel}">
+          <button type="submit" class="btn btn-outline-secondary">Abbrechen</button>
+        </form>
+      </div>
+    </section>
+  </th:block>
+
+  <section aria-labelledby="upload-heading" th:unless="${result != null and result.valid and not result.imported}">
+    <h2 id="upload-heading" class="h5">Dateien hochladen</h2>
+    <p class="small text-body-secondary">CSV mit Semikolon, UTF-8, Kopfzeile mit den Spaltennamen aus Kapitel 5.1.
+      Nicht benötigte Dateien leer lassen. Zuerst wird nur geprüft; importiert wird erst nach Bestätigung.</p>
+    <form method="post" enctype="multipart/form-data" th:action="@{/admin/import/check}" class="col-lg-6">
+      <div class="mb-3">
+        <label for="properties" class="form-label">liegenschaften.csv</label>
+        <input type="file" class="form-control" id="properties" name="properties" accept=".csv,text/csv">
+      </div>
+      <div class="mb-3">
+        <label for="rentalUnits" class="form-label">einheiten.csv</label>
+        <input type="file" class="form-control" id="rentalUnits" name="rentalUnits" accept=".csv,text/csv">
+      </div>
+      <div class="mb-3">
+        <label for="persons" class="form-label">personen.csv</label>
+        <input type="file" class="form-control" id="persons" name="persons" accept=".csv,text/csv">
+      </div>
+      <div class="mb-3">
+        <label for="leases" class="form-label">vertraege.csv</label>
+        <input type="file" class="form-control" id="leases" name="leases" accept=".csv,text/csv">
+      </div>
+      <div class="mb-3">
+        <label for="conditions" class="form-label">konditionen.csv</label>
+        <input type="file" class="form-control" id="conditions" name="conditions" accept=".csv,text/csv">
+      </div>
+      <button type="submit" class="btn btn-primary">Prüfen</button>
+    </form>
+  </section>
+</th:block>
+</body>
+</html>

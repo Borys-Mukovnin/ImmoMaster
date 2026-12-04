@@ -45,7 +45,30 @@ enum CsvFile {
           "ort",
           "iban",
           "bic",
-          "lastschrift"));
+          "lastschrift")),
+  LEASES(
+      "vertraege.csv",
+      List.of("vertragsnr", "vertragsart", "beginn", "parteien", "einheiten"),
+      List.of(
+          "vertragsnr",
+          "vertragsart",
+          "beginn",
+          "ende",
+          "kuendigungsfrist_monate",
+          "parteien",
+          "einheiten")),
+  CONDITIONS(
+      "konditionen.csv",
+      List.of("vertragsnr", "gueltig_ab", "kaltmiete"),
+      List.of(
+          "vertragsnr",
+          "gueltig_ab",
+          "personen_haushalt",
+          "kaltmiete",
+          "zusatzmiete",
+          "vz_betriebskosten",
+          "vz_heizkosten",
+          "vz_hausstrom_wasser"));
 
   private final String fileName;
   private final List<String> requiredColumns;
