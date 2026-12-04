@@ -14,6 +14,7 @@ import java.util.Optional;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /** Settlement periods (F-40). See {@link SettlementService} for the rules. */
@@ -28,10 +29,13 @@ class SettlementServiceImpl implements SettlementService {
 
   private final SettlementPeriodRepository periods;
   private final PropertyService properties;
+  private final CalculationLock lock;
 
-  SettlementServiceImpl(SettlementPeriodRepository periods, PropertyService properties) {
+  SettlementServiceImpl(
+      SettlementPeriodRepository periods, PropertyService properties, CalculationLock lock) {
     this.periods = periods;
     this.properties = properties;
+    this.lock = lock;
   }
 
   @Override
@@ -98,6 +102,12 @@ class SettlementServiceImpl implements SettlementService {
     boolean lastDaySettled =
         overlapping.stream().anyMatch(p -> p.getPeriod().contains(leasePeriod.end()));
     return unfinished || !lastDaySettled;
+  }
+
+  @Override
+  @Transactional(propagation = Propagation.MANDATORY)
+  public void holdCalculations() {
+    lock.forInputChange();
   }
 
   // a property has one period per year, so loading all of them is cheap
