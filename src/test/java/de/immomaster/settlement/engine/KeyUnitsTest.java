@@ -123,9 +123,11 @@ class KeyUnitsTest {
     assertThat(result.unitsOf(MIETER4, AllocationMethod.NHN)).isEqualByComparingTo("28835");
     assertThat(result.unitsOf(MIETER4, AllocationMethod.PNZ)).isEqualByComparingTo("485");
     assertThat(result.unitsOf(MIETER4, AllocationMethod.AWE)).isEqualByComparingTo("365");
-    // half garage: f = 18 × 0.5 = 9 m²; MSE ROUNDUP(9 / 15) = 1; not an apartment → AWE 0
+    // half garage: f = 9 m², MSE ROUNDUP(9 / 15) × 365 = 365; no persons and no AWE, because it is
+    // not an apartment (decision 2026-12-04-settlement-persons-only-on-apartments)
     assertThat(result.unitsOf(9, AllocationMethod.NHN)).isEqualByComparingTo("3285");
-    assertThat(result.unitsOf(9, AllocationMethod.MSE)).isEqualByComparingTo("730");
+    assertThat(result.unitsOf(9, AllocationMethod.MSE)).isEqualByComparingTo("365");
+    assertThat(result.unitsOf(9, AllocationMethod.PNZ)).isEqualByComparingTo("0");
     assertThat(result.unitsOf(9, AllocationMethod.AWE)).isEqualByComparingTo("0");
     assertThat(result.unitsOf(99, AllocationMethod.NHN)).isEqualByComparingTo("0");
   }
@@ -140,6 +142,34 @@ class KeyUnitsTest {
     assertThat(result.vacancyUnits(AllocationMethod.MSE)).isEqualByComparingTo("1825");
     assertThat(result.vacancyUnits(AllocationMethod.PNZ)).isEqualByComparingTo("0");
     assertThat(result.vacancyUnits(AllocationMethod.AWE)).isEqualByComparingTo("365");
+  }
+
+  @Test
+  @DisplayName(
+      "R-03/T-02: persons count for MSE and PNZ only on the apartment, not on the lease's parking"
+          + " space or garage")
+  void personsOnlyOnApartments() {
+    long lease = 7;
+    SettlementResult result =
+        engine.calculate(
+            SettlementInput.occupancy(
+                1,
+                YEAR_2025,
+                List.of(
+                    EngineUnit.of(1, UnitType.APARTMENT, bd("79")),
+                    EngineUnit.of(2, UnitType.PARKING_SPACE, BigDecimal.ZERO),
+                    EngineUnit.of(3, UnitType.GARAGE, bd("18"))),
+                List.of(
+                    leaseUnit(lease, 1, "1", YEAR_2025),
+                    leaseUnit(lease, 2, "1", YEAR_2025),
+                    leaseUnit(lease, 3, "1", YEAR_2025)),
+                List.of(new EngineConditionPeriod(lease, YEAR_2025, 2))));
+
+    // apartment (6 + 2) × 365 = 2,920; parking space 0; garage ROUNDUP(18/15) = 2 → 2 × 365 = 730
+    assertThat(result.unitsOf(lease, AllocationMethod.MSE)).isEqualByComparingTo("3650");
+    assertThat(result.unitsOf(lease, AllocationMethod.PNZ)).isEqualByComparingTo("730");
+    assertThat(result.unitsOf(lease, AllocationMethod.NHN))
+        .isEqualByComparingTo(String.valueOf((79 + 18) * 365));
   }
 
   @Test

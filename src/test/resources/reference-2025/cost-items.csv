@@ -1,0 +1,20 @@
+code,name,cost_group,allocation_key,amount,kind
+VK-1,Brauchwasser,Verbrauchsabhängige Kosten,MSE,1016.16,ITEM
+VK-2,Schmutzwasser,Verbrauchsabhängige Kosten,MSE,1000.32,ITEM
+VK-3,Niederschlagswasser,Verbrauchsabhängige Kosten,NHN,0.00,ITEM
+VK-4,Gemeinstrom,Verbrauchsabhängige Kosten,NHN,508.61,ITEM
+VK-5,Heizkosten antlg. Wohnfläche/Gradtage,Verbrauchsabhängige Kosten,AGT,,HEATING_BASE
+VK-6,Heizkosten nach Wärmezähler,Verbrauchsabhängige Kosten,WVZ,,HEATING_CONSUMPTION
+VK-7,Heizkosten CO2 Umlage Mieteranteil,Verbrauchsabhängige Kosten,,0.00,CO2_TENANT
+VK-8,Heizkosten CO2 Umlage Vermieteranteil,Verbrauchsabhängige Kosten,,0.00,CO2_LANDLORD
+GA-1,Grundsteuer B,Grundabgaben,NHN,1881.12,ITEM
+GA-2,Abfallentsorgung,Grundabgaben,MSE,1474.44,ITEM
+GA-3,Straßenreinigung,Grundabgaben,NHN,103.16,ITEM
+GA-4,Winterdienst,Grundabgaben,NHN,12.13,ITEM
+VS-1,Gebäude- und Elementarversicherung,Versicherungen,NHN,1686.67,ITEM
+VS-2,Haftpflichtversicherung Öltank,Versicherungen,NHN,0.00,ITEM
+SK-1,Hausmeisterservice Winterdienst,Sonstige Kosten,NHN,473.40,ITEM
+SK-2,Hausmeisterservice Gartenarbeiten,Sonstige Kosten,NHN,360.00,ITEM
+SK-3,Wartung Heizung,Sonstige Kosten,NHN,0.00,ITEM
+SK-4,Schornsteinfeger,Sonstige Kosten,NHN,89.42,ITEM
+SK-5,Sat-Anlage Wartung,Sonstige Kosten,NHN,0.00,ITEM
