@@ -45,6 +45,7 @@ import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /**
  * {@link LeaseWriteService} on the lease aggregate. See the interface for the rules.
@@ -509,6 +510,13 @@ class LeaseWriteServiceImpl implements LeaseWriteService {
             .toList());
   }
 
+  /**
+   * Checks the parties: person and role set, no person twice, every person exists and is not
+   * anonymized (F-82). When the lease is saved, the persons are locked (after the lease itself, the
+   * same order as the deletion run). A deletion run anonymizing one of them at the same moment
+   * either has already anonymized the person, which is seen here, or waits for this lease and then
+   * finds the new lease and skips the person.
+   */
   private void checkParties(List<LeasePartyData> parties) {
     Set<Long> seen = new HashSet<>();
     for (LeasePartyData party : parties) {
@@ -519,13 +527,17 @@ class LeaseWriteServiceImpl implements LeaseWriteService {
         throw new BusinessException("Eine Person ist mehrfach als Vertragspartei angegeben.");
       }
     }
-    if (!seen.isEmpty()
-        && persons.findByIds(seen).stream()
-                .map(PersonSummary::id)
-                .collect(Collectors.toSet())
-                .size()
-            != seen.size()) {
-      throw new BusinessException("Eine gewählte Person existiert nicht.");
+    if (seen.isEmpty()) {
+      return;
+    }
+    List<PersonSummary> found =
+        TransactionSynchronizationManager.isCurrentTransactionReadOnly()
+            ? persons.findByIds(seen) // only checking the form, nothing is saved
+            : persons.lockForReference(seen);
+    long usable = found.stream().filter(p -> !p.anonymized()).count();
+    if (usable != seen.size()) {
+      // an anonymized person has no name or address any more: for the user it no longer exists
+      throw new BusinessException("Die gewählte Person existiert nicht.");
     }
   }
 

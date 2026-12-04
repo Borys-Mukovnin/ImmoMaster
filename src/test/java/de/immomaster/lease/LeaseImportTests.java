@@ -126,6 +126,15 @@ class LeaseImportTests {
   }
 
   @Test
+  @DisplayName("F-82: an anonymized party is rejected and named as the field")
+  void anonymizedParty() {
+    jdbc.update("UPDATE person SET anonymized_on = '2026-12-01' WHERE id = ?", ANNA);
+    LeaseImportException e = rejected(garages("ALT-0816", twoPeriods()));
+    assertThat(e.field()).isEqualTo(LeaseImportField.PARTIES);
+    assertThat(e).hasMessage("Die gewählte Person existiert nicht.");
+  }
+
+  @Test
   @DisplayName("F-83: a lease number that exists is rejected and named as the field")
   void existingNumber() {
     LeaseImportException e = rejected(garages("V-2025-013", twoPeriods()));

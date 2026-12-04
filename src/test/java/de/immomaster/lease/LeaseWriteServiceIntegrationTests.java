@@ -276,7 +276,7 @@ class LeaseWriteServiceIntegrationTests {
                     flat,
                     List.of(new LeasePartyData(-1L, PartyRole.MAIN_TENANT)),
                     flat.leaseUnits())))
-        .hasMessage("Eine gewählte Person existiert nicht.");
+        .hasMessage("Die gewählte Person existiert nicht.");
     assertThatThrownBy(() ->
             writes.create(
                 with(
@@ -304,6 +304,44 @@ class LeaseWriteServiceIntegrationTests {
           .as("share %s", share)
           .hasMessageStartingWith("Der Anteil einer Mieteinheit");
     }
+  }
+
+  @Test
+  @DisplayName("F-82: a draft whose party was anonymized meanwhile can't be activated or saved")
+  void draftWithAnonymizedPartyStaysDraft() {
+    LeaseData flat = flatLease(conditions("650", 2));
+    LeaseSaveResult draft = writes.saveDraft(null, null, flat);
+    long id = draft.lease().id();
+    jdbc.update("UPDATE person SET anonymized_on = '2026-12-01' WHERE id = ?", ANNA);
+    em.flush();
+    em.clear();
+
+    assertThatThrownBy(() -> writes.activate(id, draft.version()))
+        .isInstanceOf(BusinessException.class)
+        .hasMessage("Die gewählte Person existiert nicht.");
+    em.clear();
+    // the test transaction spans both calls: the failed activation already raised the version
+    long version = jdbc.queryForObject("SELECT version FROM lease WHERE id = ?", Long.class, id);
+    assertThatThrownBy(() -> writes.saveDraft(id, version, flat))
+        .hasMessage("Die gewählte Person existiert nicht.");
+    em.clear();
+    assertThat(leases.findById(id).orElseThrow().draft()).isTrue();
+  }
+
+  @Test
+  @DisplayName("F-82: an anonymized person can't become a party of a new lease or a draft")
+  void rejectsAnonymizedParty() {
+    jdbc.update("UPDATE person SET anonymized_on = '2026-12-01' WHERE id = ?", ANNA);
+    LeaseData flat = flatLease(conditions("650", 2));
+    assertThat(flat.parties()).extracting(LeasePartyData::personId).contains(ANNA);
+    assertThatThrownBy(() -> writes.create(flat))
+        .isInstanceOf(BusinessException.class)
+        .hasMessage("Die gewählte Person existiert nicht.");
+    assertThatThrownBy(() -> writes.saveDraft(null, null, flat))
+        .hasMessage("Die gewählte Person existiert nicht.");
+    assertThatThrownBy(() -> writes.check(null, flat, true))
+        .as("also when only checking the form")
+        .hasMessage("Die gewählte Person existiert nicht.");
   }
 
   @Test
