@@ -13,6 +13,7 @@ import java.util.Objects;
  * @param balance the party's result: positive is a credit, negative an amount due
  * @param letterVersion the version of the stored letter, or null if none exists
  * @param current whether the stored letter belongs to the current release
+ * @param archived whether the lease is anonymized, so that only administrators may open its letter
  */
 public record SettlementLetterStatus(
     long leaseId,
@@ -21,7 +22,8 @@ public record SettlementLetterStatus(
     String units,
     Money balance,
     Integer letterVersion,
-    boolean current) {
+    boolean current,
+    boolean archived) {
 
   /** Checks for nulls. */
   public SettlementLetterStatus {

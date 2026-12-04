@@ -58,6 +58,7 @@ import org.springframework.test.context.event.ApplicationEvents;
 import org.springframework.test.context.event.RecordApplicationEvents;
 import org.springframework.test.context.jdbc.Sql;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -75,6 +76,7 @@ import org.springframework.transaction.annotation.Transactional;
 class SettlementLettersTests {
 
   private static final RequestPostProcessor CLERK = user("sb1").roles("CLERK");
+  private static final RequestPostProcessor ADMIN = user("chef").roles("ADMIN");
   private static final RequestPostProcessor MANAGEMENT = user("gf").roles("MANAGEMENT");
   private static final long PROPERTY = 9901;
   private static final long LEAP_PROPERTY = 9902;
@@ -471,8 +473,16 @@ class SettlementLettersTests {
 
     createAll(PERIOD);
 
+    assertThat(zipNames(CLERK))
+        .containsExactly(
+            "Betriebskostenabrechnung 2025 V-2024-004 V1.pdf",
+            "Betriebskostenabrechnung 2025 V-2025-015 V1.pdf",
+            "Betriebskostenabrechnung 2025 V-2024-010 V1.pdf");
+  }
+
+  private List<String> zipNames(RequestPostProcessor who) throws Exception {
     byte[] zip =
-        mvc.perform(get("/settlements/{id}/letters.zip", PERIOD).with(CLERK))
+        mvc.perform(get("/settlements/{id}/letters.zip", PERIOD).with(who))
             .andExpect(status().isOk())
             .andReturn()
             .getResponse()
@@ -483,11 +493,61 @@ class SettlementLettersTests {
         names.add(e.getName());
       }
     }
-    assertThat(names)
-        .containsExactly(
-            "Betriebskostenabrechnung 2025 V-2024-004 V1.pdf",
-            "Betriebskostenabrechnung 2025 V-2025-015 V1.pdf",
-            "Betriebskostenabrechnung 2025 V-2024-010 V1.pdf");
+    return names;
+  }
+
+  private void anonymizeLeases(long... leaseIds) {
+    for (long id : leaseIds) {
+      jdbc.update("UPDATE lease SET anonymized_on = '2028-06-01' WHERE id = ?", id);
+    }
+    entityManager.clear();
+  }
+
+  private ResultActions letterOfMieter4(RequestPostProcessor who) throws Exception {
+    return mvc.perform(get("/settlements/{id}/letters/{lease}.pdf", PERIOD, MIETER4).with(who));
+  }
+
+  @Test
+  @DisplayName("F-82, 3.7: the letter of an anonymized lease is an archive for administrators only")
+  void archivedLetterOnlyForAdmins() throws Exception {
+    createAll(PERIOD);
+    entityManager.flush();
+    anonymizeLeases(MIETER4);
+
+    for (RequestPostProcessor who : List.of(CLERK, MANAGEMENT)) {
+      letterOfMieter4(who).andExpect(status().isForbidden());
+      assertThat(zipNames(who))
+          .containsExactly(
+              "Betriebskostenabrechnung 2025 V-2025-015 V1.pdf",
+              "Betriebskostenabrechnung 2025 V-2024-010 V1.pdf");
+      mvc.perform(get("/settlements/{id}/letters", PERIOD).with(who))
+          .andExpect(
+              content()
+                  .string(
+                      allOf(
+                          containsString("Version 1, im Archiv (nur Administrator)"),
+                          containsString("letters/" + MIETER15 + ".pdf"),
+                          not(containsString("letters/" + MIETER4 + ".pdf")))));
+    }
+
+    letterOfMieter4(ADMIN).andExpect(status().isOk());
+    assertThat(zipNames(ADMIN)).hasSize(3);
+    mvc.perform(get("/settlements/{id}/letters", PERIOD).with(ADMIN))
+        .andExpect(content().string(containsString("letters/" + MIETER4 + ".pdf")));
+  }
+
+  @Test
+  @DisplayName("F-82, 3.7: if all leases are anonymized, only administrators get the ZIP")
+  void archivedPeriod() throws Exception {
+    createAll(PERIOD);
+    entityManager.flush();
+    anonymizeLeases(MIETER4, MIETER15, MIETER10);
+
+    mvc.perform(get("/settlements/{id}/letters.zip", PERIOD).with(CLERK))
+        .andExpect(status().isForbidden());
+    mvc.perform(get("/settlements/{id}/letters", PERIOD).with(CLERK))
+        .andExpect(content().string(not(containsString("Alle Schreiben (ZIP)"))));
+    assertThat(zipNames(ADMIN)).hasSize(3);
   }
 
   @Test

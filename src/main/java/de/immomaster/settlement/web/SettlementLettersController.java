@@ -13,6 +13,7 @@ import de.immomaster.settlement.SettlementLetterStatus;
 import de.immomaster.settlement.SettlementPeriodSummary;
 import de.immomaster.settlement.SettlementService;
 import de.immomaster.settlement.SettlementStatus;
+import jakarta.servlet.http.HttpServletRequest;
 import java.nio.charset.StandardCharsets;
 import java.security.Principal;
 import java.util.List;
@@ -36,7 +37,7 @@ import org.springframework.web.servlet.mvc.support.RedirectAttributes;
  * Settlement wizard step 6 "Schreiben" (UC-10, F-45): the parties of a released period with their
  * letters, creating them for all parties (batch) or one party, and downloading them as PDF or ZIP.
  * Once all letters exist the period can be closed as sent (F-40). Management can only download
- * letters that exist.
+ * letters that exist. Letters of anonymized leases are for administrators only (3.7).
  */
 @Controller
 @PreAuthorize("hasAnyRole('ADMIN', 'CLERK', 'MANAGEMENT')")
@@ -71,14 +72,15 @@ class SettlementLettersController {
   }
 
   @GetMapping("/settlements/{periodId}/letters")
-  String show(@PathVariable long periodId, Model model) {
+  String show(@PathVariable long periodId, HttpServletRequest request, Model model) {
     SettlementPeriodSummary period = frame.add(model, periodId, 6);
-    List<Row> rows = letters.letters(periodId).stream().map(Row::of).toList();
+    boolean admin = request.isUserInRole("ADMIN");
+    List<Row> rows = letters.letters(periodId).stream().map(s -> Row.of(s, admin)).toList();
     model.addAttribute("released", period.status().isLocked());
     model.addAttribute("closed", period.status() == SettlementStatus.CLOSED);
     model.addAttribute("rows", rows);
     model.addAttribute("missing", rows.stream().filter(r -> !r.current()).count());
-    model.addAttribute("anyLetter", rows.stream().anyMatch(Row::current));
+    model.addAttribute("anyLetter", rows.stream().anyMatch(Row::downloadable));
     return "settlement/letters";
   }
 
@@ -207,9 +209,10 @@ class SettlementLettersController {
       String result,
       boolean additionalPayment,
       String letter,
-      boolean current) {
+      boolean current,
+      boolean downloadable) {
 
-    static Row of(SettlementLetterStatus s) {
+    static Row of(SettlementLetterStatus s, boolean admin) {
       Money balance = s.balance();
       String label =
           balance.isPositive() ? "Guthaben" : balance.isNegative() ? "Nachzahlung" : "Ausgeglichen";
@@ -221,6 +224,9 @@ class SettlementLettersController {
       } else {
         state = "noch nicht erstellt";
       }
+      if (s.archived() && s.letterVersion() != null) {
+        state += ", im Archiv (nur Administrator)";
+      }
       return new Row(
           s.leaseId(),
           s.leaseNumber(),
@@ -229,7 +235,8 @@ class SettlementLettersController {
           balance.isZero() ? label : label + " " + balance.abs().format(),
           balance.isNegative(),
           state,
-          s.current());
+          s.current(),
+          s.current() && (admin || !s.archived()));
     }
   }
 }
