@@ -8,6 +8,7 @@ import de.immomaster.masterdata.PersonDetails;
 import de.immomaster.masterdata.PersonService;
 import de.immomaster.masterdata.PersonSummary;
 import jakarta.persistence.EntityManager;
+import jakarta.persistence.EntityNotFoundException;
 import jakarta.persistence.LockModeType;
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -24,8 +25,10 @@ import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.data.domain.Limit;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.IllegalTransactionStateException;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.validation.annotation.Validated;
 
 /** Person lookups and maintenance (F-04). See {@link PersonService} for the rules. */
@@ -61,17 +64,33 @@ class PersonServiceImpl implements PersonService {
   @Override
   @Transactional(propagation = Propagation.MANDATORY)
   public List<PersonSummary> lockForReference(Collection<Long> personIds) {
+    if (TransactionSynchronizationManager.isCurrentTransactionReadOnly()) {
+      throw new IllegalTransactionStateException(
+          "lockForReference needs a read-write transaction (FOR SHARE)");
+    }
     List<PersonSummary> result = new ArrayList<>();
     // fixed order, so two transactions locking the same persons cannot deadlock
     for (Long id : new TreeSet<>(personIds)) {
-      Person person = em.find(Person.class, id);
-      if (person != null) {
-        // refresh: a person loaded earlier in this transaction may be stale (anonymized meanwhile)
-        em.refresh(person, LockModeType.PESSIMISTIC_READ);
-        result.add(person.toSummary());
-      }
+      lockAndLoad(id).ifPresent(person -> result.add(person.toSummary()));
     }
     return result;
+  }
+
+  /** Locks the row with FOR SHARE and returns its committed state, or empty if it is gone. */
+  private Optional<Person> lockAndLoad(long id) {
+    Person managed = em.find(Person.class, id);
+    if (managed == null) {
+      return Optional.empty();
+    }
+    try {
+      // refresh, not lock: a person loaded earlier in this transaction may be stale (anonymized
+      // meanwhile), and locking a stale instance would fail its version check
+      em.refresh(managed, LockModeType.PESSIMISTIC_READ);
+      return Optional.of(managed);
+    } catch (EntityNotFoundException e) {
+      em.detach(managed); // deleted meanwhile
+      return Optional.empty();
+    }
   }
 
   @Override

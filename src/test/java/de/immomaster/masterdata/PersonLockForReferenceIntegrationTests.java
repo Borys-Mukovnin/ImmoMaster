@@ -37,12 +37,19 @@ class PersonLockForReferenceIntegrationTests {
   @Autowired TransactionTemplate transaction;
 
   private final List<Long> created = new ArrayList<>();
+  private ExecutorService executor;
 
   @AfterEach
   void cleanUp() {
+    if (executor != null) {
+      executor.shutdownNow();
+    }
     created.forEach(id -> {
+      List<Integer> revs =
+          jdbc.queryForList("SELECT rev FROM person_aud WHERE id = ?", Integer.class, id);
       jdbc.update("DELETE FROM person_aud WHERE id = ?", id);
       jdbc.update("DELETE FROM person WHERE id = ?", id);
+      revs.forEach(rev -> jdbc.update("DELETE FROM revinfo WHERE rev = ?", rev));
     });
     SecurityContextHolder.clearContext();
   }
@@ -57,8 +64,23 @@ class PersonLockForReferenceIntegrationTests {
     return id;
   }
 
+  /** Anonymizes as the deletion run does, in its own transaction held open until released. */
+  private Future<Boolean> anonymizeHeldOpen(
+      long id, CountDownLatch anonymized, CountDownLatch release) {
+    return executor.submit(() -> {
+      SecurityContextHolder.getContext()
+          .setAuthentication(new TestingAuthenticationToken("admin", "x", "ROLE_ADMIN"));
+      return transaction.execute(status -> {
+        boolean done = persons.anonymize(id, RUN_DAY);
+        anonymized.countDown();
+        await(release);
+        return done;
+      });
+    });
+  }
+
   @Test
-  @DisplayName("F-82: returns the committed state, even if the person was loaded stale before")
+  @DisplayName("F-82: reloads a person that was loaded stale earlier in the same transaction")
   void reloadsStalePerson() {
     long id = person("L-246a");
     transaction.executeWithoutResult(status -> {
@@ -73,50 +95,73 @@ class PersonLockForReferenceIntegrationTests {
   }
 
   @Test
-  @DisplayName("F-82: a deletion run waits for a transaction that locked the person")
-  void anonymizationWaitsForLock() throws Exception {
-    long id = person("L-246b");
-    CountDownLatch locked = new CountDownLatch(1);
+  @DisplayName("F-82: while a deletion run anonymizes the person, the lock waits and then sees it")
+  void waitsForDeletionRunAndSeesAnonymized() throws Exception {
+    long id = person("L-246c");
+    executor = Executors.newFixedThreadPool(2);
+    CountDownLatch anonymized = new CountDownLatch(1);
     CountDownLatch release = new CountDownLatch(1);
-    ExecutorService executor = Executors.newFixedThreadPool(2);
-    try {
-      Future<?> lease =
-          executor.submit(() ->
-              transaction.executeWithoutResult(status -> {
-                persons.lockForReference(List.of(id));
-                locked.countDown();
-                await(release);
-              }));
-      assertThat(locked.await(10, TimeUnit.SECONDS)).isTrue();
-      Future<Boolean> run =
-          executor.submit(() -> {
-            SecurityContextHolder.getContext()
-                .setAuthentication(new TestingAuthenticationToken("admin", "x", "ROLE_ADMIN"));
-            return persons.anonymize(id, RUN_DAY);
-          });
+    Future<Boolean> run = anonymizeHeldOpen(id, anonymized, release);
+    assertThat(anonymized.await(10, TimeUnit.SECONDS)).isTrue();
 
-      assertThatThrownBy(() -> run.get(1, TimeUnit.SECONDS)).isInstanceOf(TimeoutException.class);
-      release.countDown();
-      lease.get(10, TimeUnit.SECONDS);
-      assertThat(run.get(10, TimeUnit.SECONDS)).isTrue();
-    } finally {
-      release.countDown();
-      executor.shutdownNow();
-    }
+    Future<List<PersonSummary>> lease =
+        executor.submit(() -> transaction.execute(status -> persons.lockForReference(List.of(id))));
+    assertThatThrownBy(() -> lease.get(1, TimeUnit.SECONDS))
+        .as("waits for the deletion run")
+        .isInstanceOf(TimeoutException.class);
+
+    release.countDown();
+    assertThat(run.get(10, TimeUnit.SECONDS)).isTrue();
+    assertThat(lease.get(10, TimeUnit.SECONDS))
+        .singleElement()
+        .satisfies(p -> assertThat(p.anonymized()).isTrue());
   }
 
   @Test
-  @DisplayName("F-82: without a transaction the lock would end at once, so the call is refused")
-  void requiresTransaction() {
+  @DisplayName("F-82: a deletion run waits for a transaction that locked the person")
+  void anonymizationWaitsForLock() throws Exception {
+    long id = person("L-246b");
+    executor = Executors.newFixedThreadPool(2);
+    CountDownLatch locked = new CountDownLatch(1);
+    CountDownLatch release = new CountDownLatch(1);
+    Future<?> lease =
+        executor.submit(() ->
+            transaction.executeWithoutResult(status -> {
+              persons.lockForReference(List.of(id));
+              locked.countDown();
+              await(release);
+            }));
+    assertThat(locked.await(10, TimeUnit.SECONDS)).isTrue();
+    CountDownLatch anonymized = new CountDownLatch(1);
+    Future<Boolean> run = anonymizeHeldOpen(id, anonymized, new CountDownLatch(0));
+
+    assertThatThrownBy(() -> run.get(1, TimeUnit.SECONDS)).isInstanceOf(TimeoutException.class);
+    release.countDown();
+    lease.get(10, TimeUnit.SECONDS);
+    assertThat(run.get(10, TimeUnit.SECONDS)).isTrue();
+  }
+
+  @Test
+  @DisplayName("F-82: without a read-write transaction the lock can't be held, so it is refused")
+  void requiresReadWriteTransaction() {
     assertThatThrownBy(() -> persons.lockForReference(List.of(1L)))
+        .isInstanceOf(IllegalTransactionStateException.class);
+    TransactionTemplate readOnly = new TransactionTemplate(transaction.getTransactionManager());
+    readOnly.setReadOnly(true);
+    assertThatThrownBy(
+            () -> readOnly.executeWithoutResult(s -> persons.lockForReference(List.of(1L))))
         .isInstanceOf(IllegalTransactionStateException.class);
   }
 
+  /** Waits for the latch; fails the holding transaction if it never opens. */
   private static void await(CountDownLatch latch) {
     try {
-      latch.await(10, TimeUnit.SECONDS);
+      if (!latch.await(10, TimeUnit.SECONDS)) {
+        throw new IllegalStateException("latch not released");
+      }
     } catch (InterruptedException e) {
       Thread.currentThread().interrupt();
+      throw new IllegalStateException(e);
     }
   }
 }

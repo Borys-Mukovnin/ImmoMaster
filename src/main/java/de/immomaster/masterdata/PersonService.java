@@ -52,10 +52,11 @@ public interface PersonService {
    * <p>Must not be used to read persons that the same transaction has changed and not yet flushed:
    * reloading discards such changes.
    *
-   * @param personIds the persons; unknown IDs are skipped
+   * @param personIds the persons; unknown IDs (also ones deleted meanwhile) are skipped
    * @return the found persons in ID order
-   * @throws org.springframework.transaction.IllegalTransactionStateException if no transaction is
-   *     active, because the lock would end at once
+   * @throws org.springframework.transaction.IllegalTransactionStateException if no read-write
+   *     transaction is active: without one the lock would end at once, and PostgreSQL refuses the
+   *     lock in a read-only transaction. For a read-only check use {@link #findByIds}.
    */
   List<PersonSummary> lockForReference(Collection<Long> personIds);
 
