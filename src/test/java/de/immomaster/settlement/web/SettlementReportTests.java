@@ -73,6 +73,10 @@ class SettlementReportTests {
   @MockitoBean SettlementDeadlineService deadlines;
 
   private long calculatedPeriod(List<String> problems, int sharesPassed) {
+    return calculatedPeriod(problems, sharesPassed, Money.of("348.88"));
+  }
+
+  private long calculatedPeriod(List<String> problems, int sharesPassed, Money partyBalance) {
     long id = settlements.createPeriod(PROPERTY, YEAR);
     // realistic status for a period with results; the results themselves are mocked
     jdbc.update("UPDATE settlement_period SET status = 'CALCULATED' WHERE id = ?", id);
@@ -100,7 +104,7 @@ class SettlementReportTests {
                             365,
                             Money.of("2411.12"),
                             Money.of("2760.00"),
-                            Money.of("348.88"))))));
+                            partyBalance)))));
     when(costs.heatingCostSplit(PROPERTY, YEAR))
         .thenReturn(
             Optional.of(
@@ -176,6 +180,24 @@ class SettlementReportTests {
             "verletzt",
             "Die Freigabe ist gesperrt:",
             "„Hauswart“: Die Kontrollsumme ist nicht erfüllt.");
+  }
+
+  @Test
+  @DisplayName("F-44, R-11: an additional payment is printed as Nachzahlung")
+  void additionalPayment() throws Exception {
+    long id = calculatedPeriod(List.of(), 19, Money.of("-100.00"));
+
+    assertThat(pdfText(id, CLERK)).contains("Nachzahlung 100,00 €").doesNotContain("-100,00");
+  }
+
+  @Test
+  @DisplayName("F-44, R-11: a balance of zero is printed as ausgeglichen without an amount")
+  void settledBalance() throws Exception {
+    long id = calculatedPeriod(List.of(), 19, Money.of("0.00"));
+
+    assertThat(pdfText(id, CLERK))
+        .contains("ausgeglichen")
+        .doesNotContain("Guthaben 0,00", "Nachzahlung 0,00");
   }
 
   @Test

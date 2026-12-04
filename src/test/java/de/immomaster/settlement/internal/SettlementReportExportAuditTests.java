@@ -79,12 +79,17 @@ class SettlementReportExportAuditTests {
   void unknownPeriod() {
     assertThatThrownBy(() -> results.recordReportExport(-1, "c"))
         .isInstanceOf(NoSuchElementException.class);
+    assertThat(count(-1)).isZero();
   }
 
   private long count() {
+    return count(periodId);
+  }
+
+  private long count(long objectId) {
     return jdbc.queryForObject(
         "SELECT count(*) FROM audit_log WHERE object_type = 'SettlementReport' AND object_id = ?",
         Long.class,
-        Long.toString(periodId));
+        Long.toString(objectId));
   }
 }
