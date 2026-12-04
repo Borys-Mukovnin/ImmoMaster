@@ -123,9 +123,8 @@ class KeyUnitsTest {
     assertThat(result.unitsOf(MIETER4, AllocationMethod.NHN)).isEqualByComparingTo("28835");
     assertThat(result.unitsOf(MIETER4, AllocationMethod.PNZ)).isEqualByComparingTo("485");
     assertThat(result.unitsOf(MIETER4, AllocationMethod.AWE)).isEqualByComparingTo("365");
-    // half garage: f = 18 × 0.5 = 9 m²; MSE ROUNDUP(9 / 15) = 1, persons only count on apartments
-    // (decision 2026-12-04-settlement-persons-only-on-apartments) → 1 × 365; not an apartment → AWE
-    // 0
+    // half garage: f = 9 m², MSE ROUNDUP(9 / 15) × 365 = 365; no persons and no AWE, because it is
+    // not an apartment (decision 2026-12-04-settlement-persons-only-on-apartments)
     assertThat(result.unitsOf(9, AllocationMethod.NHN)).isEqualByComparingTo("3285");
     assertThat(result.unitsOf(9, AllocationMethod.MSE)).isEqualByComparingTo("365");
     assertThat(result.unitsOf(9, AllocationMethod.PNZ)).isEqualByComparingTo("0");

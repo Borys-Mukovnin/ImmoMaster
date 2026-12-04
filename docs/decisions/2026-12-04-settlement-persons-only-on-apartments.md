@@ -24,3 +24,8 @@ area) and nothing to PNZ. NHN, AGT and WVZ are unchanged (they depend on area or
   included (#96, `src/test/resources/reference-2025/`).
 - A lease of only a garage or parking space (no apartment) has no persons in MSE/PNZ. That matches the Excel
   solution, where such contracts carry no persons either.
+- Unchanged: a lease with more than one apartment counts its persons on each apartment segment, and a share
+  below 1 on an apartment still counts all persons. Neither case occurs in the reference data; a later decision
+  can refine it if needed.
+- The key explanation in the letters ("Personen im Haushalt × Tage") stays correct for apartments, which is
+  where persons count.

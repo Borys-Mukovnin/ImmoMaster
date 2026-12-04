@@ -22,7 +22,9 @@ Used by `de.immomaster.settlement.engine.ReferenceYear2025Test` (#96).
 
 Notes:
 
-- Fuel costs are 2.175,55 € as in T-06. The Excel sheet keeps the unrounded closing stock value, so its heating
+- Fuel costs are 2.175,55 € as in T-06. The FIFO valuation from the stock movements (T-06, T-07) is tested in
+  the costs module (`FuelServiceTests`, `FifoValuationTest`); this test starts from its result.
+- The Excel sheet keeps the unrounded closing stock value, so its heating
   shares differ from ours by less than 0,001 € per party.
 - Persons count only on apartments in MSE and PNZ: see
   `docs/decisions/2026-12-04-settlement-persons-only-on-apartments.md`.

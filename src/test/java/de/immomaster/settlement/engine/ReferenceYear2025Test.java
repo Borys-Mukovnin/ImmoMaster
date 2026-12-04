@@ -51,6 +51,7 @@ class ReferenceYear2025Test {
   private static final long PROPERTY = 1;
   private static final int YEAR = 2025;
   private static final String WVZ = "WVZ";
+  private static final long EG_R = 2;
   private static final Money PARTY_TOLERANCE = Money.of("0.01");
   private static final BigDecimal CONTROL_TOLERANCE = new BigDecimal("0.001");
 
@@ -288,7 +289,8 @@ class ReferenceYear2025Test {
                 .map(EngineUnit::livingArea)
                 .reduce(BigDecimal.ZERO, BigDecimal::add))
         .isEqualByComparingTo("387");
-    assertThat(units()).hasSizeGreaterThanOrEqualTo(10);
+    // 6 apartments, 6 parking spaces, 2 garages, 1 storage room
+    assertThat(units()).hasSize(15);
   }
 
   @Test
@@ -319,15 +321,23 @@ class ReferenceYear2025Test {
         .isCloseTo(new BigDecimal("21359"), within(CONTROL_TOLERANCE));
     assertThat(result.unitsOf(LEASES.get("Mietgemeinschaft13"), AllocationMethod.AGT))
         .isCloseTo(new BigDecimal("31641"), within(CONTROL_TOLERANCE));
-    List<BigDecimal> mieter4 =
-        result.keyUnits().stream()
+    assertThat(mieter4ApartmentAgt(LocalDate.of(2025, 1, 1)))
+        .isCloseTo(new BigDecimal("41870"), within(CONTROL_TOLERANCE));
+    assertThat(mieter4ApartmentAgt(LocalDate.of(2025, 5, 1)))
+        .isCloseTo(new BigDecimal("37130"), within(CONTROL_TOLERANCE));
+  }
+
+  /** AGT of Mieter4's apartment segment starting on that day (2 persons until 30.04., then 1). */
+  private static BigDecimal mieter4ApartmentAgt(LocalDate start) {
+    List<BigDecimal> units =
+        calculation.result().keyUnits().stream()
             .filter(k -> Objects.equals(k.segment().leaseId(), LEASES.get("Mieter4")))
+            .filter(k -> k.segment().rentalUnitId() == EG_R)
+            .filter(k -> k.segment().range().start().equals(start))
             .map(k -> k.unitsOf(AllocationMethod.AGT, null))
-            .filter(units -> units.signum() > 0)
             .toList();
-    assertThat(mieter4).hasSize(2);
-    assertThat(mieter4.get(0)).isCloseTo(new BigDecimal("41870"), within(CONTROL_TOLERANCE));
-    assertThat(mieter4.get(1)).isCloseTo(new BigDecimal("37130"), within(CONTROL_TOLERANCE));
+    assertThat(units).hasSize(1);
+    return units.getFirst();
   }
 
   @Test
@@ -430,6 +440,12 @@ class ReferenceYear2025Test {
             assertThat(l.sharesTotal().minus(l.amount()).abs().amount())
                 .isLessThanOrEqualTo(CONTROL_TOLERANCE));
     assertThat(calculation.releaseAllowed()).isTrue();
+    // VK-7/VK-8: wood pellets have no CO2 costs, so the CO2 lines and the landlord share are 0 €
+    assertThat(allocation.lines())
+        .filteredOn(
+            l -> l.kind() == CostShareKind.CO2_BASE || l.kind() == CostShareKind.CO2_CONSUMPTION)
+        .allSatisfy(l -> assertThat(l.amount().isZero()).isTrue());
+    assertThat(allocation.co2LandlordShare().isZero()).isTrue();
   }
 
   /**
