@@ -52,6 +52,9 @@ final class KeyUnitCalculator {
   /**
    * Calculates the units of all segments.
    *
+   * <p>Persons (MSE, PNZ) only count on segments of apartments; other units of a lease (parking
+   * space, garage, storage) contribute their area only.
+   *
    * <p>WVZ: a recorded value belongs to a WVZ allocation key and a lease unit (or the vacancy of a
    * rental unit), not to a segment. It is assigned once, to the first segment of that lease unit
    * (or the first vacancy segment of the unit); further segments get 0. Values are kept per key
@@ -75,7 +78,13 @@ final class KeyUnitCalculator {
       Map<AllocationMethod, BigDecimal> keyUnits = new EnumMap<>(AllocationMethod.class);
       BigDecimal days = BigDecimal.valueOf(segment.days());
       BigDecimal area = unit.livingArea().multiply(segment.share());
-      BigDecimal persons = BigDecimal.valueOf(segment.householdSize());
+      // Persons live in the apartment: a parking space, garage or storage room of the same lease
+      // must not count them again (decision 2026-12-04-settlement-persons-only-on-apartments,
+      // T-02).
+      BigDecimal persons =
+          unit.unitType() == UnitType.APARTMENT
+              ? BigDecimal.valueOf(segment.householdSize())
+              : BigDecimal.ZERO;
 
       keyUnits.put(AllocationMethod.NHN, area.multiply(days));
       BigDecimal areaUnits = area.divide(FIFTEEN, 0, RoundingMode.CEILING);

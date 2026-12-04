@@ -1,0 +1,6 @@
+component,amount
+fuel_costs,2175.55
+ancillary:Wärmezählermiete inkl. Sammler,166.12
+ancillary:Abrechnungsservice,347.86
+consumption_share_percent,70
+base_cost_key,AGT
