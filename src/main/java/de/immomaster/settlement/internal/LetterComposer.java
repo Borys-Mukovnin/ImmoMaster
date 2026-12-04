@@ -19,6 +19,7 @@ import de.immomaster.lease.LeaseUnitSummary;
 import de.immomaster.lease.PartyRole;
 import de.immomaster.masterdata.LetterRecipient;
 import de.immomaster.masterdata.PersonService;
+import de.immomaster.masterdata.PersonSummary;
 import de.immomaster.masterdata.PropertyData;
 import de.immomaster.masterdata.PropertyService;
 import de.immomaster.masterdata.RentalUnitService;
@@ -253,25 +254,33 @@ class LetterComposer {
     return lease;
   }
 
-  /** All parties of the lease during the usage period, main tenants first (E-18). */
+  /** Whether the deletion run anonymized someone who is named in the party's letter (F-82). */
+  boolean namesAnonymizedPerson(PartySettlement party) {
+    return persons.findByIds(recipientIds(party)).stream().anyMatch(PersonSummary::anonymized);
+  }
+
   private LetterRecipient recipient(PartySettlement party) {
-    DateRange usage = party.getUsagePeriod();
-    List<Long> personIds =
-        leases.partiesOf(party.getLeaseId()).stream()
-            .filter(p ->
-                !p.validFrom().isAfter(usage.end())
-                    && (p.validTo() == null || !p.validTo().isBefore(usage.start())))
-            .sorted(
-                Comparator.comparing((LeasePartySummary p) -> p.role() != PartyRole.MAIN_TENANT)
-                    .thenComparing(LeasePartySummary::validFrom))
-            .map(LeasePartySummary::personId)
-            .distinct()
-            .toList();
+    List<Long> personIds = recipientIds(party);
     if (personIds.isEmpty()) {
       throw new BusinessException(
           "Der Mietvertrag " + party.getLeaseId() + " hat im Nutzungszeitraum keine Mietpartei.");
     }
     return persons.letterRecipient(personIds);
+  }
+
+  /** All parties of the lease during the usage period, main tenants first (E-18). */
+  private List<Long> recipientIds(PartySettlement party) {
+    DateRange usage = party.getUsagePeriod();
+    return leases.partiesOf(party.getLeaseId()).stream()
+        .filter(p ->
+            !p.validFrom().isAfter(usage.end())
+                && (p.validTo() == null || !p.validTo().isBefore(usage.start())))
+        .sorted(
+            Comparator.comparing((LeasePartySummary p) -> p.role() != PartyRole.MAIN_TENANT)
+                .thenComparing(LeasePartySummary::validFrom))
+        .map(LeasePartySummary::personId)
+        .distinct()
+        .toList();
   }
 
   private static List<RentalUnitSummary> units(

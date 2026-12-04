@@ -3,7 +3,7 @@
   Settlement wizard step 6 "Schreiben" (UC-10, F-45): the parties of a released period with their letters, creating
   them for all parties (batch run) or one party, and downloading them as PDF or ZIP (S-03). Letters carry the release
   number as version (F-46). Once every party has its letter, the period is closed as sent (F-40). Management only
-  downloads.
+  downloads. Letters of anonymized tenants are an archive for administrators (3.7).
 */-->
 <html lang="de" xmlns:th="http://www.thymeleaf.org"
       xmlns:sec="http://www.thymeleaf.org/extras/spring-security"
@@ -20,6 +20,8 @@
     <p class="alert alert-success" role="status" th:if="${closed}"><strong>Abgeschlossen.</strong>
       Die Schreiben sind als versendet vermerkt. Sie können weiter heruntergeladen werden; neue Schreiben werden
       nicht erstellt.</p>
+    <p class="alert alert-info" th:if="${anyLocked}">Schreiben von Mietern, deren Daten anonymisiert wurden, liegen im Archiv.
+      Nur Administratoren können sie herunterladen.</p>
     <p th:text="|Die Schreiben tragen die Version ${period.releaseNumber} (Freigabe Nr. ${period.releaseNumber}).
        Ein erstelltes Schreiben wird nicht mehr verändert.|">Die Schreiben tragen die Version 1.</p>
 
@@ -39,7 +41,7 @@
             th:text="${r.result}">Guthaben 348,88 €</td>
         <td th:text="${r.letter}">Version 1</td>
         <td class="text-end">
-          <a th:if="${r.current}" th:href="@{/settlements/{id}/letters/{lease}.pdf(id=${period.id}, lease=${r.leaseId})}">PDF</a>
+          <a th:if="${r.downloadable}" th:href="@{/settlements/{id}/letters/{lease}.pdf(id=${period.id}, lease=${r.leaseId})}">PDF</a>
           <form method="post" class="d-inline" th:unless="${r.current or closed}"
                 th:action="@{/settlements/{id}/letters/{lease}(id=${period.id}, lease=${r.leaseId})}"
                 sec:authorize="hasAnyRole('ADMIN','CLERK')">

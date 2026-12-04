@@ -2,8 +2,10 @@ package de.immomaster.settlement.internal;
 
 import de.immomaster.common.audit.AuditEvent;
 import de.immomaster.common.error.BusinessException;
+import de.immomaster.common.security.Role;
 import de.immomaster.document.PdfRenderer;
 import de.immomaster.document.PdfStore;
+import de.immomaster.lease.LeaseAnonymizationService;
 import de.immomaster.settlement.SettlementLetter;
 import de.immomaster.settlement.SettlementLetterService;
 import de.immomaster.settlement.SettlementLetterStatus;
@@ -19,7 +21,10 @@ import java.util.Objects;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.OptimisticLockingFailureException;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -41,6 +46,7 @@ class SettlementLetterServiceImpl implements SettlementLetterService {
   private final SettlementPeriodRepository periods;
   private final PartySettlementRepository partySettlements;
   private final SettlementLineRepository lines;
+  private final LeaseAnonymizationService leases;
   private final LetterComposer composer;
   private final PdfRenderer renderer;
   private final PdfStore store;
@@ -51,6 +57,7 @@ class SettlementLetterServiceImpl implements SettlementLetterService {
       SettlementPeriodRepository periods,
       PartySettlementRepository partySettlements,
       SettlementLineRepository lines,
+      LeaseAnonymizationService leases,
       LetterComposer composer,
       PdfRenderer renderer,
       PdfStore store,
@@ -59,6 +66,7 @@ class SettlementLetterServiceImpl implements SettlementLetterService {
     this.periods = periods;
     this.partySettlements = partySettlements;
     this.lines = lines;
+    this.leases = leases;
     this.composer = composer;
     this.renderer = renderer;
     this.store = store;
@@ -92,7 +100,8 @@ class SettlementLetterServiceImpl implements SettlementLetterService {
               header.units(),
               p.getBalance(),
               p.getPdfPath() == null ? null : p.getLetterVersion(),
-              isCurrent(p));
+              isCurrent(p),
+              isArchived(p));
         })
         .toList();
   }
@@ -152,6 +161,9 @@ class SettlementLetterServiceImpl implements SettlementLetterService {
     if (!isCurrent(party)) {
       throw new BusinessException("Für diese Mietpartei gibt es noch kein Schreiben.");
     }
+    if (!mayOpen(party)) {
+      throw archived();
+    }
     SettlementLetter letter = load(period, party);
     audit(periodId, actor, Map.of("leaseId", Long.toString(leaseId)));
     return letter;
@@ -160,13 +172,17 @@ class SettlementLetterServiceImpl implements SettlementLetterService {
   @Override
   public List<SettlementLetter> downloadAll(long periodId, String actor) {
     SettlementPeriod period = released(periodId);
-    List<SettlementLetter> letters =
+    List<PartySettlement> current =
         partySettlements.findBySettlementPeriodIdOrderByLeaseIdAsc(periodId).stream()
             .filter(SettlementLetterServiceImpl::isCurrent)
-            .map(p -> load(period, p))
             .toList();
-    if (letters.isEmpty()) {
+    if (current.isEmpty()) {
       throw new BusinessException("Für diese Periode gibt es noch keine Schreiben.");
+    }
+    List<SettlementLetter> letters =
+        current.stream().filter(this::mayOpen).map(p -> load(period, p)).toList();
+    if (letters.isEmpty()) {
+      throw archived();
     }
     audit(periodId, actor, Map.of("letters", Integer.toString(letters.size())));
     return letters;
@@ -245,6 +261,28 @@ class SettlementLetterServiceImpl implements SettlementLetterService {
     // F-81: exports of personal and financial data are logged with user and time.
     events.publishEvent(
         AuditEvent.of("EXPORT_CREATED", "SettlementLetter", periodId, actor).withDetails(details));
+  }
+
+  /**
+   * Spec 3.7: letters of anonymized tenants are a locked archive. A shared lease is anonymized only
+   * with its last tenant, so the tenants count too, not only the lease.
+   */
+  private boolean isArchived(PartySettlement party) {
+    return leases.isAnonymized(party.getLeaseId()) || composer.namesAnonymizedPerson(party);
+  }
+
+  /** Only administrators may open the archive (3.3.1). */
+  private boolean mayOpen(PartySettlement party) {
+    Authentication user = SecurityContextHolder.getContext().getAuthentication();
+    boolean admin =
+        user != null
+            && user.getAuthorities().stream()
+                .anyMatch(a -> Role.ADMIN.authority().equals(a.getAuthority()));
+    return admin || !isArchived(party);
+  }
+
+  private static AccessDeniedException archived() {
+    return new AccessDeniedException("archived letters are for administrators only");
   }
 
   /** Whether the party has the letter of the period's current release (F-46). */
