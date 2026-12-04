@@ -78,7 +78,8 @@ public interface FuelService {
    * @param year the settlement year
    * @return the result, or empty if the property has no fuel data in that year
    * @throws de.immomaster.common.error.BusinessException if a stock reading on 31.12. is missing,
-   *     the first opening stock has no value, or the values do not add up
+   *     the first opening stock has no value, the quantities have different units, or the values do
+   *     not add up
    */
   Optional<FuelCosts> fuelCosts(long propertyId, int year);
 }

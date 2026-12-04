@@ -116,9 +116,10 @@ final class HeatingView {
       String tenantPercent,
       String tenantShare) {
 
+    /** Rounded down, so the value never reaches the limit of the next tier. */
     static Co2View of(Co2CostSplit split, Integer tier) {
       return new Co2View(
-          GermanNumbers.quantity(split.specificEmissions().setScale(2, RoundingMode.HALF_UP))
+          GermanNumbers.quantity(split.specificEmissions().setScale(2, RoundingMode.DOWN))
               + " kg CO2 je m² und Jahr",
           tier,
           split.amount().format(),

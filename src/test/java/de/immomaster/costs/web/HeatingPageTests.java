@@ -96,7 +96,11 @@ class HeatingPageTests {
         .containsSubsequence("= Heizkosten H", "2.175,55 €")
         .containsSubsequence("Grundkosten, verteilt nach Wohnfläche (NHN)", "40 %", "870,22 €")
         .containsSubsequence("Verbrauchskosten", "60 %", "1.305,33 €")
-        .contains("href=\"/properties\"");
+        .contains("href=\"/properties/8801\"");
+    jdbc.update("UPDATE property SET base_cost_allocation_key = 'AGT' WHERE id = 8801");
+    em.clear();
+    assertThat(html(get(PAGE_2025), "CLERK"))
+        .contains("Grundkosten, verteilt nach Wohnfläche und Gradtagen (AGT)");
   }
 
   @Test
@@ -153,8 +157,35 @@ class HeatingPageTests {
     assertThat(html(delivery("", "2025-11-01", "viel", "12,3x"), "CLERK"))
         .contains("Bitte die markierten Eingaben prüfen.", "value=\"viel\"", "value=\"12,3x\"")
         .contains("Bitte eine Menge ab 0", "Bitte einen Betrag ab 0");
-    assertThat(html(delivery("", "", "1", "1"), "CLERK"))
-        .contains("Bitte das Lieferdatum angeben.");
+    assertThat(html(delivery("", "2025-11-01", "0.500", "1"), "CLERK"))
+        .as("a decimal point is not read as thousands")
+        .contains("Bitte eine Menge ab 0", "value=\"0.500\"");
+  }
+
+  @Test
+  @DisplayName("F-33, BR-11: all empty required fields are marked at once")
+  void requiredFields() throws Exception {
+    assertThat(html(write("/deliveries"), "CLERK"))
+        .contains("Bitte das Lieferdatum angeben.", "Bitte die Liefermenge angeben.")
+        .contains("Bitte die Einheit angeben", "Bitte den Lieferbetrag angeben");
+    assertThat(html(write("/readings"), "CLERK"))
+        .contains("Bitte den Stichtag angeben.", "Bitte den Bestand angeben");
+  }
+
+  @Test
+  @DisplayName("F-33: the same delivery sent twice is only recorded once")
+  void sameDeliveryTwice() throws Exception {
+    mvc.perform(delivery("", "2025-11-01", "1.000", "500").with(user("a").roles("ADMIN")))
+        .andExpect(redirectedUrl(PAGE_2025));
+
+    assertThat(html(delivery("", "2025-11-01", "1.000,0", "500,00"), "ADMIN"))
+        .contains("Diese Lieferung ist schon erfasst");
+    em.flush();
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT count(*) FROM fuel_delivery WHERE delivery_date = '2025-11-01'",
+                Integer.class))
+        .isEqualTo(1);
   }
 
   @Test
@@ -168,12 +199,18 @@ class HeatingPageTests {
     assertThat(html(reading("", "2025-12-31", "1"), "CLERK")).contains("schon eine Ablesung");
     assertThat(html(reading("/" + id, "2025-12-31", "18.300").param("version", "0"), "CLERK"))
         .contains("negativer Verbrauch", "value=\"18.300\"", "Ablesung bearbeiten");
+    assertThat(html(get(PAGE_2025 + "&reading=" + id), "CLERK"))
+        .contains("Ablesung bearbeiten", "value=\"2025-12-31\"", "value=\"11.065\"");
     mvc.perform(
             reading("/" + id, "2025-12-31", "11.000")
+                .param("capacity", "20.000")
+                .param("determinationMethod", "Schätzung")
                 .param("version", "0")
                 .with(user("c").roles("CLERK")))
         .andExpect(redirectedUrl(PAGE_2025));
     em.flush();
+    assertThat(html(get(PAGE_2025), "MANAGEMENT"))
+        .containsSubsequence("31.12.2025", "11.000 kg", "20.000 kg", "Schätzung");
     mvc.perform(
             write("/readings/" + id + "/delete")
                 .param("version", "1")
@@ -202,6 +239,32 @@ class HeatingPageTests {
   }
 
   @Test
+  @DisplayName("F-35, F-85: CO2 costs are corrected with their version, a stale one is rejected")
+  void correctCo2() throws Exception {
+    mvc.perform(co2("120", "6.500").with(user("c").roles("CLERK")));
+    em.flush();
+    mvc.perform(co2("130", "6.500").param("version", "0").with(user("c").roles("CLERK")))
+        .andExpect(redirectedUrl(PAGE_2025));
+    em.flush();
+
+    assertThat(html(co2("140", "6.500").param("version", "0"), "CLERK"))
+        .contains("zwischenzeitlich von einem anderen Benutzer geändert");
+    assertThat(html(get(PAGE_2025), "MANAGEMENT")).contains("130,00 €");
+  }
+
+  @Test
+  @DisplayName("F-35, R-09: the shown emissions never reach the limit of the next tier")
+  void co2JustBelowTheNextTier() throws Exception {
+    // 7,019 kg / 260 m² = 26.996...: still the 4th tier (22 to below 27)
+    mvc.perform(co2("120", "7.019").with(user("c").roles("CLERK")));
+    em.flush();
+
+    assertThat(html(get(PAGE_2025), "CLERK"))
+        .contains("26,99 kg CO2 je m² und Jahr")
+        .containsPattern("<dt[^>]*>Stufe</dt>\\s*<dd[^>]*>4</dd>");
+  }
+
+  @Test
   @DisplayName("F-35, E-07: pellets show 0.00 €")
   void pellets() throws Exception {
     jdbc.update("UPDATE property SET fuel_type = 'Pellets' WHERE id = 8801");
@@ -209,6 +272,10 @@ class HeatingPageTests {
     assertThat(html(get(PAGE_2025), "CLERK"))
         .containsPattern("<dt[^>]*>CO2-Kosten</dt><dd[^>]*>0,00 €</dd>")
         .doesNotContain(">Stufe<");
+    mvc.perform(co2("10", "0").with(user("c").roles("CLERK")));
+    em.flush();
+    assertThat(html(get(PAGE_2025), "CLERK"))
+        .contains("Für Holzbrennstoffe fallen keine CO2-Kosten an.");
   }
 
   @Test
@@ -273,6 +340,9 @@ class HeatingPageTests {
     assertThat(html(get(PAGE + "?propertyId=8801&year=2026"), "CLERK"))
         .containsSubsequence("31.12.2025", "11.065 kg")
         .contains("value=\"kg\"");
+    assertThat(html(get(PAGE + "?propertyId=8801&year=2024"), "CLERK"))
+        .as("the first delivery comes later")
+        .containsSubsequence("31.12.2024", "9.441 kg");
   }
 
   @Test
@@ -342,13 +412,6 @@ class HeatingPageTests {
         .contains("Die Liegenschaft wurde nicht gefunden.");
     assertThat(html(get(PAGE).param("year", "99999"), "CLERK"))
         .contains("muss zwischen 2000 und 2100 liegen");
-  }
-
-  @Test
-  @DisplayName("UC-10: the link of the pre-check opens the cost items of its property")
-  void costItemsByPropertyId() throws Exception {
-    assertThat(html(get("/costs").param("propertyId", "8802").param("year", "2025"), "CLERK"))
-        .contains("Nebenhaus · Abrechnungsjahr 2025");
   }
 
   private static MockHttpServletRequestBuilder write(String path) {

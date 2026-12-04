@@ -28,6 +28,8 @@ import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.List;
 import java.util.Optional;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.OptimisticLockingFailureException;
@@ -52,6 +54,7 @@ import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 class HeatingController {
 
   static final String VIEW = "costs/heating";
+  private static final Logger LOG = LoggerFactory.getLogger(HeatingController.class);
   private static final String EDIT_ROLES = "hasAnyRole('ADMIN', 'CLERK')";
   private static final ZoneId BERLIN = ZoneId.of("Europe/Berlin");
   private static final int MIN_YEAR = 2000;
@@ -169,7 +172,7 @@ class HeatingController {
         target,
         () -> {
           if (id == null) {
-            fuel.recordDelivery(
+            fuelEntries.addDelivery(
                 propertyId,
                 data.deliveryDate(),
                 data.supplier(),
@@ -189,7 +192,7 @@ class HeatingController {
           }
         },
         "Lieferung gespeichert.",
-        data.deliveryDate() == null ? year : data.deliveryDate().getYear());
+        data.deliveryDate().getYear());
   }
 
   /** Deletes a delivery. */
@@ -366,6 +369,7 @@ class HeatingController {
       change.run();
     } catch (OptimisticLockingFailureException | DataIntegrityViolationException e) {
       // the second one: someone saved the same new entry at the same moment, e.g. a double click
+      LOG.info("Heating data of property {} not saved", target.propertyId(), e);
       model.addAttribute("reload", target.url());
       return failed(model, target, GlobalExceptionHandler.OPTIMISTIC_LOCK_MESSAGE);
     } catch (BusinessException e) {
@@ -377,7 +381,7 @@ class HeatingController {
 
   /** A reading on 31.12. is also shown in the following year, as its opening stock. */
   private static int yearOf(LocalDate readingDate, int shownYear) {
-    if (readingDate == null || readingDate.equals(LocalDate.of(shownYear - 1, 12, 31))) {
+    if (readingDate.equals(LocalDate.of(shownYear - 1, 12, 31))) {
       return shownYear;
     }
     return readingDate.getYear();

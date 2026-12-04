@@ -125,8 +125,9 @@
           <div class="col-md-2">
             <label for="unit" class="form-label">Einheit *</label>
             <input type="text" id="unit" name="unit" maxlength="20" required class="form-control" list="units"
-                   th:value="*{unit}">
+                   th:value="*{unit}" th:errorclass="is-invalid" aria-describedby="unit-error">
             <datalist id="units"><option value="kg"></option><option value="l"></option></datalist>
+            <div th:replace="~{layout/fragments :: fieldError('unit')}"></div>
           </div>
           <div class="col-md-2">
             <label for="delivery-amount" class="form-label">Betrag in € *</label>
@@ -245,7 +246,7 @@
           <table th:replace="~{:: calculation(${heatingLines}, 'Heizkosten und ihre Aufteilung')}"></table>
         </div>
         <p class="form-text mb-0">Verbrauchsanteil und Schlüssel der Grundkosten werden bei der
-          <a th:href="@{/properties}">Liegenschaft</a> gepflegt, die Heiznebenkosten unter
+          <a th:href="@{/properties/{id}(id=${property.id})}">Liegenschaft</a> gepflegt, die Heiznebenkosten unter
           <a th:href="@{/costs(property=${property.id},year=${year})}">Kosten &amp; Belege</a>.</p>
       </div>
     </section>
@@ -303,7 +304,7 @@
             <caption class="visually-hidden">Verbrauchswerte</caption>
             <thead><tr>
               <th scope="col">Einheit</th><th scope="col">Nutzer</th><th scope="col">Zeitraum</th>
-              <th scope="col" class="text-end">Verbrauchswert</th>
+              <th scope="col" class="text-end">Verbrauchseinheiten (WVZ)</th>
             </tr></thead>
             <tbody>
             <tr th:each="u, it : ${users}" th:with="i=${it.index}">

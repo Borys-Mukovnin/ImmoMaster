@@ -76,17 +76,12 @@ class CostItemController {
 
   // ---- list ----
 
-  /**
-   * Shows the cost items of a property and year; without parameters the first property, now. The
-   * pre-check of the settlement links here with {@code propertyId} (UC-10).
-   */
+  /** Shows the cost items of a property and year; without parameters the first property, now. */
   @GetMapping("/costs")
   String list(
-      @RequestParam(name = "property", required = false) Long chosen,
-      @RequestParam(required = false) Long propertyId,
+      @RequestParam(required = false) Long property,
       @RequestParam(required = false) Integer year,
       Model model) {
-    Long property = chosen != null ? chosen : propertyId;
     List<PropertySummary> properties = options.properties();
     int selectedYear = year != null ? year : LocalDate.now(clock).getYear();
     Optional<PropertySummary> selected =

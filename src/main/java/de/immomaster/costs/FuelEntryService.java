@@ -26,7 +26,7 @@ public interface FuelEntryService {
 
   /**
    * Returns the unit of the fuel quantities in a year, because stock readings have none: the unit
-   * of the year's deliveries or, without any, of the latest delivery before.
+   * of the year's deliveries or, without any, of the latest delivery before or else the next one.
    *
    * @param propertyId the property
    * @param year the settlement year
@@ -43,6 +43,29 @@ public interface FuelEntryService {
    * @return oldest first
    */
   List<FuelStockReadingDetails> stockReadings(long propertyId, int year);
+
+  /**
+   * Records a delivery. Unlike {@link FuelService#recordDelivery} it rejects one that is already
+   * recorded with the same date, supplier, quantity, unit and amount, e.g. after a double click.
+   *
+   * @param propertyId the property
+   * @param deliveryDate the delivery date
+   * @param supplier the supplier, may be null
+   * @param quantity the delivered quantity, &gt; 0, at most 3 decimal places
+   * @param unit the unit, e.g. "kg" or "l"
+   * @param amount the invoice amount in whole cents, ≥ 0
+   * @return the ID of the delivery
+   * @throws de.immomaster.common.period.SettlementPeriodLockedException see the class comment
+   * @throws de.immomaster.common.error.BusinessException if a value is invalid or the delivery is
+   *     already recorded
+   */
+  long addDelivery(
+      long propertyId,
+      LocalDate deliveryDate,
+      String supplier,
+      BigDecimal quantity,
+      String unit,
+      Money amount);
 
   /**
    * Corrects a delivery; also its date, then the former and the new year change.

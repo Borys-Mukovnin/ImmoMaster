@@ -13,7 +13,10 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.MonthDay;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
+import java.util.SortedSet;
+import java.util.TreeSet;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -40,6 +43,12 @@ class FuelServiceImpl implements FuelService, FuelEntryService {
   private static final int QUANTITY_SCALE = 3;
   private static final String WRITE_ROLES = "hasAnyRole('ADMIN', 'CLERK')";
   private static final String READ_ROLES = "hasAnyRole('ADMIN', 'CLERK', 'MANAGEMENT')";
+
+  /**
+   * First key of the advisory lock: "new fuel delivery per property" (second key: the property).
+   */
+  private static final int LOCK_NAMESPACE = 33_001;
+
   private static final int MIN_YEAR = 2000;
   private static final int MAX_YEAR = 2100;
 
@@ -133,6 +142,7 @@ class FuelServiceImpl implements FuelService, FuelEntryService {
     BigDecimal openingQuantity = openingQuantity(propertyId, year);
     Money openingValue = openingValue(propertyId, year, openingQuantity);
     BigDecimal closingQuantity = closing.get().getQuantity();
+    requireOneUnit(propertyId, year, yearDeliveries, openingQuantity);
     if (openingQuantity.add(sumQuantity(yearDeliveries)).compareTo(closingQuantity) < 0) {
       throw negativeConsumption();
     }
@@ -168,15 +178,15 @@ class FuelServiceImpl implements FuelService, FuelEntryService {
   @Override
   @PreAuthorize(READ_ROLES)
   public Optional<String> unit(long propertyId, int year) {
-    List<String> units =
-        deliveriesOf(propertyId, year).stream().map(FuelDelivery::getUnit).distinct().toList();
+    SortedSet<String> units = unitsOf(deliveriesOf(propertyId, year));
     if (units.isEmpty()) {
-      return deliveries
-          .findFirstByPropertyIdAndDeliveryDateBeforeOrderByDeliveryDateDescIdDesc(
-              propertyId, LocalDate.of(year, 1, 1))
+      return latestDeliveryBefore(propertyId, year)
+          .or(() ->
+              deliveries.findFirstByPropertyIdAndDeliveryDateAfterOrderByDeliveryDateAscIdAsc(
+                  propertyId, YEAR_END.atYear(year)))
           .map(FuelDelivery::getUnit);
     }
-    return units.size() == 1 ? Optional.of(units.getFirst()) : Optional.empty();
+    return units.size() == 1 ? Optional.of(units.first()) : Optional.empty();
   }
 
   @Override
@@ -198,6 +208,38 @@ class FuelServiceImpl implements FuelService, FuelEntryService {
                 r == all.getFirst() && MonthDay.from(r.getReadingDate()).equals(YEAR_END),
                 r.getVersion()))
         .toList();
+  }
+
+  @Override
+  @Transactional
+  @PreAuthorize(WRITE_ROLES)
+  public long addDelivery(
+      long propertyId,
+      LocalDate deliveryDate,
+      String supplier,
+      BigDecimal quantity,
+      String unit,
+      Money amount) {
+    checkDelivery(deliveryDate, supplier, quantity, unit, amount);
+    // The second request of a double click waits here until the first one is committed. Two
+    // properties that share a key only wait for each other, which is harmless.
+    deliveries.lock(LOCK_NAMESPACE, Long.hashCode(propertyId));
+    boolean recorded =
+        deliveries
+            .findByPropertyIdAndDeliveryDateBetweenOrderByDeliveryDateAscIdAsc(
+                propertyId, deliveryDate, deliveryDate)
+            .stream()
+            .anyMatch(d ->
+                Objects.equals(d.getSupplier(), blankToNull(supplier))
+                    && d.getQuantity().compareTo(quantity) == 0
+                    && d.getUnit().equalsIgnoreCase(unit.strip())
+                    && d.getAmount().amount().compareTo(amount.amount()) == 0);
+    if (recorded) {
+      throw new BusinessException(
+          "Diese Lieferung ist schon erfasst (gleiches Datum, gleicher Lieferant, gleiche Menge und"
+              + " gleicher Betrag). Zwei gleiche Lieferungen bitte zu einer zusammenfassen.");
+    }
+    return recordDelivery(propertyId, deliveryDate, supplier, quantity, unit, amount);
   }
 
   @Override
@@ -385,8 +427,9 @@ class FuelServiceImpl implements FuelService, FuelEntryService {
     if (opening.isEmpty()) {
       return;
     }
-    BigDecimal available =
-        opening.get().getQuantity().add(sumQuantity(deliveriesOf(propertyId, year)));
+    List<FuelDelivery> yearDeliveries = deliveriesOf(propertyId, year);
+    requireOneUnit(propertyId, year, yearDeliveries, opening.get().getQuantity());
+    BigDecimal available = opening.get().getQuantity().add(sumQuantity(yearDeliveries));
     if (available.compareTo(closing) < 0) {
       throw negativeConsumption();
     }
@@ -395,6 +438,38 @@ class FuelServiceImpl implements FuelService, FuelEntryService {
   private List<FuelDelivery> deliveriesOf(long propertyId, int year) {
     return deliveries.findByPropertyIdAndDeliveryDateBetweenOrderByDeliveryDateAscIdAsc(
         propertyId, LocalDate.of(year, 1, 1), YEAR_END.atYear(year));
+  }
+
+  private Optional<FuelDelivery> latestDeliveryBefore(long propertyId, int year) {
+    return deliveries.findFirstByPropertyIdAndDeliveryDateBeforeOrderByDeliveryDateDescIdDesc(
+        propertyId, LocalDate.of(year, 1, 1));
+  }
+
+  /** The different units of the deliveries; "kg" and "KG" are the same. */
+  private static SortedSet<String> unitsOf(List<FuelDelivery> list) {
+    SortedSet<String> units = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
+    list.forEach(d -> units.add(d.getUnit()));
+    return units;
+  }
+
+  /**
+   * Quantities in different units can't be added up. The opening stock has the unit of the latest
+   * delivery before the year; an empty one allows a change of the fuel.
+   */
+  private void requireOneUnit(
+      long propertyId, int year, List<FuelDelivery> yearDeliveries, BigDecimal openingQuantity) {
+    SortedSet<String> units = unitsOf(yearDeliveries);
+    if (openingQuantity.signum() > 0) {
+      latestDeliveryBefore(propertyId, year).ifPresent(d -> units.add(d.getUnit()));
+    }
+    if (units.size() > 1) {
+      throw new BusinessException(
+          "Anfangsbestand und Lieferungen "
+              + year
+              + " haben verschiedene Einheiten ("
+              + String.join(", ", units)
+              + "). Bitte alle Mengen in derselben Einheit erfassen.");
+    }
   }
 
   private static BigDecimal sumQuantity(List<FuelDelivery> list) {

@@ -13,9 +13,12 @@ import java.util.regex.Pattern;
  */
 final class GermanNumbers {
 
-  /** Digits with optional thousands dots and an optional decimal comma, e.g. 1.234,56 or 0,5. */
+  /**
+   * Digits with optional thousands dots and an optional decimal comma, e.g. 1.234,56 or 0,5. A
+   * group doesn't start with 0, so "0.500" is rejected instead of being read as 500.
+   */
   private static final Pattern GERMAN_NUMBER =
-      Pattern.compile("\\d{1,3}(\\.\\d{3})*(,\\d+)?|\\d+(,\\d+)?");
+      Pattern.compile("[1-9]\\d{0,2}(\\.\\d{3})+(,\\d+)?|\\d+(,\\d+)?");
 
   private GermanNumbers() {}
 

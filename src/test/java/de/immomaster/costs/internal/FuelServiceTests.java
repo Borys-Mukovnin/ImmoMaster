@@ -423,6 +423,40 @@ class FuelServiceTests {
   }
 
   @Test
+  @DisplayName("F-33, R-08: quantities in different units are not added up")
+  void differentUnits() {
+    recordReferenceYear();
+    long id = entries.addDelivery(propertyId, d("2025-11-01"), null, bd("5"), "t", Money.of("9"));
+
+    assertThatThrownBy(() -> fuel.fuelCosts(propertyId, 2025))
+        .isInstanceOf(BusinessException.class)
+        .hasMessageContaining("verschiedene Einheiten (kg, t)");
+    entries.updateDelivery(
+        propertyId, id, d("2025-11-01"), null, bd("5000"), "KG", Money.of("9"), 0);
+    assertThat(fuel.fuelCosts(propertyId, 2025).orElseThrow().deliveredQuantity())
+        .as("upper and lower case don't matter")
+        .isEqualByComparingTo("13800");
+    assertThat(entries.unit(propertyId, 2025))
+        .hasValueSatisfying(u -> assertThat(u).isEqualToIgnoringCase("kg"));
+  }
+
+  @Test
+  @DisplayName("F-33, R-08: another unit than the opening stock's is only possible from empty")
+  void unitOfTheOpeningStock() {
+    recordReferenceYear();
+    fuel.recordDelivery(propertyId, d("2026-02-01"), null, bd("500"), "l", Money.of("400"));
+    assertThatThrownBy(
+            () -> fuel.recordStockReading(propertyId, d("2026-12-31"), bd("1"), null, null, null))
+        .isInstanceOf(BusinessException.class)
+        .hasMessageContaining("verschiedene Einheiten (kg, l)");
+
+    fuel.recordStockReading(propertyId, d("2025-12-31"), bd("0"), null, null, null);
+    fuel.recordStockReading(propertyId, d("2026-12-31"), bd("100"), null, null, null);
+    assertThat(fuel.fuelCosts(propertyId, 2026).orElseThrow().consumption())
+        .isEqualByComparingTo("400");
+  }
+
+  @Test
   @DisplayName("F-33: an entry of another property can't be changed or deleted")
   void entriesOfAnotherProperty() {
     recordReferenceYear();
