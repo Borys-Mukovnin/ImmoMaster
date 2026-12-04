@@ -4,12 +4,15 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.immomaster.TestcontainersConfiguration;
+import de.immomaster.admin.DeletionTestData;
 import de.immomaster.common.audit.AuditEvent;
 import de.immomaster.common.error.BusinessException;
 import de.immomaster.common.parameter.SystemParameters;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
@@ -98,6 +101,38 @@ class SystemParameterServiceTests {
         .isInstanceOf(BusinessException.class);
     assertThat(port.getString(KEY)).isEqualTo(before.value());
     assertThat(audit()).isEmpty();
+  }
+
+  @ParameterizedTest
+  @CsvSource(
+      delimiter = '|',
+      value = {
+        "costs.co2-tiers | 0:0,12:50",
+        "ledger.allocation-order | BASE_RENT,ADDITIONAL_RENT,PREPAYMENT_OPERATING,"
+            + "PREPAYMENT_HEATING,PREPAYMENT_UTILITIES"
+      })
+  @DisplayName("F-84/2.3.3: settlement input cannot change while a settlement is only calculated")
+  void calculatedSettlementBlocksItsInput(String key, String value) {
+    DeletionTestData data = new DeletionTestData(jdbc);
+    long propertyId = data.property("Haus Parameter");
+    data.period(propertyId, 2025, "CALCULATED", null);
+    ParameterView before = parameter(key);
+
+    assertThatThrownBy(() -> service.update(key, value, before.version()))
+        .isInstanceOf(BusinessException.class)
+        .hasMessageContaining("Haus Parameter 2025");
+    assertThat(port.getString(key)).isEqualTo(before.value());
+    // other parameters are not settlement input
+    service.update(KEY, "4", parameter(KEY).version());
+  }
+
+  @Test
+  @DisplayName("F-84/2.3.3: an open settlement does not block its input, it is calculated later")
+  void openSettlementDoesNotBlock() {
+    DeletionTestData data = new DeletionTestData(jdbc);
+    data.period(data.property("Haus Offen"), 2025, "OPEN", null);
+    service.update("costs.co2-tiers", "0:0,12:50", parameter("costs.co2-tiers").version());
+    assertThat(port.getString("costs.co2-tiers")).isEqualTo("0:0,12:50");
   }
 
   @Test

@@ -23,8 +23,8 @@ final class ParameterRules {
           Map.entry("lease.deposit-max-net-base-rents", NumberRule.whole(1, 12, "Nettokaltmieten")),
           Map.entry("admin.retention.person-months", NumberRule.whole(1, 120, "Monate")),
           Map.entry("admin.retention.documents-years", NumberRule.whole(1, 30, "Jahre")),
-          Map.entry("admin.retention.audit-log-months", NumberRule.whole(1, 120, "Monate")),
-          Map.entry("admin.retention.user-months", NumberRule.whole(1, 120, "Monate")),
+          Map.entry("admin.retention.audit-log-months", NumberRule.whole(6, 120, "Monate")),
+          Map.entry("admin.retention.user-months", NumberRule.whole(6, 120, "Monate")),
           Map.entry("document.rent-cap-percent", NumberRule.decimal("0", "100", "%")));
 
   private ParameterRules() {}

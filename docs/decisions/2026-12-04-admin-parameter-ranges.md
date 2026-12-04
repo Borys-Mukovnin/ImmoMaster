@@ -25,11 +25,15 @@ The defaults of the spec don't change. The administrator may set:
 | `lease.deposit-max-net-base-rents` | 3 | 1–12, whole |
 | `admin.retention.person-months` | 24 | 1–120, whole |
 | `admin.retention.documents-years` | 10 | 1–30, whole |
-| `admin.retention.audit-log-months`, `admin.retention.user-months` | 12 | 1–120, whole |
+| `admin.retention.audit-log-months`, `admin.retention.user-months` | 12 | 6–120, whole (purged without confirmation, so `1` instead of `12` must not pass) |
 | `document.rent-cap-percent` | 20 | 0–100, 2 decimals |
 
 - The ranges only catch typos. They don't check whether a value is lawful (e.g. § 556 BGB, § 147 AO); that stays
   the administrator's responsibility.
+- **Allocation order and CO2 tiers are settlement input.** They can't be changed while any settlement period is
+  CALCULATED. Otherwise the release would book stored results that don't match the new value (spec 2.3.3: every
+  data change resets a calculated period to OPEN). Admin refuses the change instead of resetting the period,
+  because settlement has no event or API for it yet.
 - A parameter without a rule in `ParameterRules` is shown but can't be changed. A migration that seeds a
   parameter adds its rule; a test fails otherwise.
 - **Text blocks:** the allowed placeholders are those named in the block's `description`, which only migrations
@@ -37,5 +41,7 @@ The defaults of the spec don't change. The administrator may set:
 
 ## Consequences
 - A new limit is a one-line change in `ParameterRules`.
-- Retention periods can be shortened to 1 month/year; the next purge then deletes accordingly. Every change is in
-  the audit log with the old and new value.
+- Retention periods can be shortened within the range; the next purge or deletion run then works with the new
+  value. Every change is in the audit log with the old and new value.
+- RELEASED periods don't block a change. Their letters read the CO2 split live, so letters created after a change
+  of the tiers would show the new split next to the old result. That needs a fix in settlement.

@@ -3,11 +3,15 @@ package de.immomaster.admin.internal.parameter;
 import de.immomaster.common.audit.AuditEvent;
 import de.immomaster.common.error.BusinessException;
 import de.immomaster.ledger.ChargeType;
+import de.immomaster.masterdata.PropertyService;
+import de.immomaster.settlement.SettlementService;
+import de.immomaster.settlement.SettlementStatus;
 import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -29,11 +33,23 @@ public class SystemParameterService {
   /** Action of the audit entries. */
   public static final String AUDIT_ACTION = "SYSTEM_PARAMETER_CHANGED";
 
+  /** Parameters that change the result of a settlement (prepayments paid, CO2 share). */
+  private static final Set<String> SETTLEMENT_INPUT =
+      Set.of("ledger.allocation-order", "costs.co2-tiers");
+
   private final SystemParameterRepository parameters;
+  private final PropertyService properties;
+  private final SettlementService settlements;
   private final ApplicationEventPublisher events;
 
-  SystemParameterService(SystemParameterRepository parameters, ApplicationEventPublisher events) {
+  SystemParameterService(
+      SystemParameterRepository parameters,
+      PropertyService properties,
+      SettlementService settlements,
+      ApplicationEventPublisher events) {
     this.parameters = parameters;
+    this.properties = properties;
+    this.settlements = settlements;
     this.events = events;
   }
 
@@ -73,11 +89,14 @@ public class SystemParameterService {
    * Changes the value of a parameter and writes an audit entry with the old and new value (F-81).
    * Saving the current value again changes nothing.
    *
+   * <p>Allocation order and CO2 tiers cannot be changed while a settlement is calculated but not
+   * released: the release books the stored results, which would no longer match the new value.
+   *
    * @param key the parameter key
    * @param value the new value in the stored format (dot as decimal separator)
    * @param expectedVersion the version the administrator started from (F-85)
-   * @throws BusinessException with a German message if the parameter does not exist or the value is
-   *     not allowed
+   * @throws BusinessException with a German message if the parameter does not exist, the value is
+   *     not allowed or a calculated settlement depends on it
    * @throws OptimisticLockingFailureException if the parameter was changed in the meantime
    */
   @Transactional
@@ -98,12 +117,31 @@ public class SystemParameterService {
     if (newValue.equals(oldValue)) {
       return;
     }
+    if (SETTLEMENT_INPUT.contains(key)) {
+      requireNoCalculatedSettlement();
+    }
     String actor = SecurityContextHolder.getContext().getAuthentication().getName();
     parameter.changeValue(newValue, Instant.now(), actor);
     parameters.flush();
     events.publishEvent(
         AuditEvent.of(AUDIT_ACTION, "SystemParameter", key, actor)
             .withDetails(Map.of("from", oldValue, "to", newValue)));
+  }
+
+  private void requireNoCalculatedSettlement() {
+    List<String> calculated =
+        properties.findAll().stream()
+            .flatMap(property ->
+                settlements.periodsOf(property.id()).stream()
+                    .filter(period -> period.status() == SettlementStatus.CALCULATED)
+                    .map(period -> property.name() + " " + period.year()))
+            .toList();
+    if (!calculated.isEmpty()) {
+      throw new BusinessException(
+          "Dieser Wert beeinflusst Abrechnungen, die berechnet, aber noch nicht freigegeben sind: "
+              + String.join(", ", calculated)
+              + ". Bitte geben Sie diese zuerst frei.");
+    }
   }
 
   private static ParameterView view(SystemParameter parameter) {

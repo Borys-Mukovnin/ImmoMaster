@@ -115,6 +115,7 @@ class ParameterRulesTest {
     "reporting.arrears-warning-monthly-rents, 12, 12",
     "settlement.deadline-months, 1, 1",
     "settlement.deadline-months, 24, 24",
+    "admin.retention.audit-log-months, 6, 6",
     "document.rent-cap-percent, 15.0, 15"
   })
   @DisplayName("F-84: numbers in the range are accepted and normalized")
@@ -139,7 +140,8 @@ class ParameterRulesTest {
     "lease.deposit-max-net-base-rents, 0",
     "admin.retention.person-months, 0",
     "admin.retention.documents-years, 0",
-    "admin.retention.audit-log-months, 0",
+    "admin.retention.audit-log-months, 1",
+    "admin.retention.user-months, 5",
     "admin.retention.user-months, 99999999999",
     "document.rent-cap-percent, 100.01"
   })
