@@ -92,7 +92,7 @@ class DeletionRunServiceTests {
     DeletionRun run = openRun().orElseThrow();
     assertThat(run.getProposals())
         .containsExactly(new DeletionProposal(mieter11, List.of(lease), DUE));
-    assertThat(run.getAffectedCount()).as("nothing anonymized yet").isZero();
+    assertThat(run.getAffectedCount()).as("persons proposed, for the alert").isEqualTo(1);
     assertThat(run.getConfirmedAt()).isNull();
   }
 
@@ -191,6 +191,28 @@ class DeletionRunServiceTests {
   }
 
   @Test
+  @DisplayName("F-82: a person with a draft of a new lease is not due")
+  void draftLeaseBlocks() {
+    long draft = data.lease(property, "V-DEL-DRAFT", LocalDate.of(2026, 5, 1), null, mieter11);
+    jdbc.update("UPDATE lease SET draft = TRUE WHERE id = ?", draft);
+
+    assertThat(proposalsOn(DUE)).isEmpty();
+  }
+
+  @Test
+  @DisplayName("F-82/E-11: a co-tenant who left a lease that others continue is not due")
+  void leftRunningLeaseBlocks() {
+    long running = data.lease(property, "V-DEL-RUN", START, null, data.person("Bleibt"), mieter11);
+    jdbc.update(
+        "UPDATE lease_party SET valid_to = ? WHERE lease_id = ? AND person_id = ?",
+        LocalDate.of(2021, 12, 31),
+        running,
+        mieter11);
+
+    assertThat(proposalsOn(DUE)).isEmpty();
+  }
+
+  @Test
   @DisplayName("F-82: with several ended leases the last one decides, and all must be settled")
   void allLeasesMustBeDue() {
     long second =
@@ -246,6 +268,7 @@ class DeletionRunServiceTests {
     assertThat(run.getProposals())
         .extracting(DeletionProposal::personId)
         .containsExactly(mieter11, other);
+    assertThat(run.getAffectedCount()).isEqualTo(2);
     assertThat(run.getDetectedAt())
         .isEqualTo(DUE.plusMonths(1).atTime(4, 0).atZone(BERLIN).toInstant());
     assertThat(runs.count()).isEqualTo(1);
@@ -265,6 +288,7 @@ class DeletionRunServiceTests {
         .satisfies(run -> {
           assertThat(run.getStatus()).isEqualTo(DeletionRunStatus.CANCELLED);
           assertThat(run.getConfirmedBy()).isNull();
+          assertThat(run.getAffectedCount()).as("nobody was anonymized").isZero();
           assertThat(run.getProposals()).hasSize(1);
         });
 

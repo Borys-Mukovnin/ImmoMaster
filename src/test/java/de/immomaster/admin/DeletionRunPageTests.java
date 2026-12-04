@@ -105,6 +105,22 @@ class DeletionRunPageTests {
   }
 
   @Test
+  @DisplayName("F-82/F-64/UC-15: the dashboard alerts the administrator to the proposal list")
+  void alertsAdministrator() throws Exception {
+    data.lease(property, "V-DEL-11", START, END, data.person("Mieter11"));
+
+    detect("Geprüft: 1 Person ist fällig.");
+
+    assertThat(
+            mvc.perform(get("/dashboard").with(user("chef").roles("ADMIN")))
+                .andExpect(status().isOk())
+                .andReturn()
+                .getResponse()
+                .getContentAsString())
+        .contains("Löschvorschlag vom", "/admin/deletions");
+  }
+
+  @Test
   @DisplayName("F-82: the list shows a remaining credit, so the refund can be checked")
   void showsCredit() throws Exception {
     long lease = data.lease(property, "V-DEL-11", START, END, data.person("Mieter11"));

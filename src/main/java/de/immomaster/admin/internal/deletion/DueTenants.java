@@ -29,6 +29,10 @@ import org.springframework.stereotype.Component;
  * latest of all lease ends and settlement releases. A remaining credit does not block, because the
  * ledger can't book refunds (decision notes of {@code 2026-12-03-admin-may-use-ledger.md}); the
  * proposal list shows it.
+ *
+ * <p>The end of the lease counts, not the day a person left it. So a co-tenant who moved out of a
+ * lease that others continue is not due until that lease has ended and is settled (E-11:
+ * "Vertragsende"); their payments and settlements belong to the running lease.
  */
 @Component
 class DueTenants {

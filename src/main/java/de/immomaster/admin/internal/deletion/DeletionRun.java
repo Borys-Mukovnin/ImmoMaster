@@ -54,7 +54,10 @@ public class DeletionRun {
   @Column(name = "confirmed_by", length = 100)
   private String confirmedBy;
 
-  /** Number of anonymized persons; 0 until the run is executed. */
+  /**
+   * Number of persons: proposed while the run waits (the dashboard alert of reporting shows it and
+   * skips runs with 0), anonymized once it is decided.
+   */
   @Column(name = "affected_count", nullable = false)
   private int affectedCount;
 
@@ -88,6 +91,7 @@ public class DeletionRun {
    */
   DeletionRun(List<DeletionProposal> proposals, Instant detectedAt, String user) {
     this.details = Details.of(proposals);
+    this.affectedCount = proposals.size();
     this.detectedAt = detectedAt;
     this.createdAt = detectedAt;
     this.createdBy = user;
@@ -97,6 +101,7 @@ public class DeletionRun {
   void replaceProposals(List<DeletionProposal> proposals, Instant now, String user) {
     requireProposed();
     this.details = Details.of(proposals);
+    this.affectedCount = proposals.size();
     this.detectedAt = now;
     modified(now, user);
   }
@@ -105,6 +110,7 @@ public class DeletionRun {
   void cancelAsObsolete(Instant now, String user) {
     requireProposed();
     this.status = DeletionRunStatus.CANCELLED;
+    this.affectedCount = 0;
     modified(now, user);
   }
 
