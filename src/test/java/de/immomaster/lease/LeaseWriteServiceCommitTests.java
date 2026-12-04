@@ -16,7 +16,6 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.TimeoutException;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -44,6 +43,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 class LeaseWriteServiceCommitTests {
 
   private static final LocalDate START = LocalDate.of(2027, 1, 1);
+  private static final long CLARA = 8621;
 
   @Autowired LeaseWriteService writes;
   @Autowired LeaseService leases;
@@ -56,7 +56,7 @@ class LeaseWriteServiceCommitTests {
         START,
         null,
         null,
-        List.of(new LeasePartyData(8621L, PartyRole.MAIN_TENANT)),
+        List.of(new LeasePartyData(CLARA, PartyRole.MAIN_TENANT)),
         List.of(
             new LeaseUnitData(8611L, null, Money.of(rentFirst)),
             new LeaseUnitData(8612L, null, Money.of(rentSecond))),
@@ -125,8 +125,8 @@ class LeaseWriteServiceCommitTests {
       Future<?> run =
           executor.submit(() ->
               tx.executeWithoutResult(status -> {
-                jdbc.queryForList("SELECT id FROM person WHERE id = 8621 FOR UPDATE");
-                jdbc.update("UPDATE person SET anonymized_on = CURRENT_DATE WHERE id = 8621");
+                jdbc.queryForList("SELECT id FROM person WHERE id = ? FOR UPDATE", CLARA);
+                jdbc.update("UPDATE person SET anonymized_on = CURRENT_DATE WHERE id = ?", CLARA);
                 anonymizing.countDown();
                 await(commit);
               }));
@@ -137,9 +137,10 @@ class LeaseWriteServiceCommitTests {
             return writes.saveDraft(null, null, garagesWithAdditionalRent("45", "30"));
           });
 
-      assertThatThrownBy(() -> save.get(1, TimeUnit.SECONDS))
-          .as("the lease waits for the deletion run")
-          .isInstanceOf(TimeoutException.class);
+      // release only once the save really waits for a row lock: otherwise a late start would just
+      // read the committed anonymization and the test would pass even without the lock
+      awaitBlockedOnLock();
+      assertThat(save.isDone()).as("the lease waits for the deletion run").isFalse();
       commit.countDown();
       run.get(10, TimeUnit.SECONDS);
       assertThatThrownBy(() -> save.get(10, TimeUnit.SECONDS))
@@ -147,12 +148,29 @@ class LeaseWriteServiceCommitTests {
           .hasMessageContaining("Die gewählte Person existiert nicht.");
       assertThat(
               jdbc.queryForObject(
-                  "SELECT count(*) FROM lease_party WHERE person_id = 8621", Integer.class))
+                  "SELECT count(*) FROM lease_party WHERE person_id = ?", Integer.class, CLARA))
           .isZero();
     } finally {
       commit.countDown();
       executor.shutdownNow();
     }
+  }
+
+  /** Waits until another backend of this database waits for a lock (the save on the person). */
+  private void awaitBlockedOnLock() throws InterruptedException {
+    long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+    while (System.nanoTime() < deadline) {
+      Integer waiting =
+          jdbc.queryForObject(
+              "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database()"
+                  + " AND wait_event_type = 'Lock' AND query ILIKE '%person%'",
+              Integer.class);
+      if (waiting != null && waiting > 0) {
+        return;
+      }
+      Thread.sleep(20);
+    }
+    throw new AssertionError("the lease save never waited for the person lock");
   }
 
   private static void await(CountDownLatch latch) {
