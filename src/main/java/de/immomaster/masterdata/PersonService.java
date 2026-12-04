@@ -42,6 +42,24 @@ public interface PersonService {
   List<PersonSummary> findByIds(Collection<Long> personIds);
 
   /**
+   * Locks the persons against a concurrent anonymization until the transaction ends (a share lock)
+   * and returns their current, committed state, e.g. to check that none is anonymized before a
+   * lease references them (F-82). Unlike {@link #findByIds}, persons already loaded in this
+   * transaction are reloaded. A deletion run anonymizing one of them at the same moment either
+   * waits for this transaction, or this call waits for the run and then sees the person as
+   * anonymized.
+   *
+   * <p>Must not be used to read persons that the same transaction has changed and not yet flushed:
+   * reloading discards such changes.
+   *
+   * @param personIds the persons; unknown IDs are skipped
+   * @return the found persons in ID order
+   * @throws org.springframework.transaction.IllegalTransactionStateException if no transaction is
+   *     active, because the lock would end at once
+   */
+  List<PersonSummary> lockForReference(Collection<Long> personIds);
+
+  /**
    * Searches persons by name for party selection: case-insensitive substring match on "first last"
    * or "last first" (so a single first or last name matches too). Titles are not searched.
    * Anonymized persons are never returned.

@@ -7,6 +7,8 @@ import de.immomaster.masterdata.PersonData;
 import de.immomaster.masterdata.PersonDetails;
 import de.immomaster.masterdata.PersonService;
 import de.immomaster.masterdata.PersonSummary;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.LockModeType;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -14,6 +16,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.TreeSet;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -21,6 +24,7 @@ import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.data.domain.Limit;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.validation.annotation.Validated;
 
@@ -34,9 +38,11 @@ class PersonServiceImpl implements PersonService {
   private static final String WRITE_ROLES = "hasAnyRole('ADMIN', 'CLERK')";
 
   private final PersonRepository persons;
+  private final EntityManager em;
 
-  PersonServiceImpl(PersonRepository persons) {
+  PersonServiceImpl(PersonRepository persons, EntityManager em) {
     this.persons = persons;
+    this.em = em;
   }
 
   @Override
@@ -50,6 +56,22 @@ class PersonServiceImpl implements PersonService {
       return List.of();
     }
     return persons.findByIdsOrdered(personIds).stream().map(Person::toSummary).toList();
+  }
+
+  @Override
+  @Transactional(propagation = Propagation.MANDATORY)
+  public List<PersonSummary> lockForReference(Collection<Long> personIds) {
+    List<PersonSummary> result = new ArrayList<>();
+    // fixed order, so two transactions locking the same persons cannot deadlock
+    for (Long id : new TreeSet<>(personIds)) {
+      Person person = em.find(Person.class, id);
+      if (person != null) {
+        // refresh: a person loaded earlier in this transaction may be stale (anonymized meanwhile)
+        em.refresh(person, LockModeType.PESSIMISTIC_READ);
+        result.add(person.toSummary());
+      }
+    }
+    return result;
   }
 
   @Override
