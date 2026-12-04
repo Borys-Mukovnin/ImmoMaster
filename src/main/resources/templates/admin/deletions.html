@@ -39,12 +39,31 @@
             <div th:if="${l.credit != null}"><span class="badge text-bg-warning"
                  th:text="|Guthaben ${l.credit.format()}|">Guthaben 12,00 €</span>
               <a th:href="@{/ledger/leases/{id}(id=${l.id})}">Bitte Auszahlung prüfen</a></div>
+            <div th:unless="${l.missingLetters.isEmpty()}"><span class="badge text-bg-warning"
+                 th:text="|Schreiben fehlt: ${#strings.listJoin(l.missingLetters, ', ')}|">Schreiben fehlt: 2023</span>
+              Nach der Anonymisierung kann es nicht mehr mit Namen erstellt werden.</div>
             <div th:unless="${l.included}">Vertrag bleibt erhalten, weil eine andere Vertragspartei noch nicht fällig ist.</div>
           </td>
         </tr>
         </tbody>
       </table>
       <nav th:replace="~{layout/fragments :: pagination(${page}, ${pageSize}, ${total}, @{/admin/deletions})}"></nav>
+
+      <div class="alert alert-warning mt-3">
+        <p>Die Anonymisierung kann nicht rückgängig gemacht werden. Exportieren Sie <strong>vorher</strong> die Kontoauszüge,
+          die Sie noch brauchen: Danach fehlen darin die Namen und die Angaben zu den Zahlern. Abrechnungsschreiben
+          bleiben gespeichert.</p>
+        <form method="post" class="d-inline" th:action="@{/admin/deletions/{id}/confirm(id=${runId})}"
+              th:attr="data-confirm=|Personendaten endgültig anonymisieren (${total} ${total == 1 ? 'Person' : 'Personen'})? Haben Sie alle Kontoauszüge exportiert, die Sie noch brauchen? Das lässt sich nicht rückgängig machen.|">
+          <input type="hidden" name="version" th:value="${version}">
+          <button type="submit" class="btn btn-danger">Bestätigen</button>
+        </form>
+        <form method="post" class="d-inline ms-2" th:action="@{/admin/deletions/{id}/cancel(id=${runId})}"
+              data-confirm="Vorschlagsliste verwerfen? Wer weiterhin fällig ist, wird bei der nächsten Prüfung erneut vorgeschlagen.">
+          <input type="hidden" name="version" th:value="${version}">
+          <button type="submit" class="btn btn-outline-secondary">Verwerfen</button>
+        </form>
+      </div>
     </th:block>
   </section>
 

@@ -15,16 +15,13 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Detects former tenants who are due for anonymization and keeps them as a proposal for the
- * administrator (F-82, UC-15). Nothing is anonymized here.
+ * administrator (F-82, UC-15). Nothing is anonymized here, see {@link DeletionDecisionService}.
  */
 @Service
 public class DeletionRunService {
 
   /** User of the monthly job. */
   static final String SYSTEM = "system";
-
-  /** First key of the advisory lock "one detection at a time" (second key: always 0). */
-  private static final int LOCK_NAMESPACE = 82_001;
 
   private static final Logger log = LoggerFactory.getLogger(DeletionRunService.class);
 
@@ -58,7 +55,7 @@ public class DeletionRunService {
    */
   @Transactional
   public int detect(String user) {
-    runs.lock(LOCK_NAMESPACE, 0); // the job and an administrator must not both create a run
+    runs.lockRuns();
     Instant now = clock.instant();
     List<DeletionProposal> proposals = dueTenants.find(LocalDate.now(clock));
     Optional<DeletionRun> open = openRun();

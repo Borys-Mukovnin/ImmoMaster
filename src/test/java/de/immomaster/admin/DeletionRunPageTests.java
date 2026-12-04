@@ -12,6 +12,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import de.immomaster.TestcontainersConfiguration;
 import jakarta.persistence.EntityManager;
 import java.time.LocalDate;
+import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -67,12 +68,18 @@ class DeletionRunPageTests {
 
   @ParameterizedTest
   @ValueSource(strings = {"CLERK", "MANAGEMENT"})
-  @DisplayName("F-82/F-80: only ADMIN may open the page and start a detection")
+  @DisplayName("F-82/F-80: only ADMIN may open the page, detect, confirm and cancel")
   void restrictsToAdmins(String role) throws Exception {
     mvc.perform(get("/admin/deletions").with(user("x").roles(role)))
         .andExpect(status().isForbidden());
-    mvc.perform(post("/admin/deletions/detect").with(user("x").roles(role)).with(csrf()))
-        .andExpect(status().isForbidden());
+    for (String action : List.of("detect", "1/confirm", "1/cancel")) {
+      mvc.perform(
+              post("/admin/deletions/" + action)
+                  .param("version", "0")
+                  .with(user("x").roles(role))
+                  .with(csrf()))
+          .andExpect(status().isForbidden());
+    }
   }
 
   @Test
@@ -129,6 +136,34 @@ class DeletionRunPageTests {
     detect("Geprüft: 1 Person ist fällig.");
 
     assertThat(page("")).contains("Guthaben 12,50", "/ledger/leases/" + lease);
+  }
+
+  @Test
+  @DisplayName("F-82/T-24: the list warns about a settlement letter that was never created")
+  void warnsAboutMissingLetter() throws Exception {
+    long lease = data.lease(property, "V-DEL-11", START, END, data.person("Mieter11"));
+    data.partySettlement(property, 2020, lease, null);
+    detect("Geprüft: 1 Person ist fällig.");
+    assertThat(page("")).contains("Schreiben fehlt: 2020");
+
+    jdbc.update(
+        "UPDATE party_settlement SET pdf_path = 'settlement/1.pdf', letter_version = 1"
+            + " WHERE lease_id = ?",
+        lease);
+    em.clear();
+    assertThat(page("")).doesNotContain("Schreiben fehlt");
+  }
+
+  @Test
+  @DisplayName("F-82: confirming asks first and tells the admin to export account statements")
+  void asksBeforeConfirming() throws Exception {
+    data.lease(property, "V-DEL-11", START, END, data.person("Mieter11"));
+    detect("Geprüft: 1 Person ist fällig.");
+
+    assertThat(page(""))
+        .contains("data-confirm=\"Personendaten endgültig anonymisieren (1 Person)?")
+        .contains("Haben Sie alle Kontoauszüge exportiert")
+        .contains("data-confirm=\"Vorschlagsliste verwerfen?");
   }
 
   @Test

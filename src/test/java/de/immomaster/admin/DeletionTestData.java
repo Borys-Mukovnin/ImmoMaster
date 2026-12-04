@@ -80,6 +80,25 @@ public class DeletionTestData {
         releasedAt == null ? null : Timestamp.from(Instant.parse(releasedAt)));
   }
 
+  /** The settlement result of a lease; {@code pdfPath} null = its letter was not created. */
+  public void partySettlement(long propertyId, int year, long leaseId, String pdfPath) {
+    jdbc.update(
+        "INSERT INTO party_settlement (settlement_period_id, lease_id, usage_from, usage_to,"
+            + " usage_days, cost_share, prepayment_paid, prepayment_due, balance, pdf_path,"
+            + " letter_version)"
+            + " SELECT id, ?, period_start, period_start + 180, 181, 500, 500, 500, 0, ?, ?"
+            + " FROM settlement_period WHERE property_id = ? AND year = ?",
+        leaseId,
+        pdfPath,
+        pdfPath == null ? null : 1,
+        propertyId,
+        year);
+    jdbc.update(
+        "UPDATE settlement_period SET release_number = 1 WHERE property_id = ? AND year = ?",
+        propertyId,
+        year);
+  }
+
   public void charge(long leaseId, LocalDate dueDate, String amount) {
     jdbc.update(
         "INSERT INTO charge (lease_id, month, due_date, charge_type, amount, origin)"

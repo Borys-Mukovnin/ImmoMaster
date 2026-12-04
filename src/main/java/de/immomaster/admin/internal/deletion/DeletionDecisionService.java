@@ -1,0 +1,143 @@
+package de.immomaster.admin.internal.deletion;
+
+import de.immomaster.common.audit.AuditEvent;
+import de.immomaster.common.error.BusinessException;
+import de.immomaster.lease.LeaseAnonymizationService;
+import de.immomaster.masterdata.PersonService;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.dao.OptimisticLockingFailureException;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * The administrator's decision about a proposed deletion run (F-82, UC-15 steps 3 to 5): confirm it
+ * and anonymize, or discard it.
+ */
+@Service
+public class DeletionDecisionService {
+
+  static final String ACTION = "DELETION_RUN_EXECUTED";
+
+  private static final Logger log = LoggerFactory.getLogger(DeletionDecisionService.class);
+
+  private final DeletionRunRepository runs;
+  private final DueTenants dueTenants;
+  private final PersonService persons;
+  private final LeaseAnonymizationService leases;
+  private final ApplicationEventPublisher events;
+  private final Clock clock;
+
+  DeletionDecisionService(
+      DeletionRunRepository runs,
+      DueTenants dueTenants,
+      PersonService persons,
+      LeaseAnonymizationService leases,
+      ApplicationEventPublisher events,
+      @Value("${immomaster.admin.retention.purge-zone}") String zone) {
+    this.runs = runs;
+    this.dueTenants = dueTenants;
+    this.persons = persons;
+    this.leases = leases;
+    this.events = events;
+    this.clock = Clock.system(ZoneId.of(zone));
+  }
+
+  /**
+   * What a confirmed run did.
+   *
+   * @param persons number of anonymized persons
+   * @param leases number of anonymized leases
+   * @param skipped number of proposed persons who were not due any more
+   */
+  public record Result(int persons, int leases, int skipped) {}
+
+  /**
+   * Confirms a run and anonymizes the proposed persons and their leases, all or none. Persons who
+   * are not due any more (e.g. a new lease or arrears) are skipped. Settlement letters stay stored;
+   * the ledger removes the payers' data of the leases itself after the commit.
+   *
+   * @param runId the run
+   * @param expectedVersion the version the administrator saw (F-85)
+   * @param user the administrator's login
+   * @return what was anonymized
+   * @throws OptimisticLockingFailureException if the run was decided or its list was replaced in
+   *     the meantime
+   * @throws BusinessException with a German message if the run does not exist or the retention
+   *     parameter is invalid
+   */
+  @Transactional
+  @PreAuthorize("hasRole('ADMIN')")
+  public Result confirm(long runId, long expectedVersion, String user) {
+    DeletionRun run = loadForDecision(runId, expectedVersion);
+    Instant now = clock.instant();
+    LocalDate today = LocalDate.now(clock);
+    Set<Long> proposed =
+        run.getProposals().stream().map(DeletionProposal::personId).collect(Collectors.toSet());
+    List<DeletionProposal> due = dueTenants.findAmong(proposed, today);
+    run.confirm(now, user);
+
+    List<Long> leaseIds =
+        due.stream().flatMap(p -> p.leaseIds().stream()).distinct().sorted().toList();
+    List<Long> personIds = due.stream().map(DeletionProposal::personId).sorted().toList();
+    leaseIds.forEach(id -> leases.anonymizeLease(id, today));
+    personIds.forEach(id -> persons.anonymize(id, today));
+
+    List<Long> skipped = proposed.stream().filter(id -> !personIds.contains(id)).sorted().toList();
+    run.markExecuted(due, skipped);
+    Result result = new Result(personIds.size(), leaseIds.size(), skipped.size());
+    // Counts only (3.7): the audit log must not say who was anonymized.
+    events.publishEvent(
+        new AuditEvent(
+            ACTION,
+            "DeletionRun",
+            Long.toString(runId),
+            user,
+            now,
+            Map.of(
+                "persons", Integer.toString(result.persons()),
+                "leases", Integer.toString(result.leases()),
+                "skipped", Integer.toString(result.skipped()))));
+    log.info("Deletion run {} executed: {}", runId, result);
+    return result;
+  }
+
+  /**
+   * Discards a run without anonymizing anyone. Whoever is still due is proposed again by the next
+   * detection.
+   *
+   * @param runId the run
+   * @param expectedVersion the version the administrator saw (F-85)
+   * @param user the administrator's login
+   * @throws OptimisticLockingFailureException if the run was decided or its list was replaced in
+   *     the meantime
+   * @throws BusinessException with a German message if the run does not exist
+   */
+  @Transactional
+  @PreAuthorize("hasRole('ADMIN')")
+  public void cancel(long runId, long expectedVersion, String user) {
+    loadForDecision(runId, expectedVersion).cancel(clock.instant(), user);
+  }
+
+  private DeletionRun loadForDecision(long runId, long expectedVersion) {
+    runs.lockRuns();
+    DeletionRun run =
+        runs.findById(runId)
+            .orElseThrow(() -> new BusinessException("Diesen Löschlauf gibt es nicht."));
+    if (run.getVersion() != expectedVersion || run.getStatus() != DeletionRunStatus.PROPOSED) {
+      throw new OptimisticLockingFailureException("deletion run " + runId + " changed meanwhile");
+    }
+    return run;
+  }
+}
