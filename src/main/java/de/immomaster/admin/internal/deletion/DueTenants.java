@@ -1,0 +1,154 @@
+package de.immomaster.admin.internal.deletion;
+
+import de.immomaster.common.error.BusinessException;
+import de.immomaster.common.parameter.SystemParameters;
+import de.immomaster.lease.EndedLeaseParties;
+import de.immomaster.lease.LeaseAnonymizationService;
+import de.immomaster.lease.LeaseService;
+import de.immomaster.lease.LeaseSummary;
+import de.immomaster.ledger.LedgerService;
+import de.immomaster.masterdata.PersonService;
+import de.immomaster.masterdata.PersonSummary;
+import de.immomaster.settlement.SettlementService;
+import java.time.LocalDate;
+import java.util.Comparator;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.TreeMap;
+import java.util.stream.Collectors;
+import org.springframework.stereotype.Component;
+
+/**
+ * Finds the former tenants whose personal data is due for anonymization (F-82, E-11, spec 3.7).
+ *
+ * <p>A person is due if <b>all</b> their leases have ended, were settled and have no open
+ * settlement period, nothing is owed on any of them, and the retention period has passed since the
+ * latest of all lease ends and settlement releases. A remaining credit does not block, because the
+ * ledger can't book refunds (decision notes of {@code 2026-12-03-admin-may-use-ledger.md}); the
+ * proposal list shows it.
+ *
+ * <p>The end of the lease counts, not the day a person left it. So a co-tenant who moved out of a
+ * lease that others continue is not due until that lease has ended and is settled (E-11:
+ * "Vertragsende"); their payments and settlements belong to the running lease.
+ */
+@Component
+class DueTenants {
+
+  static final String RETENTION_MONTHS = "admin.retention.person-months";
+
+  private final LeaseAnonymizationService endedLeases;
+  private final LeaseService leases;
+  private final PersonService persons;
+  private final SettlementService settlements;
+  private final LedgerService ledger;
+  private final SystemParameters parameters;
+
+  DueTenants(
+      LeaseAnonymizationService endedLeases,
+      LeaseService leases,
+      PersonService persons,
+      SettlementService settlements,
+      LedgerService ledger,
+      SystemParameters parameters) {
+    this.endedLeases = endedLeases;
+    this.leases = leases;
+    this.persons = persons;
+    this.settlements = settlements;
+    this.ledger = ledger;
+    this.parameters = parameters;
+  }
+
+  /**
+   * Returns who is due on a day.
+   *
+   * @param today the day of the detection
+   * @return longest due first
+   * @throws BusinessException if the retention parameter is missing or not a positive whole number
+   */
+  List<DeletionProposal> find(LocalDate today) {
+    int months = retentionMonths();
+    List<EndedLeaseParties> ended = endedLeases.endedLeases(today);
+    Set<Long> parties =
+        ended.stream().flatMap(e -> e.partyPersonIds().stream()).collect(Collectors.toSet());
+    Set<Long> anonymized =
+        persons.findByIds(parties).stream()
+            .filter(PersonSummary::anonymized)
+            .map(PersonSummary::id)
+            .collect(Collectors.toSet());
+
+    Map<Long, LocalDate> due = new TreeMap<>();
+    for (Long personId : parties) {
+      if (!anonymized.contains(personId)) {
+        dueSince(personId, today, months).ifPresent(day -> due.put(personId, day));
+      }
+    }
+
+    // A lease also holds data of its other parties (e.g. payments), so it waits for the last one.
+    Set<Long> dueOrAnonymized = new HashSet<>(anonymized);
+    dueOrAnonymized.addAll(due.keySet());
+    List<EndedLeaseParties> complete =
+        ended.stream().filter(e -> dueOrAnonymized.containsAll(e.partyPersonIds())).toList();
+    return due.entrySet().stream()
+        .map(e -> new DeletionProposal(e.getKey(), leaseIdsOf(e.getKey(), complete), e.getValue()))
+        .sorted(
+            Comparator.comparing(DeletionProposal::dueSince)
+                .thenComparing(DeletionProposal::personId))
+        .toList();
+  }
+
+  private static List<Long> leaseIdsOf(long personId, List<EndedLeaseParties> leases) {
+    return leases.stream()
+        .filter(e -> e.partyPersonIds().contains(personId))
+        .map(e -> e.lease().id())
+        .sorted()
+        .toList();
+  }
+
+  private Optional<LocalDate> dueSince(long personId, LocalDate today, int months) {
+    // Also covers drafts, which leasesOfPerson leaves out.
+    if (endedLeases.hasActiveLease(personId, today)) {
+      return Optional.empty();
+    }
+    List<LeaseSummary> all = leases.leasesOfPerson(personId);
+    LocalDate latest = null;
+    for (LeaseSummary lease : all) {
+      Optional<LocalDate> trigger = retentionStart(lease, today);
+      if (trigger.isEmpty()) {
+        return Optional.empty();
+      }
+      latest = latest == null || trigger.get().isAfter(latest) ? trigger.get() : latest;
+    }
+    return Optional.ofNullable(latest)
+        .map(day -> day.plusMonths(months))
+        .filter(day -> !day.isAfter(today))
+        .filter(day -> all.stream().allMatch(l -> ledger.arrearsFor(l.id(), today).isEmpty()));
+  }
+
+  /** The later of lease end and last release; empty if the lease runs or is not fully settled. */
+  private Optional<LocalDate> retentionStart(LeaseSummary lease, LocalDate today) {
+    LocalDate end = lease.endDate();
+    if (end == null || end.isAfter(today) || lease.propertyId() == null) {
+      return Optional.empty();
+    }
+    if (settlements.hasOpenPeriod(lease.propertyId(), lease.term())) {
+      return Optional.empty();
+    }
+    return settlements
+        .lastReleaseDate(lease.propertyId(), lease.term())
+        .map(release -> release.isAfter(end) ? release : end);
+  }
+
+  private int retentionMonths() {
+    String value = parameters.find(RETENTION_MONTHS).map(String::trim).orElse("");
+    if (!value.matches("[1-9][0-9]{0,3}")) {
+      throw new BusinessException(
+          "Der Systemparameter "
+              + RETENTION_MONTHS
+              + " muss eine ganze Zahl ab 1 sein. Es wurde nichts ermittelt.");
+    }
+    return Integer.parseInt(value);
+  }
+}

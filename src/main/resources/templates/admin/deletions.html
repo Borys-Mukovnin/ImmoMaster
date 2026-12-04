@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="de" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layout/main :: page('Löschlauf', 'admin', ~{::crumbs}, ~{}, ~{::content})}">
+<body>
+<th:block th:fragment="crumbs">
+  <li class="breadcrumb-item"><a th:href="@{/admin}">Administration</a></li>
+  <li class="breadcrumb-item active" aria-current="page">Löschlauf</li>
+</th:block>
+<th:block th:fragment="actions">
+  <form method="post" th:action="@{/admin/deletions/detect}">
+    <button type="submit" class="btn btn-primary">Jetzt prüfen</button>
+  </form>
+</th:block>
+<th:block th:fragment="content">
+  <div th:replace="~{layout/fragments :: pageHeader('Löschlauf', 'Ehemalige Mieter, deren Daten anonymisiert werden müssen', ~{::actions})}"></div>
+  <div th:replace="~{layout/fragments :: messages}"></div>
+
+  <section class="mb-5" aria-labelledby="open-heading">
+    <h2 id="open-heading" class="h5">Vorschlagsliste</h2>
+    <p class="alert alert-info" role="status" th:if="${total == 0}">Es gibt keine offene Vorschlagsliste. Geprüft wird
+      automatisch einmal im Monat.</p>
+    <th:block th:if="${total > 0}">
+      <p th:text="|Ermittelt am ${detectedAt} Uhr. Es wurde noch nichts anonymisiert.|">Ermittelt am 01.12.2026 04:00 Uhr.</p>
+      <table class="table app-table">
+        <caption class="visually-hidden">Fällige Personen mit ihren Verträgen</caption>
+        <thead><tr>
+          <th scope="col">Person</th><th scope="col">Fällig seit</th><th scope="col">Vertrag</th>
+          <th scope="col">Vertragsende</th><th scope="col">Letzte Freigabe</th><th scope="col">Hinweis</th>
+        </tr></thead>
+        <tbody th:each="r : ${rows}">
+        <tr th:each="l, it : ${r.leases}">
+          <td th:if="${it.first}" th:rowspan="${it.size}">
+            <a th:href="@{/persons/{id}(id=${r.personId})}" th:text="${r.name}">Mieter11</a></td>
+          <td th:if="${it.first}" th:rowspan="${it.size}" th:text="${date.format(r.dueSince)}">10.04.2026</td>
+          <td><a th:href="@{/leases/{id}(id=${l.id})}" th:text="${l.number}">V-2020-011</a></td>
+          <td th:text="${l.end != null ? date.format(l.end) : '–'}">30.06.2023</td>
+          <td th:text="${l.lastRelease != null ? date.format(l.lastRelease) : '–'}">10.04.2024</td>
+          <td>
+            <div th:if="${l.credit != null}"><span class="badge text-bg-warning"
+                 th:text="|Guthaben ${l.credit.format()}|">Guthaben 12,00 €</span>
+              <a th:href="@{/ledger/leases/{id}(id=${l.id})}">Bitte Auszahlung prüfen</a></div>
+            <div th:unless="${l.included}">Vertrag bleibt erhalten, weil eine andere Vertragspartei noch nicht fällig ist.</div>
+          </td>
+        </tr>
+        </tbody>
+      </table>
+      <nav th:replace="~{layout/fragments :: pagination(${page}, ${pageSize}, ${total}, @{/admin/deletions})}"></nav>
+    </th:block>
+  </section>
+
+  <section aria-labelledby="history-heading">
+    <h2 id="history-heading" class="h5">Frühere Läufe</h2>
+    <p th:if="${history.isEmpty()}">Es gibt noch keine abgeschlossenen Läufe.</p>
+    <table class="table table-striped app-table" th:unless="${history.isEmpty()}">
+      <caption class="visually-hidden">Frühere Läufe</caption>
+      <thead><tr>
+        <th scope="col">Ermittelt am</th><th scope="col">Status</th><th scope="col" class="text-end">Vorgeschlagen</th>
+        <th scope="col" class="text-end">Anonymisiert</th><th scope="col">Entschieden am</th><th scope="col">Entschieden von</th>
+      </tr></thead>
+      <tbody>
+      <tr th:each="h : ${history}">
+        <td th:text="${h.detectedAt}">01.11.2026 04:00</td>
+        <td th:text="${h.status}">Ausgeführt</td>
+        <td class="text-end" th:text="${h.proposed}">3</td>
+        <td class="text-end" th:text="${h.affected}">3</td>
+        <td th:text="${h.decidedAt ?: '–'}">02.11.2026 09:15</td>
+        <td th:text="${h.user ?: '–'}">admin</td>
+      </tr>
+      </tbody>
+    </table>
+  </section>
+</th:block>
+</body>
+</html>

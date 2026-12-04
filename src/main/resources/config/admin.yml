@@ -12,3 +12,5 @@ immomaster:
     retention:
       purge-cron: "0 0 3 1 * *"
       purge-zone: Europe/Berlin
+      # F-82, UC-15: monthly detection of former tenants due for anonymization, after the purge.
+      detection-cron: "0 0 4 1 * *"
