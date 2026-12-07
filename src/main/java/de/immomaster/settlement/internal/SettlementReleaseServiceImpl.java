@@ -100,10 +100,11 @@ class SettlementReleaseServiceImpl implements SettlementReleaseService {
     }
     // 2.3.3: a change committed just now may still have to reset this period; its results would
     // then be frozen with the old data. Checked before this transaction publishes events itself.
-    if (pendingResets.any()) {
+    if (pendingResets.anyFor(period)) {
       throw new BusinessException(
-          "Gerade werden Datenänderungen verarbeitet, die diese Abrechnung betreffen können. Bitte"
-              + " versuchen Sie die Freigabe in einigen Sekunden erneut.");
+          "Gerade werden Datenänderungen verarbeitet, die diese Abrechnung betreffen können."
+              + " Danach ist die Abrechnung womöglich wieder offen und muss neu berechnet werden."
+              + " Bitte prüfen Sie den Status in einigen Sekunden und geben Sie dann erneut frei.");
     }
     Instant now = clock.instant();
     String user = SettlementEntity.currentUser();

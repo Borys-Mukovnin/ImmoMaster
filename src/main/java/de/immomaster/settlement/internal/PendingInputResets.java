@@ -1,6 +1,17 @@
 package de.immomaster.settlement.internal;
 
-import org.springframework.jdbc.core.JdbcTemplate;
+import de.immomaster.costs.CostDataChangedEvent;
+import de.immomaster.lease.LeaseChangedEvent;
+import de.immomaster.masterdata.PropertyChangedEvent;
+import de.immomaster.masterdata.RentalUnitChangedEvent;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.List;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.modulith.events.EventPublication;
+import org.springframework.modulith.events.core.EventPublicationRepository;
+import org.springframework.modulith.events.core.TargetEventPublication;
 import org.springframework.stereotype.Component;
 
 /**
@@ -9,37 +20,62 @@ import org.springframework.stereotype.Component;
  * and in its own transaction. Until then a period still shows CALCULATED with results from the old
  * data, and a release would freeze them.
  *
- * <p>Reads Spring Modulith's event publication registry: a publication to the listener is stored in
- * the transaction of the change and is completed by the listener. Only publications still on their
- * way count (published, processing, resubmitted). Failed ones are logged by the framework and would
- * otherwise block every release; those older than {@link #IN_FLIGHT_MINUTES} are left from a
- * restart and are not waited for either.
+ * <p>Reads Spring Modulith's event publication registry through its typed repository, not by SQL on
+ * its table (decision 2026-12-07-settlement-pending-resets-from-event-registry). A publication to
+ * the listener is stored in the transaction of the change and completed by the listener. Only
+ * publications still on their way count (published, processing, resubmitted). Failed ones are
+ * logged by the framework and would otherwise block every release; those last published more than
+ * {@link #IN_FLIGHT} ago are left over from a restart and are not waited for either.
  */
 @Component
 class PendingInputResets {
 
-  /** A reset waits for running calculations at most; older publications are not in flight. */
-  static final int IN_FLIGHT_MINUTES = 10;
+  /**
+   * How long a publication counts as on its way. A reset only waits for running calculations, which
+   * take seconds (NF-22), so a publication older than this is no longer being delivered.
+   */
+  static final Duration IN_FLIGHT = Duration.ofMinutes(10);
 
-  private static final String LISTENER = InputDataChangeListener.class.getName() + ".%";
+  private static final List<EventPublication.Status> ON_THEIR_WAY =
+      List.of(
+          EventPublication.Status.PUBLISHED,
+          EventPublication.Status.PROCESSING,
+          EventPublication.Status.RESUBMITTED);
 
-  private final JdbcTemplate jdbc;
+  private static final String LISTENER = InputDataChangeListener.class.getName() + ".";
 
-  PendingInputResets(JdbcTemplate jdbc) {
-    this.jdbc = jdbc;
+  private final EventPublicationRepository publications;
+  private final Clock clock;
+
+  PendingInputResets(EventPublicationRepository publications, ObjectProvider<Clock> clock) {
+    this.publications = publications;
+    this.clock = clock.getIfAvailable(Clock::systemUTC);
   }
 
-  /** True if a committed input change still waits for its reset. */
-  boolean any() {
-    Integer count =
-        jdbc.queryForObject(
-            "SELECT count(*) FROM event_publication WHERE completion_date IS NULL"
-                + " AND status IN ('PUBLISHED', 'PROCESSING', 'RESUBMITTED')"
-                + " AND listener_id LIKE ?"
-                + " AND publication_date > now() - make_interval(mins => ?)",
-            Integer.class,
-            LISTENER,
-            IN_FLIGHT_MINUTES);
-    return count != null && count > 0;
+  /**
+   * True if a committed input change that may affect the given period still waits for its reset.
+   * Changes naming another property (or, for cost data, another year) don't count. Ledger changes
+   * and lease changes without a property name only a lease, so they always count; they are pending
+   * for seconds only.
+   */
+  boolean anyFor(SettlementPeriod period) {
+    Instant oldest = clock.instant().minus(IN_FLIGHT);
+    return ON_THEIR_WAY.stream()
+        .flatMap(status -> publications.findByStatus(status).stream())
+        .filter(p -> p.getTargetIdentifier().getValue().startsWith(LISTENER))
+        .filter(p -> p.getLastPublicationDate().isAfter(oldest))
+        .anyMatch(p -> mayAffect(p, period));
+  }
+
+  private static boolean mayAffect(TargetEventPublication publication, SettlementPeriod period) {
+    long propertyId = period.getPropertyId();
+    return switch (publication.getEvent()) {
+      case CostDataChangedEvent e -> e.propertyId() == propertyId && e.year() == period.getYear();
+      case LeaseChangedEvent e -> e.propertyId() == null || e.propertyId() == propertyId;
+      case PropertyChangedEvent e -> e.propertyId() == propertyId;
+      case RentalUnitChangedEvent e -> e.propertyId() == propertyId;
+      // ledger changes, and an event that could not be read: assume it matters
+      case null, default -> true;
+    };
   }
 }

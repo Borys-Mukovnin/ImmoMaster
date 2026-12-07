@@ -23,12 +23,16 @@ import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Supplier;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -43,6 +47,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  */
 @SpringBootTest
 @Import(TestcontainersConfiguration.class)
+@ExtendWith(OutputCaptureExtension.class)
 class PeriodResetListenerTests {
 
   @Autowired ApplicationEventPublisher events;
@@ -53,6 +58,7 @@ class PeriodResetListenerTests {
   @Autowired CalculationLock lock;
   @Autowired SettlementCalculationService calculation;
   @Autowired SettlementReleaseService release;
+  @Autowired PendingInputResets pendingResets;
 
   private long propertyId;
   private long periodId;
@@ -254,7 +260,7 @@ class PeriodResetListenerTests {
   }
 
   /** Runs as a clerk on this thread. */
-  private static <T> T asClerk(java.util.function.Supplier<T> action) {
+  private static <T> T asClerk(Supplier<T> action) {
     SecurityContextHolder.getContext()
         .setAuthentication(
             new UsernamePasswordAuthenticationToken(
@@ -301,9 +307,9 @@ class PeriodResetListenerTests {
 
   @Test
   @DisplayName(
-      "F-46 / 2.3.3: a reset that meets a release going on waits for it and leaves the released"
-          + " period alone, instead of failing")
-  void resetWaitsForReleaseGoingOn() throws Exception {
+      "F-46 / 2.3.3: a reset that meets a release going on waits for it, leaves the released period"
+          + " alone and logs a warning (decision #264: window accepted for R1, made visible)")
+  void resetWaitsForReleaseGoingOn(CapturedOutput output) throws Exception {
     CountDownLatch releasing = new CountDownLatch(1);
     CountDownLatch finish = new CountDownLatch(1);
     // stands for a release that has updated the period and commits later
@@ -326,19 +332,13 @@ class PeriodResetListenerTests {
     }
     released.get(10, TimeUnit.SECONDS);
 
-    String publications =
-        "SELECT count(*) FROM event_publication WHERE listener_id LIKE ?"
-            + " AND serialized_event LIKE ? AND completion_date IS NULL";
+    // the publication is completed: the change is handled, not left failing on the version
     await()
         .atMost(Duration.ofSeconds(10))
-        .until(() ->
-            jdbc.queryForObject(
-                    publications,
-                    Integer.class,
-                    InputDataChangeListener.class.getName() + ".%",
-                    "%" + propertyId + "%")
-                == 0);
+        .until(() -> !pendingResets.anyFor(periods.findById(periodId).orElseThrow()));
     assertThat(status()).isEqualTo(SettlementStatus.RELEASED);
+    assertThat(output.getAll())
+        .contains("Settlement period " + periodId + " became RELEASED while the reset");
   }
 
   private static void waitFor(CountDownLatch latch) {
