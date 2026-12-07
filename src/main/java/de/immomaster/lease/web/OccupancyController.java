@@ -178,9 +178,7 @@ class OccupancyController {
           switch (this) {
             case CODE -> OccupancySorting.byText(UnitOccupancy::code, ascending);
             case TYPE ->
-                Comparator.comparing(
-                    UnitOccupancy::unitType,
-                    ascending ? Comparator.naturalOrder() : Comparator.reverseOrder());
+                OccupancySorting.byText(unit -> TYPE_LABELS.get(unit.unitType()), ascending);
             case AREA ->
                 Comparator.comparing(
                     UnitOccupancy::livingArea,

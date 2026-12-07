@@ -72,8 +72,8 @@ class OccupancyPagingPageTests {
   @Test
   @DisplayName("F-03, 3.5: sorting by type, status and tenant name")
   void sortByTypeStatusAndTenant() throws Exception {
-    assertThat(codes(page(URL + "&sort=type&dir=asc")).getFirst()).isEqualTo("P_01");
-    assertThat(codes(page(URL + "&sort=type&dir=desc")).getFirst()).isEqualTo("P_10");
+    assertThat(codes(page(URL + "&sort=type&dir=asc")).getFirst()).isEqualTo("P_10");
+    assertThat(codes(page(URL + "&sort=type&dir=desc")).getFirst()).isEqualTo("P_01");
 
     assertThat(codes(page(URL + "&sort=status&dir=asc")).subList(0, 5))
         .containsExactly("P_07", "P_14", "P_21", "P_28", "P_03");
