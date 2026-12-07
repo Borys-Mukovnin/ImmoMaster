@@ -41,6 +41,7 @@ class SettlementReleaseServiceImpl implements SettlementReleaseService {
   private final SettlementPeriodRepository periods;
   private final PartySettlementRepository partySettlements;
   private final PeriodResetService reset;
+  private final PendingInputResets pendingResets;
   private final LedgerService ledger;
   private final ApplicationEventPublisher events;
   private final Clock clock;
@@ -51,6 +52,7 @@ class SettlementReleaseServiceImpl implements SettlementReleaseService {
       SettlementPeriodRepository periods,
       PartySettlementRepository partySettlements,
       PeriodResetService reset,
+      PendingInputResets pendingResets,
       LedgerService ledger,
       ApplicationEventPublisher events,
       ObjectProvider<Clock> clock) {
@@ -58,6 +60,7 @@ class SettlementReleaseServiceImpl implements SettlementReleaseService {
         periods,
         partySettlements,
         reset,
+        pendingResets,
         ledger,
         events,
         clock.getIfAvailable(() -> Clock.system(BERLIN)));
@@ -67,12 +70,14 @@ class SettlementReleaseServiceImpl implements SettlementReleaseService {
       SettlementPeriodRepository periods,
       PartySettlementRepository partySettlements,
       PeriodResetService reset,
+      PendingInputResets pendingResets,
       LedgerService ledger,
       ApplicationEventPublisher events,
       Clock clock) {
     this.periods = periods;
     this.partySettlements = partySettlements;
     this.reset = reset;
+    this.pendingResets = pendingResets;
     this.ledger = ledger;
     this.events = events;
     this.clock = clock;
@@ -92,6 +97,14 @@ class SettlementReleaseServiceImpl implements SettlementReleaseService {
       throw new BusinessException(
           "Die Kontrollsummen der Berechnung sind nicht erfüllt. Die Abrechnung kann nicht"
               + " freigegeben werden; bitte den Prüfbericht ansehen.");
+    }
+    // 2.3.3: a change committed just now may still have to reset this period; its results would
+    // then be frozen with the old data. Checked before this transaction publishes events itself.
+    if (pendingResets.anyFor(period)) {
+      throw new BusinessException(
+          "Gerade werden Datenänderungen verarbeitet, die diese Abrechnung betreffen können."
+              + " Danach ist die Abrechnung womöglich wieder offen und muss neu berechnet werden."
+              + " Bitte prüfen Sie den Status in einigen Sekunden und geben Sie dann erneut frei.");
     }
     Instant now = clock.instant();
     String user = SettlementEntity.currentUser();

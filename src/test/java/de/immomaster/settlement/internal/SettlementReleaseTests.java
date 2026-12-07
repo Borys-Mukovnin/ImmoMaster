@@ -35,6 +35,7 @@ import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.test.context.support.WithMockUser;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.event.ApplicationEvents;
 import org.springframework.test.context.event.RecordApplicationEvents;
 import org.springframework.test.context.jdbc.Sql;
@@ -73,6 +74,14 @@ class SettlementReleaseTests {
   @Autowired SettlementLock lock;
   @Autowired LedgerService ledger;
   @Autowired CostItemService costItems;
+
+  /**
+   * Everything here runs in one rolled-back transaction, so the resets after its own changes (and
+   * after a release's bookings) never run, and their publications would block the next release. The
+   * pending check is tested with real commits in {@link PeriodResetListenerTests}.
+   */
+  @MockitoBean PendingInputResets pendingResets;
+
   @Autowired EntityManager em;
   @Autowired JdbcTemplate jdbc;
   @Autowired ApplicationEvents events;

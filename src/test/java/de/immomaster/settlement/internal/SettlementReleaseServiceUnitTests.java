@@ -45,6 +45,7 @@ class SettlementReleaseServiceUnitTests {
             periods,
             parties,
             mock(PeriodResetService.class),
+            mock(PendingInputResets.class),
             ledger,
             mock(ApplicationEventPublisher.class),
             clock);

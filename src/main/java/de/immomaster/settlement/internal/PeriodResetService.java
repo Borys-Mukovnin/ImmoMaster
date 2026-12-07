@@ -1,11 +1,17 @@
 package de.immomaster.settlement.internal;
 
 import de.immomaster.settlement.SettlementStatus;
+import jakarta.persistence.EntityManager;
 import java.time.LocalDate;
 import java.time.YearMonth;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -25,22 +31,27 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional
 class PeriodResetService {
 
+  private static final Logger LOG = LoggerFactory.getLogger(PeriodResetService.class);
+
   private static final LocalDate NO_END = LocalDate.of(9999, 12, 31);
 
   private final SettlementPeriodRepository periods;
   private final PartySettlementRepository partySettlements;
   private final SettlementLineRepository lines;
   private final CalculationLock lock;
+  private final EntityManager em;
 
   PeriodResetService(
       SettlementPeriodRepository periods,
       PartySettlementRepository partySettlements,
       SettlementLineRepository lines,
-      CalculationLock lock) {
+      CalculationLock lock,
+      EntityManager em) {
     this.periods = periods;
     this.partySettlements = partySettlements;
     this.lines = lines;
     this.lock = lock;
+    this.em = em;
   }
 
   /**
@@ -132,7 +143,66 @@ class PeriodResetService {
   }
 
   private int reset(List<SettlementPeriod> affected) {
-    affected.forEach(this::resetToOpen);
-    return affected.size();
+    if (affected.isEmpty()) {
+      return 0;
+    }
+    List<SettlementPeriod> byId =
+        affected.stream().sorted(Comparator.comparing(SettlementPeriod::getId)).toList();
+    Set<Long> stillCalculated = lockStillCalculated(byId);
+    int count = 0;
+    for (SettlementPeriod period : byId) {
+      if (stillCalculated.contains(period.getId())) {
+        em.refresh(period); // locked by this transaction: it exists and nobody else changes it
+        resetToOpen(period);
+        count++;
+      } else {
+        warnIfReleasedMeanwhile(period.getId());
+      }
+    }
+    return count;
+  }
+
+  /**
+   * Locks the periods that are still CALCULATED and returns their IDs. A release of one of them
+   * going on at this moment is waited for; PostgreSQL then checks the condition again on the
+   * committed row, so a period released or deleted meanwhile drops out instead of failing this
+   * reset on its version. Rows are locked in a fixed (ID) order, which keeps lock waits predictable
+   * should anything else ever lock several periods.
+   */
+  private Set<Long> lockStillCalculated(List<SettlementPeriod> candidates) {
+    List<?> ids =
+        em.createNativeQuery(
+                "SELECT id FROM settlement_period WHERE id IN (:ids) AND status = 'CALCULATED'"
+                    + " ORDER BY id FOR UPDATE")
+            .setParameter("ids", candidates.stream().map(SettlementPeriod::getId).toList())
+            .getResultList();
+    return ids.stream().map(id -> ((Number) id).longValue()).collect(Collectors.toSet());
+  }
+
+  /**
+   * Decision on #264 (Q1 = B): an input change that commits while a release of the same period runs
+   * is not in the released results. For R1 this window is accepted and logged where it can be seen,
+   * so an administrator can reopen and recalculate the period (F-46). Best effort only: if the
+   * release had already committed when the reset looked for CALCULATED periods, the period is no
+   * candidate and nothing is logged (decision 2026-12-07-settlement-release-during-input-change).
+   */
+  private void warnIfReleasedMeanwhile(long periodId) {
+    List<?> status =
+        em.createNativeQuery("SELECT status FROM settlement_period WHERE id = :id")
+            .setParameter("id", periodId)
+            .getResultList();
+    if (status.isEmpty()) {
+      return; // deleted meanwhile
+    }
+    Object now = status.getFirst();
+    if (!SettlementStatus.OPEN.name().equals(now)
+        && !SettlementStatus.CALCULATED.name().equals(now)) {
+      LOG.warn(
+          "Settlement period {} became {} while the reset of an input change waited for it; its"
+              + " results do not contain that change. Reopen and recalculate it if the change"
+              + " matters (F-46).",
+          periodId,
+          now);
+    }
   }
 }
