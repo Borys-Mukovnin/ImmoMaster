@@ -220,6 +220,18 @@ class SettlementCalculationPagesTests {
   }
 
   @Test
+  @DisplayName("F-44, F-12: without a main tenant the overview names the co-tenant")
+  void coTenantWithoutMainTenant() throws Exception {
+    jdbc.update("UPDATE lease_party SET party_role = 'CO_TENANT' WHERE lease_id = ?", LEASE);
+    long id = period(ok(PrecheckCheck.USAGE_DATA));
+    when(results.overview(id)).thenReturn(Optional.of(overview(id, List.of(), 19)));
+
+    mvc.perform(get("/settlements/{id}/calculation", id).with(MANAGEMENT))
+        .andExpect(status().isOk())
+        .andExpect(content().string(containsString("Mia Mieter4")));
+  }
+
+  @Test
   @DisplayName("UC-10 4b: a violated control total is shown and blocks the release")
   void violatedControlTotal() throws Exception {
     long id = period();

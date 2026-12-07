@@ -99,7 +99,10 @@ class ResultOverviewView {
         heatingAmount);
   }
 
-  /** The party rows with the main tenants' names and the units of the lease (figure 6). */
+  /**
+   * The party rows with the main tenants' names and the units of the lease (figure 6). A lease
+   * without a main tenant in the usage period is named by its co-tenants.
+   */
   List<PartyRow> parties(SettlementPeriodSummary period, SettlementOverview o) {
     Map<Long, LeaseDetails> details =
         leases.leaseDetailsOfProperty(period.propertyId(), period.period()).stream()
@@ -131,15 +134,20 @@ class ResultOverviewView {
             .collect(Collectors.toMap(RentalUnitSummary::id, RentalUnitSummary::code));
     return o.parties().stream()
         .map(p -> {
-          String name =
+          List<LeasePartySummary> present =
               parties.get(p.leaseId()).stream()
-                  .filter(s -> s.role() == PartyRole.MAIN_TENANT)
                   .filter(s ->
                       !s.validFrom().isAfter(p.usage().end())
                           && (s.validTo() == null || !s.validTo().isBefore(p.usage().start())))
-                  .map(s -> names.getOrDefault(s.personId(), "Person " + s.personId()))
-                  .distinct()
-                  .collect(Collectors.joining(", "));
+                  .toList();
+          List<LeasePartySummary> mainTenants =
+              present.stream().filter(s -> s.role() == PartyRole.MAIN_TENANT).toList();
+          String name =
+              (mainTenants.isEmpty() ? present : mainTenants)
+                  .stream()
+                      .map(s -> names.getOrDefault(s.personId(), "Person " + s.personId()))
+                      .distinct()
+                      .collect(Collectors.joining(", "));
           LeaseDetails lease = details.get(p.leaseId());
           String units =
               lease == null
