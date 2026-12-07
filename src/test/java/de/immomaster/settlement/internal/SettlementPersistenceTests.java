@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import de.immomaster.TestcontainersConfiguration;
 import de.immomaster.common.DateRange;
 import de.immomaster.common.Money;
+import de.immomaster.costs.Co2CostSplit;
 import de.immomaster.settlement.SettlementStatus;
 import jakarta.persistence.EntityManager;
 import java.math.BigDecimal;
@@ -122,6 +123,57 @@ class SettlementPersistenceTests {
               em.flush();
             })
         .isInstanceOf(DataIntegrityViolationException.class);
+  }
+
+  /**
+   * Sets all four CO2 columns; a failing statement aborts the test transaction, so one per test.
+   */
+  private int storeCo2Split(boolean recorded, BigDecimal landlordSharePercent) {
+    long id = newPeriod(2025).getId();
+    em.flush();
+    return jdbc.update(
+        "UPDATE settlement_period SET co2_split_recorded = ?, co2_amount = 100.00,"
+            + " co2_emissions_kg = 2000, co2_specific_emissions = 20, co2_landlord_share_percent = ?"
+            + " WHERE id = ?",
+        recorded,
+        landlordSharePercent,
+        id);
+  }
+
+  @Test
+  @DisplayName("R-09: a stored CO2 split needs the recorded flag of a calculation")
+  void co2SplitNeedsRecordedFlag() {
+    assertThatThrownBy(() -> storeCo2Split(false, new BigDecimal("40.00")))
+        .isInstanceOf(DataIntegrityViolationException.class);
+  }
+
+  @Test
+  @DisplayName("R-09: a stored CO2 split is all or nothing (not three of four values)")
+  void co2SplitAllOrNothing() {
+    assertThatThrownBy(() -> storeCo2Split(true, null))
+        .isInstanceOf(DataIntegrityViolationException.class);
+  }
+
+  @Test
+  @DisplayName("R-09: a complete CO2 split of a recorded calculation is accepted")
+  void co2SplitComplete() {
+    assertThat(storeCo2Split(true, new BigDecimal("40.00"))).isOne();
+  }
+
+  @Test
+  @DisplayName("R-09: a CO2 split that the columns would round is refused, not stored rounded")
+  void co2SplitNotRounded() {
+    Co2CostSplit split =
+        Co2CostSplit.of(
+            propertyId,
+            2025,
+            Money.of("100.00"),
+            new BigDecimal("2000"),
+            new BigDecimal("20"),
+            new BigDecimal("15.125"));
+    assertThatThrownBy(() -> StoredCo2Split.of(split))
+        .isInstanceOf(IllegalArgumentException.class)
+        .hasMessageContaining("15.125");
   }
 
   @Test

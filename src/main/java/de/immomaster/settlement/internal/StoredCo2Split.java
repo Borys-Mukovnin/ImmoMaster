@@ -27,13 +27,28 @@ public class StoredCo2Split {
 
   protected StoredCo2Split() {}
 
+  /**
+   * The split as stored. Fails instead of letting the database round a value, because the letters
+   * would then show a different split than the results were calculated with.
+   *
+   * @throws IllegalArgumentException if a value has more decimals than its column
+   */
   static StoredCo2Split of(Co2CostSplit split) {
     StoredCo2Split stored = new StoredCo2Split();
     stored.amount = split.amount();
-    stored.emissionsKg = split.emissionsKg();
-    stored.specificEmissions = split.specificEmissions();
-    stored.landlordSharePercent = split.landlordSharePercent();
+    stored.emissionsKg = fitting(split.emissionsKg(), 10, "emissions");
+    stored.specificEmissions = fitting(split.specificEmissions(), 10, "specific emissions");
+    stored.landlordSharePercent = fitting(split.landlordSharePercent(), 2, "landlord share");
+    fitting(split.amount().amount(), 2, "amount");
     return stored;
+  }
+
+  private static BigDecimal fitting(BigDecimal value, int scale, String name) {
+    if (value.stripTrailingZeros().scale() > scale) {
+      throw new IllegalArgumentException(
+          "CO2 " + name + " " + value.toPlainString() + " has more than " + scale + " decimals");
+    }
+    return value;
   }
 
   Co2CostSplit toSplit(long propertyId, int year) {
