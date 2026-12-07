@@ -163,11 +163,13 @@ class DeletionRunServiceTests {
   }
 
   @Test
-  @DisplayName("F-82: a remaining credit does not block the proposal")
+  @DisplayName("F-82: a remaining credit does not block the deletion, a debit does")
   void creditDoesNotBlock() {
     data.payment(lease, LocalDate.of(2023, 7, 1), "12.50");
-
     assertThat(proposalsOn(DUE)).hasSize(1);
+
+    data.charge(lease, LocalDate.of(2023, 6, 5), "500.00");
+    assertThat(proposalsOn(DUE)).isEmpty();
   }
 
   @Test
