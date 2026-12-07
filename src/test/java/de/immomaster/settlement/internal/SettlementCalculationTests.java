@@ -12,6 +12,7 @@ import de.immomaster.common.DateRange;
 import de.immomaster.common.Money;
 import de.immomaster.common.error.BusinessException;
 import de.immomaster.costs.AllocationMethod;
+import de.immomaster.costs.Co2CostSplit;
 import de.immomaster.costs.ConsumptionReadingSummary;
 import de.immomaster.costs.CostItemSummary;
 import de.immomaster.costs.CostService;
@@ -62,6 +63,14 @@ class SettlementCalculationTests {
 
   private static final long LEASE = 9721;
   private static final long HEATING_LEASE = 9722;
+  private static final Co2CostSplit CO2 =
+      Co2CostSplit.of(
+          9706,
+          2025,
+          Money.of("200.00"),
+          new BigDecimal("1666.667"),
+          new BigDecimal("33.3333400000"),
+          BigDecimal.valueOf(40));
 
   @TestConfiguration(proxyBeanMethods = false)
   static class CostData {
@@ -103,9 +112,12 @@ class SettlementCalculationTests {
                   Money.ZERO))
           .withHeatingCostSplit(heating(9702))
           .withHeatingCostSplit(heating(9704))
+          .withHeatingCostSplit(heating(9706))
+          .withCo2CostSplit(CO2)
           .withConsumptionReadings(
               new ConsumptionReadingSummary(1, 9702, 2025, "WVZ", 9713, 9732L, BigDecimal.TEN),
-              new ConsumptionReadingSummary(2, 9704, 2025, "WVZ", 9715, 9734L, BigDecimal.TEN));
+              new ConsumptionReadingSummary(2, 9704, 2025, "WVZ", 9715, 9734L, BigDecimal.TEN),
+              new ConsumptionReadingSummary(3, 9706, 2025, "WVZ", 9717, 9736L, BigDecimal.TEN));
     }
 
     private static CostItemSummary item(
@@ -223,6 +235,42 @@ class SettlementCalculationTests {
         .containsExactlyInAnyOrder(
             tuple(CostShareKind.HEATING_BASE, null, "NHN"),
             tuple(CostShareKind.HEATING_CONSUMPTION, null, "WVZ"));
+  }
+
+  @Test
+  @DisplayName("R-09: the run stores the CO2 split it used; a reset to OPEN discards it")
+  void storesCo2Split() {
+    SettlementPeriod period = open(9706);
+    assertThat(period.isCo2SplitRecorded()).isFalse();
+
+    run(period);
+
+    SettlementPeriod calculated = periods.findById(period.getId()).orElseThrow();
+    assertThat(calculated.isCo2SplitRecorded()).isTrue();
+    assertThat(calculated.getCo2Split())
+        .get()
+        .usingRecursiveComparison()
+        .withComparatorForType(BigDecimal::compareTo, BigDecimal.class)
+        .isEqualTo(CO2);
+
+    reset.costDataChanged(9706, 2025);
+    em.flush();
+    em.clear();
+    SettlementPeriod reopened = periods.findById(period.getId()).orElseThrow();
+    assertThat(reopened.isCo2SplitRecorded()).isFalse();
+    assertThat(reopened.getCo2Split()).isEmpty();
+  }
+
+  @Test
+  @DisplayName("R-09: a run without CO2 costs records that there are none")
+  void storesMissingCo2Split() {
+    SettlementPeriod period = open(9701);
+
+    run(period);
+
+    SettlementPeriod calculated = periods.findById(period.getId()).orElseThrow();
+    assertThat(calculated.isCo2SplitRecorded()).isTrue();
+    assertThat(calculated.getCo2Split()).isEmpty();
   }
 
   @Test

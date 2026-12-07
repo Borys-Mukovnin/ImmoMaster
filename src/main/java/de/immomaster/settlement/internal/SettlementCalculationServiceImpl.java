@@ -107,6 +107,7 @@ class SettlementCalculationServiceImpl implements SettlementCalculationService {
         calculation.allocation().problems().stream().map(AllocationProblem::message).toList();
     period.recordControlTotals(calculation.releaseAllowed());
     period.recordCalculationTotals(CalculationTotals.of(calculation, problems));
+    period.recordCo2Split(input.co2CostSplit());
     periods.saveAndFlush(period);
     return new SettlementRunResult(SettlementServiceImpl.toSummary(period), stored, problems);
   }

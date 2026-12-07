@@ -43,5 +43,6 @@ The defaults of the spec don't change. The administrator may set:
 - A new limit is a one-line change in `ParameterRules`.
 - Retention periods can be shortened within the range; the next purge or deletion run then works with the new
   value. Every change is in the audit log with the old and new value.
-- RELEASED periods don't block a change. Their letters read the CO2 split live, so letters created after a change
-  of the tiers would show the new split next to the old result. That needs a fix in settlement.
+- RELEASED periods don't block a change. Settlement stores the CO2 split with the calculation, so letters created
+  after a change of the tiers still show the split of the result (#248). Periods calculated before #248 have no
+  stored split and still read it live: create their letters before changing the tiers, or reopen and recalculate.

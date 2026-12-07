@@ -143,13 +143,21 @@ class LetterComposer {
         property,
         items,
         costs.heatingCostSplit(propertyId, period.getYear()).orElse(null),
-        costs.co2CostSplit(propertyId, period.getYear()).orElse(null),
+        co2Split(period),
         details,
         units,
         // read when the letters are created: a letter keeps the texts of its creation (F-46)
         allocationKeys.findAll().stream()
             .collect(
                 Collectors.toMap(AllocationKeySummary::code, Function.identity(), (a, b) -> a)));
+  }
+
+  /** The split the results were calculated with; live only for periods that did not store it. */
+  private Co2CostSplit co2Split(SettlementPeriod period) {
+    return (period.isCo2SplitRecorded()
+            ? period.getCo2Split()
+            : costs.co2CostSplit(period.getPropertyId(), period.getYear()))
+        .orElse(null);
   }
 
   /** Recipient names and the units of a party, for the overview of step 6. */
