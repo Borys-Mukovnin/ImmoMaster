@@ -50,20 +50,23 @@ class ErrorPagesTests {
     client = HttpClient.newBuilder().cookieHandler(new CookieManager()).build();
     Matcher token = CSRF.matcher(get("/login").body());
     assertThat(token.find()).isTrue();
+    HttpResponse<String> login = logIn(token.group(1));
+    assertThat(login.headers().firstValue("Location"))
+        .hasValueSatisfying(l -> assertThat(l).endsWith("/dashboard"));
+  }
+
+  private HttpResponse<String> logIn(String csrfToken) throws Exception {
     String form =
         "username=pages-clerk&password="
             + URLEncoder.encode(PASSWORD, StandardCharsets.UTF_8)
             + "&_csrf="
-            + URLEncoder.encode(token.group(1), StandardCharsets.UTF_8);
-    HttpResponse<String> login =
-        client.send(
-            HttpRequest.newBuilder(uri("/login"))
-                .header("Content-Type", "application/x-www-form-urlencoded")
-                .POST(HttpRequest.BodyPublishers.ofString(form))
-                .build(),
-            HttpResponse.BodyHandlers.ofString());
-    assertThat(login.headers().firstValue("Location"))
-        .hasValueSatisfying(l -> assertThat(l).endsWith("/dashboard"));
+            + URLEncoder.encode(csrfToken, StandardCharsets.UTF_8);
+    return client.send(
+        HttpRequest.newBuilder(uri("/login"))
+            .header("Content-Type", "application/x-www-form-urlencoded")
+            .POST(HttpRequest.BodyPublishers.ofString(form))
+            .build(),
+        HttpResponse.BodyHandlers.ofString());
   }
 
   @Test
@@ -80,6 +83,30 @@ class ErrorPagesTests {
     HttpResponse<String> response = get("/does-not-exist");
     assertThat(response.statusCode()).isEqualTo(404);
     assertThat(response.body()).contains("Seite nicht gefunden");
+  }
+
+  @Test
+  @DisplayName("3.5: the application address leads a logged-in user to the dashboard")
+  void rootLeadsToDashboard() throws Exception {
+    HttpResponse<String> response = get("/");
+    assertThat(response.statusCode()).isEqualTo(302);
+    assertThat(response.headers().firstValue("Location"))
+        .hasValueSatisfying(l -> assertThat(l).endsWith("/dashboard"));
+  }
+
+  @Test
+  @DisplayName("F-80: opening the address and logging in ends on the dashboard, not on a 404")
+  void loginFromRootEndsOnDashboard() throws Exception {
+    client =
+        HttpClient.newBuilder()
+            .cookieHandler(new CookieManager())
+            .followRedirects(HttpClient.Redirect.NORMAL)
+            .build();
+    Matcher token = CSRF.matcher(get("/").body());
+    assertThat(token.find()).isTrue();
+    HttpResponse<String> response = logIn(token.group(1));
+    assertThat(response.statusCode()).isEqualTo(200);
+    assertThat(response.uri().getPath()).isEqualTo("/dashboard");
   }
 
   private HttpResponse<String> get(String path) throws Exception {
