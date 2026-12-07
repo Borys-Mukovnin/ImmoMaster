@@ -20,9 +20,9 @@ table, the framework's typed repository, or not reading it at all.
 - Only publications whose target identifier starts with `InputDataChangeListener`'s class name count, and
   only those last published within 10 minutes (`PendingInputResets.IN_FLIGHT`). FAILED ones and older
   ones (left over from a restart; outstanding events are not republished on restart) are **not** waited
-  for, because they would block releases indefinitely; Modulith logs failed listeners. **To be confirmed by
-  the architecture owner** (spec check on #264): the alternative is to refuse or warn while such a
-  publication exists for the property.
+  for, because they would block releases indefinitely; Modulith logs failed listeners. **Confirmed by the
+  architecture owner on 2026-12-07** (open point from the spec check on #264); refusing or warning while
+  such a publication exists for the property was rejected.
 - The typed events are used to count only changes that can affect the period being released, the same
   sets `PeriodResetService` resets: cost data of the same property and year, master data of the same
   property, a lease change of a lease settled in the period or naming the same property, a ledger change
