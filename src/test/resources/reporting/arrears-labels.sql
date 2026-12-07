@@ -20,7 +20,9 @@ INSERT INTO lease (id, lease_number, lease_type, start_date, end_date, draft) OV
   -- Ended 31.10.: labelled as of its last day.
   (9832, 'V-R-2', 'RESIDENTIAL', '2020-01-01', '2025-10-31', FALSE),
   -- Main tenant and unit both ended before the lease: the last ones are used.
-  (9833, 'V-R-3', 'RESIDENTIAL', '2020-01-01', '2025-12-31', FALSE);
+  (9833, 'V-R-3', 'RESIDENTIAL', '2020-01-01', '2025-12-31', FALSE),
+  -- Main tenant left, the co-tenant stays: the co-tenant is shown.
+  (9834, 'V-R-4', 'RESIDENTIAL', '2020-01-01', NULL, FALSE);
 
 INSERT INTO lease_party (lease_id, person_id, party_role, valid_from, valid_to) VALUES
   (9831, 9821, 'MAIN_TENANT', '2020-01-01', '2025-11-30'),
@@ -28,7 +30,9 @@ INSERT INTO lease_party (lease_id, person_id, party_role, valid_from, valid_to) 
   (9831, 9824, 'CO_TENANT', '2020-01-01', NULL),
   (9832, 9822, 'MAIN_TENANT', '2020-01-01', NULL),
   (9832, 9825, 'MAIN_TENANT', '2020-01-01', '2025-10-31'),
-  (9833, 9825, 'MAIN_TENANT', '2020-01-01', '2025-06-30');
+  (9833, 9825, 'MAIN_TENANT', '2020-01-01', '2025-06-30'),
+  (9834, 9821, 'MAIN_TENANT', '2020-01-01', '2025-11-30'),
+  (9834, 9824, 'CO_TENANT', '2020-01-01', NULL);
 
 INSERT INTO lease_unit (lease_id, rental_unit_id, valid_from, valid_to) VALUES
   (9831, 9811, '2020-01-01', NULL), (9831, 9812, '2020-01-01', NULL),

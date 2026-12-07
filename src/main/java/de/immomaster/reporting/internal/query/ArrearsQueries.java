@@ -48,9 +48,11 @@ public class ArrearsQueries {
 
   /**
    * Lease number, main tenants and units of leases, as of the reference date or the lease end if
-   * that is earlier. Without a main tenant or unit on that day (e.g. all given back earlier), the
-   * ones of the last day they had are used. If none of them has ended either (e.g. only one that
-   * starts later), the name or the unit codes are empty.
+   * that is earlier. A lease may have days without a main tenant (decision
+   * 2026-12-03-lease-party-changes): then the co-tenants on that day are named. Without any party
+   * or unit on that day (e.g. all given back earlier), the main tenants or units of the last day
+   * they had are used. If none of them has ended either (e.g. only one that starts later), the name
+   * or the unit codes are empty.
    *
    * @param leaseIds the leases
    * @param referenceDate the reference date
@@ -68,6 +70,12 @@ public class ArrearsQueries {
             + ", ', ' ORDER BY lp.valid_from, p.id)"
             + "   FROM lease_party lp JOIN person p ON p.id = lp.person_id"
             + "   WHERE lp.lease_id = l.id AND lp.party_role = 'MAIN_TENANT'"
+            + "   AND lp.valid_from <= x.day AND (lp.valid_to IS NULL OR lp.valid_to >= x.day)),"
+            + "  (SELECT string_agg("
+            + PERSON_NAME
+            + ", ', ' ORDER BY lp.valid_from, p.id)"
+            + "   FROM lease_party lp JOIN person p ON p.id = lp.person_id"
+            + "   WHERE lp.lease_id = l.id AND lp.party_role = 'CO_TENANT'"
             + "   AND lp.valid_from <= x.day AND (lp.valid_to IS NULL OR lp.valid_to >= x.day)),"
             + "  (SELECT string_agg("
             + PERSON_NAME

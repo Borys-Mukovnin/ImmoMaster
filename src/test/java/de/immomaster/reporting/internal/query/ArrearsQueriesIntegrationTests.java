@@ -53,6 +53,13 @@ class ArrearsQueriesIntegrationTests {
   }
 
   @Test
+  @DisplayName("F-61: without a main tenant on the day the co-tenant is named")
+  void coTenantWithoutMainTenant() {
+    assertThat(queries.leaseLabels(List.of(9834L), REFERENCE_DATE))
+        .containsEntry(9834L, new LeaseLabel(9834, "V-R-4", null, "Dora Mit", ""));
+  }
+
+  @Test
   @DisplayName("F-61: no leases, no query")
   void noLeases() {
     assertThat(queries.leaseLabels(List.of(), REFERENCE_DATE)).isEmpty();
