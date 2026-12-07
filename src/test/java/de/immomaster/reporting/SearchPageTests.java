@@ -6,7 +6,6 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import de.immomaster.TestcontainersConfiguration;
-import de.immomaster.admin.DeletionTestData;
 import java.time.LocalDate;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -34,13 +33,35 @@ class SearchPageTests {
   private long property;
   private long person;
   private long lease;
+  private long unit;
 
   @BeforeEach
   void setUp() {
-    DeletionTestData data = new DeletionTestData(jdbc);
-    property = data.property("Suchhaus 7");
-    person = data.person("Qzsuchmann");
-    lease = data.lease(property, "V-QZS-001", LocalDate.of(2024, 1, 1), null, person);
+    property =
+        jdbc.queryForObject(
+            "INSERT INTO property (name, street, house_number, postal_code, city)"
+                + " VALUES ('Suchhaus 7', 'Teststraße', '1', '42651', 'Solingen') RETURNING id",
+            Long.class);
+    person =
+        jdbc.queryForObject(
+            "INSERT INTO person (last_name) VALUES ('Qzsuchmann') RETURNING id", Long.class);
+    unit =
+        jdbc.queryForObject(
+            "INSERT INTO rental_unit (property_id, code, unit_type, living_area)"
+                + " VALUES (?, 'QZS-EG', 'APARTMENT', 70) RETURNING id",
+            Long.class,
+            property);
+    lease =
+        jdbc.queryForObject(
+            "INSERT INTO lease (lease_number, lease_type, start_date, draft)"
+                + " VALUES ('V-QZS-001', 'RESIDENTIAL', ?, FALSE) RETURNING id",
+            Long.class,
+            LocalDate.of(2024, 1, 1));
+    jdbc.update(
+        "INSERT INTO lease_unit (lease_id, rental_unit_id, share, valid_from)"
+            + " VALUES (?, ?, 1, '2024-01-01')",
+        lease,
+        unit);
   }
 
   private String search(String query, String role) throws Exception {
@@ -70,10 +91,7 @@ class SearchPageTests {
   @Test
   @DisplayName("3.5: a unit code finds the unit, with its property")
   void findsUnit() throws Exception {
-    long unit =
-        jdbc.queryForObject("SELECT id FROM rental_unit WHERE code = 'V-QZS-001'", Long.class);
-
-    assertThat(search("QZS-0", "MANAGEMENT"))
+    assertThat(search("qzs-e", "MANAGEMENT"))
         .contains("Einheiten", "/units/" + unit, "Suchhaus 7")
         .as("only part of the number: no lease hit")
         .doesNotContain("/leases/" + lease);
@@ -100,7 +118,9 @@ class SearchPageTests {
     String html = search("QZG-", "CLERK");
 
     assertThat(html)
-        .contains("QZG-01", "QZG-25", "Mehr als 25 Einheiten gefunden.")
+        .contains("QZG-01", "QZG-25", "Mehr als <span>25</span> Einheiten gefunden.")
+        .as("all hits are reachable in the unit list, 25 per page")
+        .contains("href=\"/units?q=QZG-\"")
         .doesNotContain("QZG-26");
   }
 

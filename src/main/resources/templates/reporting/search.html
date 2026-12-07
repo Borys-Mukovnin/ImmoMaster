@@ -28,8 +28,8 @@
       <ul class="list-unstyled">
         <li th:each="h : ${result.persons.hits}"><a th:href="@{${h.url}}" th:text="${h.label}">Mieter11</a></li>
       </ul>
-      <p class="text-muted" th:if="${result.persons.more}"
-         th:text="|Mehr als ${maxHits} Personen gefunden. Bitte suchen Sie genauer.|">Mehr als 25 Personen gefunden.</p>
+      <p th:if="${result.persons.more}">Mehr als <span th:text="${maxHits}">25</span> Personen gefunden.
+        <a th:href="@{/persons(q=${q})}">Alle Treffer in der Personenliste</a></p>
     </section>
     <section class="mb-4" aria-labelledby="leases-heading" th:unless="${result.leases.isEmpty()}">
       <h2 id="leases-heading" class="h5">Verträge</h2>
@@ -44,8 +44,8 @@
         <li th:each="h : ${result.units.hits}"><a th:href="@{${h.url}}" th:text="${h.label}">EG_L</a>
           <span class="text-muted" th:if="${h.detail != null}" th:text="|· ${h.detail}|">· Fachinformatikerstraße 31</span></li>
       </ul>
-      <p class="text-muted" th:if="${result.units.more}"
-         th:text="|Mehr als ${maxHits} Einheiten gefunden. Bitte suchen Sie genauer.|">Mehr als 25 Einheiten gefunden.</p>
+      <p th:if="${result.units.more}">Mehr als <span th:text="${maxHits}">25</span> Einheiten gefunden.
+        <a th:href="@{/units(q=${q})}">Alle Treffer in der Einheitenliste</a></p>
     </section>
   </th:block>
 </th:block>

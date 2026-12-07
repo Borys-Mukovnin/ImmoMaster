@@ -21,7 +21,10 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class GlobalSearch {
 
-  /** Hits per kind; more are not listed but reported, so the user can search more precisely. */
+  /**
+   * Hits per kind. If there are more, the page links to the person or unit list, which shows all of
+   * them 25 per page (3.5).
+   */
   public static final int MAX_HITS = 25;
 
   private final PersonService persons;
