@@ -165,7 +165,7 @@ class SettlementCalculationPagesTests {
   void overviewAsFigureSix() throws Exception {
     long id = period(ok(PrecheckCheck.USAGE_DATA), ok(PrecheckCheck.CONSUMPTION_READINGS));
     when(results.overview(id)).thenReturn(Optional.of(overview(id, List.of(), 19)));
-    when(costs.heatingCostSplit(PROPERTY, YEAR))
+    when(results.heatingCostSplit(id))
         .thenReturn(
             Optional.of(
                 HeatingCostSplit.of(

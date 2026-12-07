@@ -2,6 +2,7 @@ package de.immomaster.settlement.internal;
 
 import de.immomaster.common.DateRange;
 import de.immomaster.costs.Co2CostSplit;
+import de.immomaster.costs.HeatingCostSplit;
 import de.immomaster.settlement.SettlementStatus;
 import jakarta.persistence.Column;
 import jakarta.persistence.Embedded;
@@ -68,6 +69,13 @@ public class SettlementPeriod extends SettlementEntity {
 
   /** The CO2 split of the current calculation (R-09); null without CO2 costs. */
   @Embedded private StoredCo2Split co2Split;
+
+  /** False while OPEN and for periods calculated before the split was stored. */
+  @Column(name = "heating_split_recorded", nullable = false)
+  private boolean heatingSplitRecorded;
+
+  /** The heating cost split of the current calculation (R-07); null without heating costs. */
+  @Embedded private StoredHeatingSplit heatingSplit;
 
   /** Confirmed pre-check warning keys (F-41), one per line, sorted; null if none. */
   @Column(name = "precheck_confirmed_warnings")
@@ -139,6 +147,8 @@ public class SettlementPeriod extends SettlementEntity {
       calculationTotals = null;
       co2SplitRecorded = false;
       co2Split = null;
+      heatingSplitRecorded = false;
+      heatingSplit = null;
     }
     this.status = status;
   }
@@ -215,6 +225,41 @@ public class SettlementPeriod extends SettlementEntity {
    */
   public Optional<Co2CostSplit> getCo2Split() {
     return Optional.ofNullable(co2Split).map(s -> s.toSplit(propertyId, year));
+  }
+
+  /**
+   * Records the heating cost split of a calculation, so letters and the result overview show it
+   * even if the property's heating settings or the heating costs change (R-07, F-46).
+   *
+   * @param split the split, or null if the period has no heating costs
+   * @throws IllegalStateException unless the period is CALCULATED
+   */
+  public void recordHeatingSplit(HeatingCostSplit split) {
+    if (status != SettlementStatus.CALCULATED) {
+      throw new IllegalStateException(
+          "the heating split belongs to a calculation, status " + status);
+    }
+    this.heatingSplitRecorded = true;
+    this.heatingSplit = split == null ? null : StoredHeatingSplit.of(split);
+  }
+
+  /**
+   * Returns whether the heating cost split of the calculation is known. If not, {@link
+   * #getHeatingSplit} says nothing about the period.
+   *
+   * @return false while OPEN and for periods calculated before the split was stored
+   */
+  public boolean isHeatingSplitRecorded() {
+    return heatingSplitRecorded;
+  }
+
+  /**
+   * Returns the heating cost split the period was calculated with.
+   *
+   * @return the split, empty without heating costs or if it was not recorded
+   */
+  public Optional<HeatingCostSplit> getHeatingSplit() {
+    return Optional.ofNullable(heatingSplit).map(s -> s.toSplit(propertyId, year));
   }
 
   public Instant getReleasedAt() {

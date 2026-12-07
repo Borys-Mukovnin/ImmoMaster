@@ -390,6 +390,53 @@ class SettlementLettersTests {
   }
 
   @Test
+  @DisplayName(
+      "R-07, F-45, F-46: the letter shows the heating split of the calculation, not changed"
+          + " property settings")
+  void heatingSplitOfTheCalculation() throws Exception {
+    // calculated with v = 50 % and base key AGT; the mocked costs now answer 70 % and NHN
+    jdbc.update(
+        "UPDATE settlement_period SET heating_split_recorded = TRUE, heating_fuel_costs = 2000,"
+            + " heating_ancillary_costs = 689.53, heating_consumption_share = 50,"
+            + " heating_base_cost_key = 'AGT' WHERE id = ?",
+        PERIOD);
+    entityManager.clear();
+
+    createAll(PERIOD);
+
+    assertThat(letterText(PERIOD, MIETER4))
+        .contains(
+            "Heizkosten gesamt 2.689,53 €",
+            "davon Grundkosten (50 %, Schlüssel AGT) 1.344,77 €",
+            "davon Verbrauchskosten (50 %, Schlüssel WVZ) 1.344,77 €",
+            // the CO2 lines use the same v
+            "CO2 Verbrauchsanteil (50 %)")
+        .doesNotContain("Verbrauchskosten (70 %", "Schlüssel NHN)", "CO2 Verbrauchsanteil (70 %)");
+  }
+
+  @Test
+  @DisplayName(
+      "R-07, F-45: no heating statement if the period was calculated without heating costs")
+  void noHeatingStatementWithoutHeatingCosts() throws Exception {
+    jdbc.update("UPDATE settlement_period SET heating_split_recorded = TRUE WHERE id = ?", PERIOD);
+    entityManager.clear();
+
+    createAll(PERIOD);
+
+    assertThat(letterText(PERIOD, MIETER15)).doesNotContain("Heizkosten gesamt");
+  }
+
+  @Test
+  @DisplayName(
+      "R-07, F-45: a period calculated before the split was stored reads the heating split live")
+  void heatingSplitOfOlderPeriodsLive() throws Exception {
+    createAll(PERIOD); // letters.sql leaves heating_split_recorded FALSE
+
+    assertThat(letterText(PERIOD, MIETER4))
+        .contains("davon Verbrauchskosten (70 %, Schlüssel WVZ)", "Schlüssel NHN)");
+  }
+
+  @Test
   @DisplayName("E-19: a key without description falls back to the fixed text of its method")
   void keyTextFallback() throws Exception {
     jdbc.update("UPDATE allocation_key SET description = NULL WHERE code IN ('MSE', 'NHN')");

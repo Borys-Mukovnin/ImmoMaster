@@ -274,6 +274,59 @@ class SettlementCalculationTests {
   }
 
   @Test
+  @DisplayName(
+      "R-07, F-46: the run stores the heating split it used, the result service returns it, and a"
+          + " reset to OPEN discards it")
+  void storesHeatingSplit() {
+    SettlementPeriod period = open(9706);
+    assertThat(period.isHeatingSplitRecorded()).isFalse();
+    assertThat(results.heatingCostSplit(period.getId())).as("OPEN: no results").isEmpty();
+
+    run(period);
+
+    SettlementPeriod calculated = periods.findById(period.getId()).orElseThrow();
+    assertThat(calculated.isHeatingSplitRecorded()).isTrue();
+    HeatingCostSplit used =
+        HeatingCostSplit.of(
+            9706,
+            2025,
+            Money.of("1000.00"),
+            Money.ZERO,
+            BigDecimal.valueOf(70),
+            AllocationMethod.NHN);
+    assertThat(calculated.getHeatingSplit())
+        .get()
+        .usingRecursiveComparison()
+        .withComparatorForType(BigDecimal::compareTo, BigDecimal.class)
+        .isEqualTo(used);
+    assertThat(results.heatingCostSplit(period.getId()))
+        .get()
+        .usingRecursiveComparison()
+        .withComparatorForType(BigDecimal::compareTo, BigDecimal.class)
+        .isEqualTo(used);
+
+    reset.costDataChanged(9706, 2025);
+    em.flush();
+    em.clear();
+    SettlementPeriod reopened = periods.findById(period.getId()).orElseThrow();
+    assertThat(reopened.isHeatingSplitRecorded()).isFalse();
+    assertThat(reopened.getHeatingSplit()).isEmpty();
+  }
+
+  @Test
+  @DisplayName("R-07: a run without heating costs records that there are none")
+  void storesMissingHeatingSplit() {
+    SettlementPeriod period = open(9701);
+
+    run(period);
+
+    SettlementPeriod calculated = periods.findById(period.getId()).orElseThrow();
+    assertThat(calculated.isHeatingSplitRecorded()).isTrue();
+    assertThat(calculated.getHeatingSplit()).isEmpty();
+    assertThat(results.heatingCostSplit(period.getId())).isEmpty();
+  }
+
+  @Test
   @DisplayName("F-42: a new run replaces the previous results")
   void rerunReplacesResults() {
     SettlementPeriod period = open(9701);

@@ -81,6 +81,7 @@ class LetterComposer {
   private final CostService costs;
   private final AllocationKeyService allocationKeys;
   private final TextBlocks texts;
+  private final CalculatedSplits splits;
 
   LetterComposer(
       PropertyService properties,
@@ -89,7 +90,8 @@ class LetterComposer {
       LeaseService leases,
       CostService costs,
       AllocationKeyService allocationKeys,
-      TextBlocks texts) {
+      TextBlocks texts,
+      CalculatedSplits splits) {
     this.properties = properties;
     this.persons = persons;
     this.rentalUnits = rentalUnits;
@@ -97,6 +99,7 @@ class LetterComposer {
     this.costs = costs;
     this.allocationKeys = allocationKeys;
     this.texts = texts;
+    this.splits = splits;
   }
 
   /** The data of a period that all its letters share. */
@@ -142,22 +145,15 @@ class LetterComposer {
         period,
         property,
         items,
-        costs.heatingCostSplit(propertyId, period.getYear()).orElse(null),
-        co2Split(period),
+        // the splits the results were calculated with (R-07, R-09, F-46)
+        splits.heating(period).orElse(null),
+        splits.co2(period).orElse(null),
         details,
         units,
         // read when the letters are created: a letter keeps the texts of its creation (F-46)
         allocationKeys.findAll().stream()
             .collect(
                 Collectors.toMap(AllocationKeySummary::code, Function.identity(), (a, b) -> a)));
-  }
-
-  /** The split the results were calculated with; live only for periods that did not store it. */
-  private Co2CostSplit co2Split(SettlementPeriod period) {
-    return (period.isCo2SplitRecorded()
-            ? period.getCo2Split()
-            : costs.co2CostSplit(period.getPropertyId(), period.getYear()))
-        .orElse(null);
   }
 
   /** Recipient names and the units of a party, for the overview of step 6. */
