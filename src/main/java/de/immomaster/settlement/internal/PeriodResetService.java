@@ -166,8 +166,8 @@ class PeriodResetService {
    * Locks the periods that are still CALCULATED and returns their IDs. A release of one of them
    * going on at this moment is waited for; PostgreSQL then checks the condition again on the
    * committed row, so a period released or deleted meanwhile drops out instead of failing this
-   * reset on its version. Rows are locked in ID order, so two resets never wait for each other in a
-   * circle.
+   * reset on its version. Rows are locked in a fixed (ID) order, which keeps lock waits predictable
+   * should anything else ever lock several periods.
    */
   private Set<Long> lockStillCalculated(List<SettlementPeriod> candidates) {
     List<?> ids =
@@ -181,8 +181,10 @@ class PeriodResetService {
 
   /**
    * Decision on #264 (Q1 = B): an input change that commits while a release of the same period runs
-   * is not in the released results. For R1 this window is accepted, but not silently: it is logged,
-   * so an administrator can reopen and recalculate the period (F-46).
+   * is not in the released results. For R1 this window is accepted and logged where it can be seen,
+   * so an administrator can reopen and recalculate the period (F-46). Best effort only: if the
+   * release had already committed when the reset looked for CALCULATED periods, the period is no
+   * candidate and nothing is logged (decision 2026-12-07-settlement-release-during-input-change).
    */
   private void warnIfReleasedMeanwhile(long periodId) {
     List<?> status =

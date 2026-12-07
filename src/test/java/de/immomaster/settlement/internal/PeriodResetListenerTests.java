@@ -36,6 +36,8 @@ import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.modulith.events.EventPublication;
+import org.springframework.modulith.events.core.EventPublicationRepository;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.AuthorityUtils;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -59,6 +61,7 @@ class PeriodResetListenerTests {
   @Autowired SettlementCalculationService calculation;
   @Autowired SettlementReleaseService release;
   @Autowired PendingInputResets pendingResets;
+  @Autowired EventPublicationRepository publicationRegistry;
 
   private long propertyId;
   private long periodId;
@@ -170,7 +173,7 @@ class PeriodResetListenerTests {
     assertThat(partySettlements.findBySettlementPeriodIdOrderByLeaseIdAsc(periodId)).isEmpty();
   }
 
-  /** Waits until some transaction waits for the calculation lock in the given mode. */
+  /** Waits until another transaction waits for a lock in a statement containing the given text. */
   private void awaitWaitingFor(String query) {
     await()
         .atMost(Duration.ofSeconds(10))
@@ -337,6 +340,11 @@ class PeriodResetListenerTests {
         .atMost(Duration.ofSeconds(10))
         .until(() -> !pendingResets.anyFor(periods.findById(periodId).orElseThrow()));
     assertThat(status()).isEqualTo(SettlementStatus.RELEASED);
+    assertThat(
+            publicationRegistry.findByStatus(EventPublication.Status.FAILED).stream()
+                .filter(p -> new CostDataChangedEvent(propertyId, 2025).equals(p.getEvent())))
+        .as("the reset completed instead of failing")
+        .isEmpty();
     assertThat(output.getAll())
         .contains("Settlement period " + periodId + " became RELEASED while the reset");
   }

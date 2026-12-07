@@ -23,10 +23,10 @@ so it changes behaviour all of them rely on. That is too risky on the last imple
 ## Decision
 1. **Gap 1 is closed.** A release is refused with a German message while a committed input change that may
    affect the period still waits for its reset (decision 2026-12-07-settlement-pending-resets-from-event-registry).
-2. **Gap 2 is accepted for R1, but made visible.** The reset waits for a release going on at the same
-   moment (row lock), then leaves the RELEASED period untouched (F-46) and logs a **warning** naming the
-   period. The event publication is completed normally; it does not fail and retry forever. An
-   administrator can reopen and recalculate the period (F-46).
+2. **Gap 2 is accepted for R1, and made visible where possible (best effort).** The reset waits for a
+   release going on at the same moment (row lock), then leaves the RELEASED period untouched (F-46) and
+   logs a **warning** naming the period. The event publication is completed normally; it does not fail and
+   retry forever. An administrator can reopen and recalculate the period (F-46).
 3. Serialising input changes and releases with a shared lock in `SettlementLock` (option A on #264) is the
    intended fix for **R2**.
 
@@ -35,5 +35,8 @@ so it changes behaviour all of them rely on. That is too risky on the last imple
   warns about periods that became RELEASED or CLOSED meanwhile; `SettlementReleaseServiceImpl` checks
   `PendingInputResets`.
 - costs, lease and ledger are unchanged.
-- The window between a change passing BR-08 and the release committing stays open (milliseconds); the log
-  is the only signal.
+- The window between a change passing BR-08 and the release committing stays open (milliseconds).
+- The warning is **best effort, don't rely on it**: it appears only when the reset found the period still
+  CALCULATED and then waited for the release. If the release has already committed when the reset looks
+  for periods (the change commits after the release, or its listener runs late), the period is no
+  candidate and nothing is logged. Closing this needs the shared lock of point 3.

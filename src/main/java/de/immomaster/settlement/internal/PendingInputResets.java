@@ -2,12 +2,15 @@ package de.immomaster.settlement.internal;
 
 import de.immomaster.costs.CostDataChangedEvent;
 import de.immomaster.lease.LeaseChangedEvent;
+import de.immomaster.ledger.LedgerChangedEvent;
 import de.immomaster.masterdata.PropertyChangedEvent;
 import de.immomaster.masterdata.RentalUnitChangedEvent;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.Set;
+import java.util.stream.Collectors;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.modulith.events.EventPublication;
 import org.springframework.modulith.events.core.EventPublicationRepository;
@@ -45,36 +48,55 @@ class PendingInputResets {
   private static final String LISTENER = InputDataChangeListener.class.getName() + ".";
 
   private final EventPublicationRepository publications;
+  private final PartySettlementRepository partySettlements;
   private final Clock clock;
 
-  PendingInputResets(EventPublicationRepository publications, ObjectProvider<Clock> clock) {
+  PendingInputResets(
+      EventPublicationRepository publications,
+      PartySettlementRepository partySettlements,
+      ObjectProvider<Clock> clock) {
     this.publications = publications;
+    this.partySettlements = partySettlements;
     this.clock = clock.getIfAvailable(Clock::systemUTC);
   }
 
   /**
-   * True if a committed input change that may affect the given period still waits for its reset.
-   * Changes naming another property (or, for cost data, another year) don't count. Ledger changes
-   * and lease changes without a property name only a lease, so they always count; they are pending
-   * for seconds only.
+   * True if a committed input change that may affect the given period still waits for its reset:
+   * the same sets {@link PeriodResetService} resets. Cost data counts for the same property and
+   * year, master data for the same property. A lease change counts for the lease's property and for
+   * every period that settles the lease; a ledger change names only a lease and counts for the
+   * periods that settle it.
    */
   boolean anyFor(SettlementPeriod period) {
     Instant oldest = clock.instant().minus(IN_FLIGHT);
-    return ON_THEIR_WAY.stream()
-        .flatMap(status -> publications.findByStatus(status).stream())
-        .filter(p -> p.getTargetIdentifier().getValue().startsWith(LISTENER))
-        .filter(p -> p.getLastPublicationDate().isAfter(oldest))
-        .anyMatch(p -> mayAffect(p, period));
+    // one query, so a publication moving between two of the statuses is not missed
+    List<TargetEventPublication> pending =
+        publications.findIncompletePublications().stream()
+            .filter(p -> ON_THEIR_WAY.contains(p.getStatus()))
+            .filter(p -> p.getTargetIdentifier().getValue().startsWith(LISTENER))
+            .filter(p -> p.getLastPublicationDate().isAfter(oldest))
+            .toList();
+    if (pending.isEmpty()) {
+      return false;
+    }
+    Set<Long> settledLeases =
+        partySettlements.findBySettlementPeriodIdOrderByLeaseIdAsc(period.getId()).stream()
+            .map(PartySettlement::getLeaseId)
+            .collect(Collectors.toSet());
+    return pending.stream().anyMatch(p -> mayAffect(p.getEvent(), period, settledLeases));
   }
 
-  private static boolean mayAffect(TargetEventPublication publication, SettlementPeriod period) {
+  private static boolean mayAffect(Object event, SettlementPeriod period, Set<Long> settledLeases) {
     long propertyId = period.getPropertyId();
-    return switch (publication.getEvent()) {
+    return switch (event) {
       case CostDataChangedEvent e -> e.propertyId() == propertyId && e.year() == period.getYear();
-      case LeaseChangedEvent e -> e.propertyId() == null || e.propertyId() == propertyId;
+      case LeaseChangedEvent e ->
+          settledLeases.contains(e.leaseId())
+              || (e.propertyId() != null && e.propertyId() == propertyId);
+      case LedgerChangedEvent e -> settledLeases.contains(e.leaseId());
       case PropertyChangedEvent e -> e.propertyId() == propertyId;
       case RentalUnitChangedEvent e -> e.propertyId() == propertyId;
-      // ledger changes, and an event that could not be read: assume it matters
+      // an event this listener doesn't know, or one that could not be read: assume it matters
       case null, default -> true;
     };
   }
