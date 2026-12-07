@@ -37,7 +37,6 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import java.util.TreeSet;
 import java.util.regex.Pattern;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -351,7 +350,7 @@ public class CsvImportService {
         return;
       }
       Set<String> seen = new HashSet<>();
-      for (String part : cell.split("\\|")) {
+      for (String part : cell.split("\\|", -1)) {
         String number = part.strip();
         if (number.isEmpty()) {
           c.error("parteien", "Leerer Eintrag: Personennummern bitte mit | trennen, z. B. P1|P2.");
@@ -382,7 +381,7 @@ public class CsvImportService {
         c.error("einheiten", "Pflichtfeld");
         return;
       }
-      for (String part : cell.split("\\|")) {
+      for (String part : cell.split("\\|", -1)) {
         String[] codeAndShare = part.split(":", -1);
         String code = codeAndShare[0].strip();
         if (code.isEmpty() || codeAndShare.length > 2) {
@@ -430,8 +429,8 @@ public class CsvImportService {
         return null;
       }
       if (candidates.size() > 1) {
-        Set<String> names = new TreeSet<>();
-        candidates.forEach(u -> names.add(u.property()));
+        // a list, not a set: two different properties may share a name
+        List<String> names = candidates.stream().map(UnitRef::property).sorted().toList();
         // vertraege.csv has no property column (decision 2026-12-04-admin-csv-import-leases)
         c.error(
             "einheiten",
@@ -451,24 +450,27 @@ public class CsvImportService {
         return unitIndex;
       }
       unitIndex = new HashMap<>();
+      // keyed by property identity, not name: property names are not unique, codes are
       Map<String, Set<String>> known = new HashMap<>();
       for (PropertySummary property : properties.findAll()) {
         for (RentalUnitSummary unit : rentalUnits.findByProperty(property.id())) {
-          add(unit.code(), property.name(), unit.id(), known);
+          add(unit.code(), "id:" + property.id(), property.name(), unit.id(), known);
         }
       }
       if (!masterDataWritten && plan != null) {
         for (String[] unit : plan.unitKeys()) {
-          String propertyName =
-              properties.findByCode(unit[0]).map(PropertySummary::name).orElse(unit[0].strip());
-          add(unit[1], propertyName, null, known);
+          Optional<PropertySummary> stored = properties.findByCode(unit[0]);
+          String propertyKey = stored.map(p -> "id:" + p.id()).orElse("code:" + key(unit[0]));
+          String propertyName = stored.map(PropertySummary::name).orElse(unit[0].strip());
+          add(unit[1], propertyKey, propertyName, null, known);
         }
       }
       return unitIndex;
     }
 
-    private void add(String code, String property, Long id, Map<String, Set<String>> known) {
-      if (known.computeIfAbsent(key(code), k -> new HashSet<>()).add(property)) {
+    private void add(
+        String code, String propertyKey, String property, Long id, Map<String, Set<String>> known) {
+      if (known.computeIfAbsent(key(code), k -> new HashSet<>()).add(propertyKey)) {
         unitIndex.computeIfAbsent(key(code), k -> new ArrayList<>()).add(new UnitRef(property, id));
       }
     }
@@ -549,7 +551,7 @@ public class CsvImportService {
       if (cell == null) {
         return;
       }
-      for (String part : cell.split("\\|")) {
+      for (String part : cell.split("\\|", -1)) {
         String[] codeAndAmount = part.split(":", -1);
         if (codeAndAmount.length != 2 || codeAndAmount[0].isBlank()) {
           c.error(
@@ -573,11 +575,11 @@ public class CsvImportService {
               "Die Einheit „" + code + "“ gehört nicht zum Vertrag " + lease.number + ".");
           return;
         }
-        if (condition.additionalRent.containsKey(code)) {
+        if (condition.additionalRent.containsKey(key(code))) {
           c.error("zusatzmiete", "Die Einheit „" + code + "“ ist doppelt angegeben.");
           return;
         }
-        condition.additionalRent.put(code, amount);
+        condition.additionalRent.put(key(code), amount);
       }
     }
 

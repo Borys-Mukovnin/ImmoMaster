@@ -269,6 +269,49 @@ class CsvImportServiceTests {
   }
 
   @Test
+  @DisplayName("F-83: a unit code in two properties with the same name is still ambiguous")
+  void ambiguousUnitCodeWithSamePropertyName() {
+    String propertiesCsv = PROPERTIES + "IMP-LW2;Haus Lindenweg;Lindenweg 9;42651;Solingen\n";
+    String units = UNITS + "IMP-LW2;IMPW1;Wohnung;EG;70,0\n";
+    UploadedFiles files =
+        new UploadedFiles(
+            csv(propertiesCsv), csv(units), csv(PERSONS), csv(LEASES), csv(CONDITIONS));
+
+    assertThat(texts(service.dryRun(files)))
+        .containsExactly(
+            "vertraege.csv, Zeile 2, einheiten: Das Kürzel „IMPW1“ ist nicht eindeutig, es gibt die"
+                + " Einheit in mehreren Liegenschaften (Haus Lindenweg, Haus Lindenweg). Bitte die"
+                + " Einheiten mit eindeutigen Kürzeln anlegen.");
+  }
+
+  @Test
+  @DisplayName("F-83: a unit named twice in zusatzmiete is reported regardless of case")
+  void additionalRentUnitTwiceIgnoringCase() {
+    String conditions =
+        CONDITION_HEADER
+            + "IMP-V1;01.01.2024;2;650,00;;180,00;;\n"
+            + "IMP-V2;01.03.2024;1;50,00;IMPG1:20,00|impg1:5,00;10,00;;\n";
+
+    assertThat(texts(service.dryRun(files(LEASES, conditions))))
+        .containsExactly(
+            "konditionen.csv, Zeile 3, zusatzmiete: Die Einheit „impg1“ ist doppelt angegeben.");
+  }
+
+  @Test
+  @DisplayName("F-83: a trailing | in a list is an empty entry and reported")
+  void trailingSeparatorIsEmptyEntry() {
+    String leases =
+        LEASE_HEADER
+            + "IMP-V1;Wohnraum;01.01.2024;;3;IMP-P1|;IMPW1:1\n"
+            + "IMP-V2;Garage;01.03.2024;;1;IMP-P3;IMPG1\n";
+
+    assertThat(texts(service.dryRun(files(leases, CONDITIONS))))
+        .containsExactly(
+            "vertraege.csv, Zeile 2, parteien: Leerer Eintrag: Personennummern bitte mit | trennen,"
+                + " z. B. P1|P2.");
+  }
+
+  @Test
   @DisplayName("F-83, BR-09: household size is required, prepayments are reported in their column")
   void conditionAmounts() {
     String conditions =
