@@ -3,11 +3,12 @@
 - **Status:** accepted
 - **Type:** spec
 - **Date:** 2026-12-04
-- **Deciders:** Rawand (admin lead: deletion), see #273. No ledger behaviour changes.
+- **Deciders:** Rawand (admin lead: deletion), see #273; Borys (ledger lead) set the rule when approving
+  [admin may use ledger](../architecture/decisions/2026-12-03-admin-may-use-ledger.md) on 2026-12-04.
 - **Spec refs:** F-82, E-11, T-24, spec 3.7 (Löschkonzept)
 
 ## Context
-E-11 and the table in 3.7 make the personal data of a former tenant due "24 Monate nach dem späteren
+E-11 and the table in 3.7 (`docs/spec/03.6-performance-datenschutz-qualitaet.md`, PDF p. 37) make the personal data of a former tenant due "24 Monate nach dem späteren
 Zeitpunkt von Vertragsende und Freigabe der letzten Abrechnung; **Konto ausgeglichen**". The last part
 has two readings: the account must show exactly 0.00 €, or the tenant must not owe anything. A credit
 (Guthaben) is a balance in the tenant's favour, not a debt.
@@ -19,8 +20,8 @@ after the money was paid back, which contradicts the 24-month retention and Art.
 The implementation (`DueTenants.dueSince`) checks `LedgerService.arrearsFor(leaseId, today).isEmpty()`.
 `arrearsFor` reports open **debits** only, so a credit does not block. The proposal list shows the
 credit per lease with the link to the account statement and the hint "Bitte Auszahlung prüfen"
-(`templates/admin/deletions.html`). The javadoc of `DueTenants` referred to
-`2026-12-03-admin-may-use-ledger.md`, which was never written; this decision replaces that reference.
+(`templates/admin/deletions.html`). The rule was so far only recorded in the decision notes of the
+architecture proposal named above; this file records it as a spec interpretation.
 
 ## Decision
 1. A remaining **debit** (Rückstand) blocks the anonymization until it is paid or corrected.

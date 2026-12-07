@@ -43,7 +43,7 @@
           <td>
             <div th:if="${l.credit != null}"><span class="badge text-bg-warning"
                  th:text="|Guthaben ${l.credit.format()}|"
-                 title="Ein Guthaben blockiert die Löschung nicht; bitte vor dem Bestätigen erstatten.">Guthaben 12,00 €</span>
+                 title="Ein Guthaben blockiert die Löschung nicht; bitte vor dem Bestätigen prüfen, ob es erstattet wurde.">Guthaben 12,00 €</span>
               <a th:href="@{/ledger/leases/{id}(id=${l.id})}">Bitte Auszahlung prüfen</a></div>
             <div th:unless="${l.missingLetters.isEmpty()}"><span class="badge text-bg-warning"
                  th:text="|Schreiben fehlt: ${#strings.listJoin(l.missingLetters, ', ')}|">Schreiben fehlt: 2023</span>

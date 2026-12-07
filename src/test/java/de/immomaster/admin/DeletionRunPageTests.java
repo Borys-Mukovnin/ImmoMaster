@@ -137,7 +137,8 @@ class DeletionRunPageTests {
 
     assertThat(page(""))
         .contains("Guthaben 12,50", "/ledger/leases/" + lease)
-        .contains("Ein Guthaben blockiert die Löschung nicht; bitte vor dem Bestätigen erstatten.");
+        .contains(
+            "Ein Guthaben blockiert die Löschung nicht; bitte vor dem Bestätigen prüfen, ob es erstattet wurde.");
   }
 
   @Test
