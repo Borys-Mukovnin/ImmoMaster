@@ -21,7 +21,7 @@ import java.sql.SQLException;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 import java.util.stream.Stream;
@@ -68,9 +68,16 @@ class SettlementPerformanceTests {
   private static final Duration CALCULATION_LIMIT = Duration.ofSeconds(5); // NF-22
   private static final Duration LETTER_LIMIT = Duration.ofSeconds(3); // NF-23
   private static final Duration BATCH_LIMIT = Duration.ofSeconds(60); // NF-24
-  private static final int SAMPLES = 3;
+
+  /**
+   * Samples per limit. Every sample must be within it, which is at least as strict as the spec's
+   * "95 % of requests" (3.6); median and max are logged for the test protocol.
+   */
+  private static final int SAMPLES = 5;
+
   private static final String FIXTURE = "settlement/performance-50-parties.sql";
-  private static final AtomicInteger FIXTURES = new AtomicInteger();
+  private static final String TOKEN = "{{PREFIX}}";
+  private static final String PREFIX_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 
   @TempDir static Path volume;
 
@@ -90,10 +97,14 @@ class SettlementPerformanceTests {
 
   private long propertyId;
 
-  /** A committed property with 50 parties; the prefix (e.g. "T3A") replaces "T30" in the script. */
+  /**
+   * A committed property with 50 parties under a random prefix of three characters (e.g. "K7Q"),
+   * which replaces the {{PREFIX}} token of the script. Random rather than counted, so it does not
+   * depend on the order or the parallel execution of the test methods.
+   */
   @BeforeEach
   void property() throws IOException, SQLException {
-    String prefix = "T3" + (char) ('A' + FIXTURES.getAndIncrement());
+    String prefix = freePrefix();
     propertyId =
         properties.create(
             new PropertyData(
@@ -116,10 +127,35 @@ class SettlementPerformanceTests {
     String script =
         new ClassPathResource(FIXTURE)
             .getContentAsString(StandardCharsets.UTF_8)
-            .replace("T30", prefix);
+            .replace(TOKEN, prefix);
+    // one transaction: a failing statement leaves nothing half-written in the shared context
     try (Connection connection = dataSource.getConnection()) {
-      ScriptUtils.executeSqlScript(
-          connection, new ByteArrayResource(script.getBytes(StandardCharsets.UTF_8), FIXTURE));
+      boolean autoCommit = connection.getAutoCommit();
+      connection.setAutoCommit(false);
+      try {
+        ScriptUtils.executeSqlScript(
+            connection, new ByteArrayResource(script.getBytes(StandardCharsets.UTF_8), FIXTURE));
+        connection.commit();
+      } catch (RuntimeException | SQLException e) {
+        connection.rollback();
+        throw e;
+      } finally {
+        connection.setAutoCommit(autoCommit);
+      }
+    }
+  }
+
+  /** A random prefix whose property code is not taken yet in this context's database. */
+  private String freePrefix() {
+    ThreadLocalRandom random = ThreadLocalRandom.current();
+    while (true) {
+      StringBuilder prefix = new StringBuilder(3);
+      for (int i = 0; i < 3; i++) {
+        prefix.append(PREFIX_CHARS.charAt(random.nextInt(PREFIX_CHARS.length())));
+      }
+      if (properties.findByCode(prefix + "-PERF").isEmpty()) {
+        return prefix.toString();
+      }
     }
   }
 
@@ -137,7 +173,7 @@ class SettlementPerformanceTests {
       runs.add(time(() -> calculate(periodId), this::assertResult));
     }
 
-    log("NF-22", "calculation run, 50 parties", runs, CALCULATION_LIMIT);
+    log("NF-22", "recalculation run", PARTIES + " parties, checked", runs, CALCULATION_LIMIT);
     assertThat(runs).allSatisfy(run -> assertThat(run).isLessThanOrEqualTo(CALCULATION_LIMIT));
   }
 
@@ -156,7 +192,7 @@ class SettlementPerformanceTests {
               created -> assertThat(created).isTrue()));
     }
 
-    log("NF-23", "one settlement letter", runs, LETTER_LIMIT);
+    log("NF-23", "one settlement letter", "1 PDF per sample", runs, LETTER_LIMIT);
     assertThat(runs).allSatisfy(run -> assertThat(run).isLessThanOrEqualTo(LETTER_LIMIT));
     assertThat(partySettlements.findBySettlementPeriodIdOrderByLeaseIdAsc(periodId))
         .filteredOn(p -> p.getPdfPath() != null)
@@ -170,7 +206,8 @@ class SettlementPerformanceTests {
   void batchOf50Letters() throws IOException {
     long periodId = calculatedAndReleased();
     assertThat(letters.createLetters(periodId)).isEqualTo(PARTIES); // warm-up
-    // a new release needs new letters (F-46); the warm-up letters stay in the volume
+    // a new release needs new letters (F-46); the warm-up letters stay in the volume. Test shortcut
+    // only: the raw UPDATE skips @Version and Envers, which reopen + release would not measure.
     jdbc.update(
         "UPDATE settlement_period SET release_number = release_number + 1 WHERE id = ?", periodId);
     long before = pdfFiles();
@@ -180,9 +217,11 @@ class SettlementPerformanceTests {
             () -> letters.createLetters(periodId),
             created -> assertThat(created).isEqualTo(PARTIES));
 
-    log("NF-24", "batch run, 50 letters", List.of(batch), BATCH_LIMIT);
+    long created = pdfFiles() - before;
+    // one sample: a batch run is long and has 50 letters inside it
+    log("NF-24", "batch run", created + " PDFs stored", List.of(batch), BATCH_LIMIT);
     assertThat(batch).isLessThanOrEqualTo(BATCH_LIMIT);
-    assertThat(pdfFiles() - before).isEqualTo(PARTIES);
+    assertThat(created).isEqualTo(PARTIES);
     assertThat(partySettlements.findBySettlementPeriodIdOrderByLeaseIdAsc(periodId))
         .hasSize(PARTIES)
         .allSatisfy(p -> assertThat(p.getPdfPath()).isNotBlank());
@@ -235,11 +274,21 @@ class SettlementPerformanceTests {
     return elapsed;
   }
 
-  private static void log(String id, String what, List<Duration> runs, Duration limit) {
+  private static Duration median(List<Duration> runs) {
+    List<Duration> sorted = runs.stream().sorted().toList();
+    return sorted.get(sorted.size() / 2);
+  }
+
+  /** One line per limit for the test protocol (spec 7.2): what, volume, median, max, samples. */
+  private static void log(
+      String id, String what, String volume, List<Duration> runs, Duration limit) {
     LOG.info(
-        "T-30 {}: {} took {} ms (limit {} ms, after warm-up)",
+        "T-30 {}: {} ({}): median {} ms, max {} ms, samples {} ms (limit {} ms, after warm-up)",
         id,
         what,
+        volume,
+        median(runs).toMillis(),
+        runs.stream().max(Duration::compareTo).orElseThrow().toMillis(),
         runs.stream().map(Duration::toMillis).toList(),
         limit.toMillis());
   }

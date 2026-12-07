@@ -62,7 +62,7 @@ final class Precheck {
    *
    * @throws BusinessException with a German message if it has errors or unconfirmed warnings
    */
-  static PrecheckResult requireNoBlockers(PrecheckResult result) {
+  PrecheckResult requireNoBlockers(PrecheckResult result) {
     int errors = result.errors().size();
     if (errors > 0) {
       throw new BusinessException(

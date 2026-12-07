@@ -100,7 +100,7 @@ class PrecheckServiceImpl implements PrecheckService {
   @Override
   @PreAuthorize(WRITE_ROLES)
   public PrecheckResult requireCalculable(long periodId) {
-    return Precheck.requireNoBlockers(run(period(periodId)));
+    return precheck.requireNoBlockers(run(period(periodId)));
   }
 
   private SettlementPeriod period(long periodId) {

@@ -135,8 +135,12 @@ class PeriodResetService {
    */
   void resetToOpen(SettlementPeriod period) {
     PeriodStatusTransitions.require(period.getStatus(), SettlementStatus.OPEN);
-    deleteResults(period.getId());
     PeriodStatusTransitions.change(period, SettlementStatus.OPEN);
+    // The versioned period row is written before any result row: a concurrent run of the same
+    // period waits on this one row and then fails on its version, which the web layer shows as a
+    // flash message, instead of locking result rows in some order and deadlocking.
+    periods.flush();
+    deleteResults(period.getId());
   }
 
   /**
@@ -145,15 +149,11 @@ class PeriodResetService {
    * statement per row would cost a round trip each, about 1,000 for a property with 50 parties.
    */
   private void deleteResults(long periodId) {
-    ResultBatching.forCurrentTransaction(em);
+    ResultBatching.forCurrentTransaction(em); // idempotent; the run sets it as well
     lines.deleteAll(lines.findByPeriodId(periodId));
     partySettlements.deleteAll(
         partySettlements.findBySettlementPeriodIdOrderByLeaseIdAsc(periodId));
-    // Flushes the whole session, on purpose: the party settlements are versioned, so a concurrent
-    // run that already deleted or replaced them makes this delete fail here. Going through the
-    // repository turns that into OptimisticLockingFailureException, which the web layer shows as
-    // a flash message. The #264 guard (lockStillCalculated in reset) still decides which periods
-    // are reset at all; this flush only covers a second calculation run of the same period.
+    // through the repository, so a failing (versioned) delete is translated by Spring
     partySettlements.flush();
   }
 
