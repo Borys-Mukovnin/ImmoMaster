@@ -5,6 +5,7 @@ import java.time.LocalDate;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import org.springframework.data.domain.Limit;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 
@@ -18,6 +19,12 @@ interface RentalUnitRepository extends JpaRepository<RentalUnit, Long> {
   @Query(
       "select u from RentalUnit u where u.propertyId = :propertyId and lower(u.code) = lower(:code)")
   Optional<RentalUnit> findByCode(long propertyId, String code);
+
+  /** Units of all properties whose code matches a LIKE pattern, ignoring case. */
+  @Query(
+      "select u from RentalUnit u where lower(u.code) like lower(:pattern) escape '\\'"
+          + " order by lower(u.code), u.propertyId, u.id")
+  List<RentalUnit> searchByCode(String pattern, Limit limit);
 
   /** Sum of the living areas, {@code null} if no unit has one. */
   @Query("select sum(u.livingArea) from RentalUnit u where u.propertyId = :propertyId")

@@ -92,6 +92,18 @@ class PropertyController {
     return LIST_VIEW;
   }
 
+  /**
+   * The property selector in the header (3.5, figure 7): leads to the occupancy overview of the
+   * chosen property, or to the list for "Alle Liegenschaften".
+   */
+  @GetMapping("/properties/select")
+  String select(@RequestParam(defaultValue = "") String propertyId) {
+    // Anything but an ID (e.g. a hand-edited link) shows the list instead of an error page.
+    return propertyId.matches("\\d{1,18}")
+        ? "redirect:/properties/" + propertyId + "/occupancy"
+        : LIST;
+  }
+
   /** Empty form with the defaults of E-06. */
   @GetMapping("/properties/new")
   @PreAuthorize(EDIT_ROLES)
