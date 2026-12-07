@@ -23,6 +23,8 @@ public interface SettlementResultService {
    *
    * @param periodId the period
    * @return the split; empty if the period does not exist, is OPEN or has no heating costs
+   * @throws de.immomaster.common.error.BusinessException only for a period calculated before the
+   *     split was stored, if costs can no longer calculate it (e.g. a missing stock reading)
    */
   Optional<HeatingCostSplit> heatingCostSplit(long periodId);
 

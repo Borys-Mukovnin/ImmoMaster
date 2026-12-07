@@ -327,6 +327,45 @@ class SettlementCalculationTests {
   }
 
   @Test
+  @DisplayName(
+      "R-07, F-44, F-46: overview and report get the stored heating split, which differs from"
+          + " today's live one; periods calculated before it was stored get the live one")
+  void resultServiceUsesStoredHeatingSplit() {
+    SettlementPeriod period = open(9706);
+    run(period);
+    // as calculated with v = 50 % and AGT; costs (the live split) still answer 70 % and NHN
+    em.createNativeQuery(
+            "UPDATE settlement_period SET heating_consumption_share = 50,"
+                + " heating_base_cost_key = 'AGT' WHERE id = :id")
+        .setParameter("id", period.getId())
+        .executeUpdate();
+    em.clear();
+
+    assertThat(results.heatingCostSplit(period.getId()))
+        .get()
+        .satisfies(split -> {
+          assertThat(split.heatingConsumptionShare()).isEqualByComparingTo("50");
+          assertThat(split.baseCostAllocationKey()).isEqualTo(AllocationMethod.AGT);
+        });
+
+    // a period calculated before the split was stored
+    em.createNativeQuery(
+            "UPDATE settlement_period SET heating_split_recorded = FALSE, heating_fuel_costs = NULL,"
+                + " heating_ancillary_costs = NULL, heating_consumption_share = NULL,"
+                + " heating_base_cost_key = NULL WHERE id = :id")
+        .setParameter("id", period.getId())
+        .executeUpdate();
+    em.clear();
+
+    assertThat(results.heatingCostSplit(period.getId()))
+        .get()
+        .satisfies(split -> {
+          assertThat(split.heatingConsumptionShare()).isEqualByComparingTo("70");
+          assertThat(split.baseCostAllocationKey()).isEqualTo(AllocationMethod.NHN);
+        });
+  }
+
+  @Test
   @DisplayName("F-42: a new run replaces the previous results")
   void rerunReplacesResults() {
     SettlementPeriod period = open(9701);

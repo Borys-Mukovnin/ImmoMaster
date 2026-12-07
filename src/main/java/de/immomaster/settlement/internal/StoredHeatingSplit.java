@@ -43,24 +43,25 @@ public class StoredHeatingSplit {
     StoredHeatingSplit stored = new StoredHeatingSplit();
     stored.fuelCosts = fitting(split.fuelCosts(), "fuel costs");
     stored.ancillaryCosts = fitting(split.heatingAncillaryCosts(), "ancillary costs");
-    stored.consumptionShare = split.heatingConsumptionShare();
-    if (stored.consumptionShare.stripTrailingZeros().scale() > 2) {
-      throw new IllegalArgumentException(
-          "consumption share " + stored.consumptionShare + " has more than 2 decimals");
-    }
+    stored.consumptionShare = fitting(split.heatingConsumptionShare(), 2, "consumption share");
     stored.baseCostKey = split.baseCostAllocationKey();
     return stored;
   }
 
   private static Money fitting(Money value, String name) {
-    if (value.amount().stripTrailingZeros().scale() > Money.INTERMEDIATE_SCALE) {
+    fitting(value.amount(), Money.INTERMEDIATE_SCALE, name);
+    return value;
+  }
+
+  private static BigDecimal fitting(BigDecimal value, int scale, String name) {
+    if (value.stripTrailingZeros().scale() > scale) {
       throw new IllegalArgumentException(
           "heating "
               + name
               + " "
-              + value.amount().toPlainString()
+              + value.toPlainString()
               + " has more than "
-              + Money.INTERMEDIATE_SCALE
+              + scale
               + " decimals");
     }
     return value;
