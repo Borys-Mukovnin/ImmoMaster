@@ -100,22 +100,7 @@ class PrecheckServiceImpl implements PrecheckService {
   @Override
   @PreAuthorize(WRITE_ROLES)
   public PrecheckResult requireCalculable(long periodId) {
-    PrecheckResult result = run(period(periodId));
-    int errors = result.errors().size();
-    if (errors > 0) {
-      throw new BusinessException(
-          errors == 1
-              ? "Die Vorprüfung hat einen Fehler. Bitte erst die Daten korrigieren."
-              : "Die Vorprüfung hat " + errors + " Fehler. Bitte erst die Daten korrigieren.");
-    }
-    List<PrecheckItem> open = result.unconfirmedWarnings();
-    if (!open.isEmpty()) {
-      throw new BusinessException(
-          open.size() == 1
-              ? "Eine Warnung der Vorprüfung ist noch nicht bestätigt."
-              : open.size() + " Warnungen der Vorprüfung sind noch nicht bestätigt.");
-    }
-    return result;
+    return precheck.requireNoBlockers(run(period(periodId)));
   }
 
   private SettlementPeriod period(long periodId) {
@@ -125,11 +110,8 @@ class PrecheckServiceImpl implements PrecheckService {
   }
 
   private PrecheckResult run(SettlementPeriod period) {
-    return run(
-        period.getPropertyId(),
-        period.getYear(),
-        period.getPeriod(),
-        period.getPrecheckConfirmedWarnings());
+    return precheck.result(
+        period, collector.collect(period.getPropertyId(), period.getYear(), period.getPeriod()));
   }
 
   private PrecheckResult run(long propertyId, int year, DateRange range, Set<String> confirmed) {

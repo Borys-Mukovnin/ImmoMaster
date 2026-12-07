@@ -24,14 +24,18 @@
       </select></div>
     <div class="col-auto"><label class="form-label" for="q">Suche</label>
       <input class="form-control" type="search" id="q" name="q" th:value="${q}" placeholder="Einheit, Mieter, Vertrag"></div>
+    <input type="hidden" name="sort" th:value="${sort}">
+    <input type="hidden" name="dir" th:value="${dir}">
     <div class="col-auto"><button class="btn btn-outline-primary" type="submit">Anzeigen</button></div>
   </form>
 
   <table class="table app-table">
     <thead><tr>
-      <th scope="col">Einheit</th><th scope="col">Typ</th><th scope="col">Lage</th>
-      <th scope="col" class="text-end">Fläche</th><th scope="col">Status</th>
-      <th scope="col">Mieter</th><th scope="col">Vertrag</th><th scope="col">Vertragsende</th>
+      <th scope="col" th:each="c : ${columns}" th:attr="aria-sort=${c.aria}"
+          th:classappend="${c.end} ? 'text-end'"><a th:if="${c.sort != null}"
+          th:href="@{/properties/{id}/occupancy(id=${property.id},referenceDate=${referenceDate},type=${type},status=${status},q=${q},sort=${c.sort},dir=${c.dir})}"><span
+          th:text="${c.label}">Einheit</span><span aria-hidden="true" th:text="${c.mark}"></span></a><span
+          th:unless="${c.sort != null}" th:text="${c.label}">Lage</span></th>
     </tr></thead>
     <tbody th:each="r : ${rows}">
     <tr>
@@ -65,10 +69,11 @@
       </td>
     </tr>
     </tbody>
-    <tbody th:if="${#lists.isEmpty(rows)}">
+    <tbody th:if="${total == 0}">
     <tr><td colspan="8">Keine Einheiten für diese Auswahl.</td></tr>
     </tbody>
   </table>
+  <nav th:replace="~{layout/fragments :: pagination(${page}, ${pageSize}, ${total}, @{/properties/{id}/occupancy(id=${property.id},referenceDate=${referenceDate},type=${type},status=${status},q=${q},sort=${sort},dir=${dir})})}"></nav>
   <p class="text-body-secondary">Der Status wird zum Stichtag aus den Verträgen abgeleitet: gekündigt = Kündigung bis zum Stichtag eingegangen,
     frei = kein Vertrag (Leerstand), gesperrt = Sperre oder außerhalb „vermietbar ab/bis“. Entwürfe zählen nicht.</p>
 </th:block>

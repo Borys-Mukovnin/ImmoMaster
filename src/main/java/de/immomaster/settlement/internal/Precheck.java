@@ -2,6 +2,7 @@ package de.immomaster.settlement.internal;
 
 import de.immomaster.common.DateRange;
 import de.immomaster.common.Money;
+import de.immomaster.common.error.BusinessException;
 import de.immomaster.costs.AllocationMethod;
 import de.immomaster.costs.Co2CostSplit;
 import de.immomaster.costs.ConsumptionReadingSummary;
@@ -10,6 +11,7 @@ import de.immomaster.costs.DegreeDayTable;
 import de.immomaster.costs.HeatingCostSplit;
 import de.immomaster.settlement.PrecheckCheck;
 import de.immomaster.settlement.PrecheckItem;
+import de.immomaster.settlement.PrecheckResult;
 import de.immomaster.settlement.PrecheckStatus;
 import de.immomaster.settlement.engine.SettlementEngine;
 import de.immomaster.settlement.engine.SettlementInput;
@@ -41,6 +43,42 @@ final class Precheck {
   private static final BigDecimal HUNDRED = BigDecimal.valueOf(100);
 
   private final SettlementEngine engine = new SettlementEngine();
+
+  /**
+   * The pre-check of a period, evaluated on input that was already collected. The calculation run
+   * uses it so it collects the input only once (NF-22).
+   */
+  PrecheckResult result(SettlementPeriod period, CollectedInput input) {
+    return new PrecheckResult(
+        period.getPropertyId(),
+        period.getYear(),
+        period.getPeriod(),
+        check(input),
+        period.getPrecheckConfirmedWarnings());
+  }
+
+  /**
+   * Returns the result if the period can be calculated (F-41).
+   *
+   * @throws BusinessException with a German message if it has errors or unconfirmed warnings
+   */
+  PrecheckResult requireNoBlockers(PrecheckResult result) {
+    int errors = result.errors().size();
+    if (errors > 0) {
+      throw new BusinessException(
+          errors == 1
+              ? "Die Vorprüfung hat einen Fehler. Bitte erst die Daten korrigieren."
+              : "Die Vorprüfung hat " + errors + " Fehler. Bitte erst die Daten korrigieren.");
+    }
+    List<PrecheckItem> open = result.unconfirmedWarnings();
+    if (!open.isEmpty()) {
+      throw new BusinessException(
+          open.size() == 1
+              ? "Eine Warnung der Vorprüfung ist noch nicht bestätigt."
+              : open.size() + " Warnungen der Vorprüfung sind noch nicht bestätigt.");
+    }
+    return result;
+  }
 
   /**
    * Runs all checks.

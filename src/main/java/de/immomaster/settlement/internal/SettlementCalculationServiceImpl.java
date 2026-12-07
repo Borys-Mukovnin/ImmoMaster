@@ -3,7 +3,6 @@ package de.immomaster.settlement.internal;
 import de.immomaster.common.DateRange;
 import de.immomaster.common.error.BusinessException;
 import de.immomaster.ledger.LedgerService;
-import de.immomaster.settlement.PrecheckService;
 import de.immomaster.settlement.SettlementCalculationService;
 import de.immomaster.settlement.SettlementRunResult;
 import de.immomaster.settlement.SettlementStatus;
@@ -15,6 +14,8 @@ import de.immomaster.settlement.engine.PartySettlementResult;
 import de.immomaster.settlement.engine.SettlementCalculation;
 import de.immomaster.settlement.engine.SettlementEngine;
 import de.immomaster.settlement.engine.SettlementInput;
+import jakarta.persistence.EntityManager;
+import java.util.ArrayList;
 import java.util.List;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -34,10 +35,12 @@ class SettlementCalculationServiceImpl implements SettlementCalculationService {
   private final PartySettlementRepository partySettlements;
   private final SettlementLineRepository lines;
   private final PeriodResetService reset;
-  private final PrecheckService precheck;
   private final SettlementInputCollector collector;
   private final LedgerService ledger;
   private final CalculationLock lock;
+  private final EntityManager entityManager;
+  // stateless, so this separate instance behaves exactly like PrecheckServiceImpl's
+  private final Precheck precheck = new Precheck();
   private final SettlementEngine engine = new SettlementEngine();
 
   SettlementCalculationServiceImpl(
@@ -45,18 +48,18 @@ class SettlementCalculationServiceImpl implements SettlementCalculationService {
       PartySettlementRepository partySettlements,
       SettlementLineRepository lines,
       PeriodResetService reset,
-      PrecheckService precheck,
       SettlementInputCollector collector,
       LedgerService ledger,
-      CalculationLock lock) {
+      CalculationLock lock,
+      EntityManager entityManager) {
     this.periods = periods;
     this.partySettlements = partySettlements;
     this.lines = lines;
     this.reset = reset;
-    this.precheck = precheck;
     this.collector = collector;
     this.ledger = ledger;
     this.lock = lock;
+    this.entityManager = entityManager;
   }
 
   @Override
@@ -77,16 +80,16 @@ class SettlementCalculationServiceImpl implements SettlementCalculationService {
       throw new BusinessException(
           "Die Abrechnungsperiode ist freigegeben und kann nicht neu berechnet werden.");
     }
-    precheck.requireCalculable(periodId);
+    // the pre-check (F-41) and the run use the same collected input, so it is read only once
+    SettlementInputCollector.CollectedInput collected =
+        collector.collect(period.getPropertyId(), period.getYear(), period.getPeriod());
+    precheck.requireNoBlockers(precheck.result(period, collected));
+    ResultBatching.forCurrentTransaction(entityManager);
     if (period.getStatus() == SettlementStatus.CALCULATED) {
       reset.resetToOpen(period); // a new run replaces the previous results
     }
 
-    SettlementInput input =
-        withPrepayments(
-            collector
-                .collect(period.getPropertyId(), period.getYear(), period.getPeriod())
-                .settlement());
+    SettlementInput input = withPrepayments(collected.settlement());
     SettlementCalculation calculation;
     try {
       calculation = engine.settle(input);
@@ -98,9 +101,9 @@ class SettlementCalculationServiceImpl implements SettlementCalculationService {
     }
 
     PeriodStatusTransitions.change(period, SettlementStatus.CALCULATED);
-    // Flush the version-checked period update (and the deletes of a previous run) before the new
-    // rows: a concurrent run then fails on optimistic locking (F-85), not on uq_party_settlement,
-    // and Hibernate cannot insert the new rows before deleting the old ones.
+    // Flush the version-checked period update before the new rows: a concurrent run then fails on
+    // optimistic locking (F-85), not on uq_party_settlement. The deletes of a previous run are
+    // already flushed by resetToOpen (a concurrent run fails there, also on optimistic locking).
     periods.saveAndFlush(period);
     int stored = store(period, calculation);
     List<String> problems =
@@ -137,8 +140,12 @@ class SettlementCalculationServiceImpl implements SettlementCalculationService {
         prepayments);
   }
 
+  /**
+   * Stores the party settlements first and their lines after them, so the audit rows of each table
+   * are written in long JDBC batches at commit (NF-22).
+   */
   private int store(SettlementPeriod period, SettlementCalculation calculation) {
-    int stored = 0;
+    List<Stored> stored = new ArrayList<>();
     for (PartySettlementResult party : calculation.parties()) {
       if (party.usageDays() == 0) {
         // Only leases with lease units in the period are collected, so every party has usage. A
@@ -162,10 +169,13 @@ class SettlementCalculationServiceImpl implements SettlementCalculationService {
                   party.prepaymentsPaid(),
                   party.prepaymentsDue(),
                   party.balance()));
-      for (PartyCostLine line : party.lines()) {
+      stored.add(new Stored(settlement, party));
+    }
+    for (Stored s : stored) {
+      for (PartyCostLine line : s.result().lines()) {
         lines.save(
             new SettlementLine(
-                settlement,
+                s.settlement(),
                 line.kind(),
                 line.costItemId(),
                 line.keyCode(),
@@ -173,8 +183,10 @@ class SettlementCalculationServiceImpl implements SettlementCalculationService {
                 line.totalUnits(),
                 line.share().amount()));
       }
-      stored++;
     }
-    return stored;
+    return stored.size();
   }
+
+  /** A stored party settlement with the engine result its lines come from. */
+  private record Stored(PartySettlement settlement, PartySettlementResult result) {}
 }

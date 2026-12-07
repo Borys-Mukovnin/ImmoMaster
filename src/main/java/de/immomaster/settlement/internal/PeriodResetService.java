@@ -135,11 +135,26 @@ class PeriodResetService {
    */
   void resetToOpen(SettlementPeriod period) {
     PeriodStatusTransitions.require(period.getStatus(), SettlementStatus.OPEN);
-    // entity deletes (not bulk queries), so Envers records them (F-81); lines first (FK)
-    lines.deleteAll(lines.findByPeriodId(period.getId()));
-    partySettlements.deleteAll(
-        partySettlements.findBySettlementPeriodIdOrderByLeaseIdAsc(period.getId()));
     PeriodStatusTransitions.change(period, SettlementStatus.OPEN);
+    // The versioned period row is written before any result row: a concurrent run of the same
+    // period waits on this one row and then fails on its version, which the web layer shows as a
+    // flash message, instead of locking result rows in some order and deadlocking.
+    periods.flush();
+    deleteResults(period.getId());
+  }
+
+  /**
+   * Deletes the results as entities (not with bulk queries), so Envers records them (F-81); lines
+   * first (FK). The deletes and their audit rows are written in JDBC batches (NF-22, T-30): one
+   * statement per row would cost a round trip each, about 1,000 for a property with 50 parties.
+   */
+  private void deleteResults(long periodId) {
+    ResultBatching.forCurrentTransaction(em); // idempotent; the run sets it as well
+    lines.deleteAll(lines.findByPeriodId(periodId));
+    partySettlements.deleteAll(
+        partySettlements.findBySettlementPeriodIdOrderByLeaseIdAsc(periodId));
+    // through the repository, so a failing (versioned) delete is translated by Spring
+    partySettlements.flush();
   }
 
   private int reset(List<SettlementPeriod> affected) {
