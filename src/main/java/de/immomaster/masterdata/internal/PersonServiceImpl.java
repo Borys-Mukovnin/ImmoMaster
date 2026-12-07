@@ -98,7 +98,7 @@ class PersonServiceImpl implements PersonService {
     if (query == null || query.isBlank() || limit <= 0) {
       return List.of();
     }
-    String pattern = "%" + escapeLike(query.strip()) + "%";
+    String pattern = LikePatterns.containing(query.strip());
     return persons.searchByName(pattern, Limit.of(Math.min(limit, MAX_SEARCH_RESULTS))).stream()
         .map(Person::toSummary)
         .toList();
@@ -279,10 +279,5 @@ class PersonServiceImpl implements PersonService {
 
   private static BusinessException notFound() {
     return new BusinessException("Die Person wurde nicht gefunden.");
-  }
-
-  /** User input must not act as LIKE wildcards ("%" or "_" in a name search). */
-  static String escapeLike(String text) {
-    return text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
   }
 }

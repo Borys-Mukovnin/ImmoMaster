@@ -15,6 +15,9 @@ import java.util.Optional;
  */
 public interface RentalUnitService {
 
+  /** Upper bound for {@link #searchByCode(String, int)} results. */
+  int MAX_SEARCH_RESULTS = 50;
+
   /**
    * Finds a rental unit by its ID, including its property ID and blocks.
    *
@@ -46,6 +49,16 @@ public interface RentalUnitService {
    * @return the found units, ordered by property and code
    */
   List<RentalUnitSummary> findByIds(Collection<Long> rentalUnitIds);
+
+  /**
+   * Searches rental units of all properties by code, e.g. for the global search in the header
+   * (3.5): case-insensitive substring match.
+   *
+   * @param query search text; blank returns an empty list
+   * @param limit maximum number of results, capped at {@value #MAX_SEARCH_RESULTS}
+   * @return the matching units, ordered by code, then property
+   */
+  List<RentalUnitSummary> searchByCode(String query, int limit);
 
   /**
    * All rental units of a property, ordered by code as plain text (so "W10" sorts before "W2").

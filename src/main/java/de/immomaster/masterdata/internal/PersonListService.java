@@ -35,7 +35,7 @@ public class PersonListService {
     String text = query == null ? "" : query.replaceAll("[,\s]+", " ").strip();
     return persons
         .findForList(
-            "%" + PersonServiceImpl.escapeLike(text) + "%",
+            LikePatterns.containing(text),
             withAnonymized,
             PageRequest.of(page, PAGE_SIZE, column.sort(ascending)))
         .map(Person::toListRow);

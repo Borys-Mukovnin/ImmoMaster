@@ -19,6 +19,7 @@ import java.util.Optional;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.OptimisticLockingFailureException;
+import org.springframework.data.domain.Limit;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -77,6 +78,15 @@ class RentalUnitServiceImpl implements RentalUnitService {
       return List.of();
     }
     return withBlocks(units.findByIdInOrderByPropertyIdAscCodeAsc(rentalUnitIds));
+  }
+
+  @Override
+  public List<RentalUnitSummary> searchByCode(String query, int limit) {
+    if (query == null || query.isBlank() || limit <= 0) {
+      return List.of();
+    }
+    String pattern = LikePatterns.containing(query.strip());
+    return withBlocks(units.searchByCode(pattern, Limit.of(Math.min(limit, MAX_SEARCH_RESULTS))));
   }
 
   @Override
