@@ -111,6 +111,7 @@ class SettlementCalculationServiceImpl implements SettlementCalculationService {
     period.recordControlTotals(calculation.releaseAllowed());
     period.recordCalculationTotals(CalculationTotals.of(calculation, problems));
     period.recordCo2Split(input.co2CostSplit());
+    period.recordHeatingSplit(input.heatingCostSplit());
     periods.saveAndFlush(period);
     return new SettlementRunResult(SettlementServiceImpl.toSummary(period), stored, problems);
   }

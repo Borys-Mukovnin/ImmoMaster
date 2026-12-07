@@ -105,7 +105,7 @@ class SettlementReportTests {
                             Money.of("2411.12"),
                             Money.of("2760.00"),
                             partyBalance)))));
-    when(costs.heatingCostSplit(PROPERTY, YEAR))
+    when(results.heatingCostSplit(id))
         .thenReturn(
             Optional.of(
                 HeatingCostSplit.of(

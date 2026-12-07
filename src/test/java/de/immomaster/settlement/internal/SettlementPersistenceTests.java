@@ -6,7 +6,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import de.immomaster.TestcontainersConfiguration;
 import de.immomaster.common.DateRange;
 import de.immomaster.common.Money;
+import de.immomaster.costs.AllocationMethod;
 import de.immomaster.costs.Co2CostSplit;
+import de.immomaster.costs.HeatingCostSplit;
 import de.immomaster.settlement.SettlementStatus;
 import jakarta.persistence.EntityManager;
 import java.math.BigDecimal;
@@ -174,6 +176,70 @@ class SettlementPersistenceTests {
     assertThatThrownBy(() -> StoredCo2Split.of(split))
         .isInstanceOf(IllegalArgumentException.class)
         .hasMessageContaining("15.125");
+  }
+
+  /** Sets the heating split columns; a failing statement aborts the test transaction. */
+  private int storeHeatingSplit(boolean recorded, String share, String key) {
+    long id = newPeriod(2025).getId();
+    em.flush();
+    return jdbc.update(
+        "UPDATE settlement_period SET heating_split_recorded = ?, heating_fuel_costs = 2000,"
+            + " heating_ancillary_costs = 689.53, heating_consumption_share = ?::numeric,"
+            + " heating_base_cost_key = ? WHERE id = ?",
+        recorded,
+        share,
+        key,
+        id);
+  }
+
+  @Test
+  @DisplayName("R-07: a stored heating split needs the recorded flag of a calculation")
+  void heatingSplitNeedsRecordedFlag() {
+    assertThatThrownBy(() -> storeHeatingSplit(false, "70", "AGT"))
+        .isInstanceOf(DataIntegrityViolationException.class);
+  }
+
+  @Test
+  @DisplayName("R-07: a stored heating split is all or nothing (not three of four values)")
+  void heatingSplitAllOrNothing() {
+    assertThatThrownBy(() -> storeHeatingSplit(true, "70", null))
+        .isInstanceOf(DataIntegrityViolationException.class);
+  }
+
+  @Test
+  @DisplayName("BR-07: a stored consumption share lies between 50 and 70 %")
+  void heatingSplitShareRange() {
+    assertThatThrownBy(() -> storeHeatingSplit(true, "75", "AGT"))
+        .isInstanceOf(DataIntegrityViolationException.class);
+  }
+
+  @Test
+  @DisplayName("E-06: the stored base-cost key is AGT or NHN")
+  void heatingSplitBaseKey() {
+    assertThatThrownBy(() -> storeHeatingSplit(true, "70", "MSE"))
+        .isInstanceOf(DataIntegrityViolationException.class);
+  }
+
+  @Test
+  @DisplayName("R-07: a complete heating split of a recorded calculation is accepted")
+  void heatingSplitComplete() {
+    assertThat(storeHeatingSplit(true, "62.5", "NHN")).isOne();
+  }
+
+  @Test
+  @DisplayName("R-07: a heating split that the columns would round is refused, not stored rounded")
+  void heatingSplitNotRounded() {
+    HeatingCostSplit split =
+        HeatingCostSplit.of(
+            propertyId,
+            2025,
+            Money.of("1000.123456789012"),
+            Money.ZERO,
+            BigDecimal.valueOf(70),
+            AllocationMethod.AGT);
+    assertThatThrownBy(() -> StoredHeatingSplit.of(split))
+        .isInstanceOf(IllegalArgumentException.class)
+        .hasMessageContaining("1000.123456789012");
   }
 
   @Test

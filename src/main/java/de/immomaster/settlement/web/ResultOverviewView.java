@@ -1,7 +1,6 @@
 package de.immomaster.settlement.web;
 
 import de.immomaster.common.Money;
-import de.immomaster.costs.CostService;
 import de.immomaster.costs.HeatingCostSplit;
 import de.immomaster.lease.LeaseDetails;
 import de.immomaster.lease.LeasePartySummary;
@@ -15,6 +14,7 @@ import de.immomaster.masterdata.RentalUnitSummary;
 import de.immomaster.settlement.PartyResult;
 import de.immomaster.settlement.SettlementOverview;
 import de.immomaster.settlement.SettlementPeriodSummary;
+import de.immomaster.settlement.SettlementResultService;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.Collection;
@@ -35,17 +35,17 @@ class ResultOverviewView {
 
   private static final Money TOLERANCE = Money.of("0.001");
 
-  private final CostService costs;
+  private final SettlementResultService results;
   private final LeaseService leases;
   private final PersonService persons;
   private final RentalUnitService rentalUnits;
 
   ResultOverviewView(
-      CostService costs,
+      SettlementResultService results,
       LeaseService leases,
       PersonService persons,
       RentalUnitService rentalUnits) {
-    this.costs = costs;
+    this.results = results;
     this.leases = leases;
     this.persons = persons;
     this.rentalUnits = rentalUnits;
@@ -73,7 +73,8 @@ class ResultOverviewView {
             new Control("Belegung lückenlos", true),
             new Control("WVZ-Werte vollständig", true));
     HeatingCostSplit heating =
-        costs.heatingCostSplit(period.propertyId(), period.year()).orElse(null);
+        // the split of the calculation, not today's heating settings (R-07, F-46)
+        results.heatingCostSplit(period.id()).orElse(null);
     String heatingLabel = null;
     String heatingAmount = null;
     if (heating != null) {
