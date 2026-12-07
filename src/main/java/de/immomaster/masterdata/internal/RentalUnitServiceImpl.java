@@ -85,7 +85,7 @@ class RentalUnitServiceImpl implements RentalUnitService {
     if (query == null || query.isBlank() || limit <= 0) {
       return List.of();
     }
-    String pattern = "%" + PersonServiceImpl.escapeLike(query.strip()) + "%";
+    String pattern = LikePatterns.containing(query.strip());
     return withBlocks(units.searchByCode(pattern, Limit.of(Math.min(limit, MAX_SEARCH_RESULTS))));
   }
 

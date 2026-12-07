@@ -1,6 +1,7 @@
 package de.immomaster.masterdata;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.model;
@@ -75,9 +76,7 @@ class HeaderLookupIntegrationTests {
 
     assertThat(found)
         .extracting(RentalUnitSummary::code, RentalUnitSummary::propertyId)
-        .containsExactlyInAnyOrder(
-            org.assertj.core.groups.Tuple.tuple("QXH_EG_L", solingen),
-            org.assertj.core.groups.Tuple.tuple("qxh_eg_l", wuppertal));
+        .containsExactlyInAnyOrder(tuple("QXH_EG_L", solingen), tuple("qxh_eg_l", wuppertal));
     assertThat(units.searchByCode("OG1", 10))
         .extracting(RentalUnitSummary::code)
         .contains("QXH_OG1_R")
@@ -116,8 +115,8 @@ class HeaderLookupIntegrationTests {
     assertThat(properties)
         .extracting("id", "label")
         .contains(
-            org.assertj.core.groups.Tuple.tuple(solingen, "Kopfzeilenstraße 31, Solingen"),
-            org.assertj.core.groups.Tuple.tuple(wuppertal, "Kopfzeilenweg 2, Wuppertal"));
+            tuple(solingen, "Kopfzeilenstraße 31, Solingen"),
+            tuple(wuppertal, "Kopfzeilenweg 2, Wuppertal"));
     assertThat(properties).extracting("id").doesNotContain(inactive);
   }
 
@@ -127,6 +126,23 @@ class HeaderLookupIntegrationTests {
     mvc.perform(get("/properties/" + solingen).with(user("x").roles("CLERK")))
         .andExpect(status().isOk())
         .andExpect(model().attribute("layoutPropertyId", solingen));
+  }
+
+  @Test
+  @DisplayName("3.5: on an inactive property's page the selector still shows that property")
+  @SuppressWarnings("unchecked")
+  void showsInactiveCurrentProperty() throws Exception {
+    List<Object> properties =
+        (List<Object>)
+            mvc.perform(get("/properties/" + inactive).with(user("x").roles("CLERK")))
+                .andExpect(status().isOk())
+                .andExpect(model().attribute("layoutPropertyId", inactive))
+                .andReturn()
+                .getModelAndView()
+                .getModel()
+                .get("layoutProperties");
+
+    assertThat(properties).extracting("id").contains(inactive, solingen);
   }
 
   @Test
