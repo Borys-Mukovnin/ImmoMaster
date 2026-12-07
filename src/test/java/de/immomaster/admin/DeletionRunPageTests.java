@@ -135,7 +135,10 @@ class DeletionRunPageTests {
 
     detect("Geprüft: 1 Person ist fällig.");
 
-    assertThat(page("")).contains("Guthaben 12,50", "/ledger/leases/" + lease);
+    assertThat(page(""))
+        .contains("Guthaben 12,50", "/ledger/leases/" + lease)
+        .contains(
+            "Ein Guthaben blockiert die Löschung nicht; bitte vor dem Bestätigen prüfen, ob es erstattet wurde.");
   }
 
   @Test

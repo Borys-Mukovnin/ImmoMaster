@@ -29,8 +29,9 @@ import org.springframework.stereotype.Component;
  * <p>A person is due if <b>all</b> their leases have ended, were settled and have no open
  * settlement period, nothing is owed on any of them, and the retention period has passed since the
  * latest of all lease ends and settlement releases. A remaining credit does not block, because the
- * ledger can't book refunds (decision notes of {@code 2026-12-03-admin-may-use-ledger.md}); the
- * proposal list shows it.
+ * ledger can't book refunds in R1 ({@code
+ * docs/decisions/2026-12-04-admin-deletion-credit-does-not-block.md}); the proposal list shows it
+ * and asks to check the refund.
  *
  * <p>The end of the lease counts, not the day a person left it. So a co-tenant who moved out of a
  * lease that others continue is not due until that lease has ended and is settled (E-11:
