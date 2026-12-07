@@ -3,8 +3,9 @@
 - **Status:** proposed
 - **Type:** spec
 - **Date:** 2026-12-07
-- **Deciders:** Rawand (lease lead) recommends it, see #271. Open: Borys (ledger lead), Krischan (settlement lead) and the
-  customer (Auftraggeber), because Release 1 delivers less than the spec asks (4.6.6).
+- **Deciders:** Rawand (lease lead) recommends it, see #271. Open: Borys (ledger lead) and Krischan (settlement lead).
+  This is a school project in which the team is also the customer (Auftraggeber), so their agreement also covers the
+  consent that 4.6.6 asks for when Release 1 delivers less.
 - **Spec refs:** F-11, NF-14, E-02, R-10, 4.6.6
 
 ## Context
@@ -23,7 +24,7 @@ that must match the 2025 reference values.
 
 ## Consequences
 - A fourth prepayment type needs a program change and a migration in Release 1.
-- F-11 and NF-14 are only partly met at acceptance. This needs the customer's consent through a change request, and the
-  Pflichtenheft has to be updated (4.6.6). Until then this file stays "proposed".
+- F-11 and NF-14 are only partly met at acceptance. #271 serves as the change request of 4.6.6; the project
+  documentation should note the change to the Pflichtenheft. Until the leads agree, this file stays "proposed".
 - The other parts of NF-14 (cost types, allocation keys, text blocks) are not covered by this decision.
 - The Release 2 catalog changes three modules, so it may need an architecture change proposal.
