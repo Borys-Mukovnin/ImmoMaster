@@ -114,6 +114,12 @@
       <groupId>org.springframework.modulith</groupId>
       <artifactId>spring-modulith-starter-jdbc</artifactId>
     </dependency>
+    <!-- The starter has it at runtime only. Compile scope for typed reads of the event publication
+         registry (settlement; docs/decisions/2026-12-07-settlement-pending-resets-from-event-registry.md) -->
+    <dependency>
+      <groupId>org.springframework.modulith</groupId>
+      <artifactId>spring-modulith-events-core</artifactId>
+    </dependency>
     <dependency>
       <groupId>org.springframework.modulith</groupId>
       <artifactId>spring-modulith-runtime</artifactId>
