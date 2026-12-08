@@ -74,11 +74,19 @@ class CsvImportController {
       model.addAttribute("result", result);
     } catch (BusinessException e) {
       model.addAttribute("error", e.getMessage());
-    } catch (OptimisticLockingFailureException | DataIntegrityViolationException e) {
+    } catch (OptimisticLockingFailureException e) {
       model.addAttribute(
           "error",
           "Daten wurden während der Prüfung von jemand anderem geändert. Bitte die Dateien erneut"
               + " prüfen.");
+    } catch (DataIntegrityViolationException e) {
+      // a value the row checks let through but the database rejects; the cause may hold personal
+      // data, so it is neither shown nor logged
+      model.addAttribute(
+          "error",
+          "Die Prüfung konnte nicht abgeschlossen werden, weil die Datenbank einen Wert abgelehnt hat"
+              + " (z. B. einen zu langen Text oder zu großen Betrag). Es wurde nichts importiert."
+              + " Bitte die Dateien prüfen und erneut hochladen.");
     }
     return VIEW;
   }

@@ -72,6 +72,27 @@ class CsvImportPageTests {
   }
 
   @Test
+  @DisplayName("F-83: the dry run shows new, updated and unchanged records before the import")
+  void showsChanges() throws Exception {
+    mvc.perform(
+            multipart("/admin/import/check")
+                .file(file("properties", "liegenschaften.csv", PROPERTIES))
+                .file(file("rentalUnits", "einheiten.csv", UNITS))
+                .with(ADMIN)
+                .with(csrf()))
+        .andExpect(status().isOk())
+        .andExpect(
+            content()
+                .string(
+                    allOf(
+                        containsString(">neu</th>"),
+                        containsString(">geändert</th>"),
+                        containsString(">unverändert</th>"),
+                        containsString("mit den Werten der Dateien überschrieben"),
+                        containsString(">Importieren</button>"))));
+  }
+
+  @Test
   @DisplayName("T-27: missing living area in row 5 of einheiten.csv is shown, no import offered")
   void missingLivingArea() throws Exception {
     String units = UNITS + "IMP-PG;IMPPG4;Wohnung;DG;\n";

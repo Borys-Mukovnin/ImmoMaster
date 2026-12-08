@@ -169,6 +169,7 @@ public class CsvImportService {
     }
     List<ImportError> errors = new ArrayList<>();
     Map<String, Integer> rows = new LinkedHashMap<>();
+    Map<String, CsvImportResult.Changes> changes = new LinkedHashMap<>();
     List<String> warnings = new ArrayList<>();
 
     ImportFiles master = files.masterData();
@@ -177,6 +178,7 @@ public class CsvImportService {
       plan = masterData.check(master);
       errors.addAll(plan.errors);
       plan.countRows(rows, master);
+      plan.countChanges(changes, master);
       if (plan.errors.isEmpty()) {
         // also in the dry run: the lease rules need the units and persons of the upload
         masterData.write(plan);
@@ -197,8 +199,12 @@ public class CsvImportService {
       LeaseCheck check = new LeaseCheck(errors, plan, masterDataWritten);
       check.read(files);
       rows.put(CsvFile.LEASES.fileName(), check.leaseRows);
+      // the import never updates a lease: an existing lease number is an error
+      changes.put(CsvFile.LEASES.fileName(), new CsvImportResult.Changes(check.leaseRows, 0, 0));
       if (files.conditions() != null) {
         rows.put(CsvFile.CONDITIONS.fileName(), check.conditionRows);
+        changes.put(
+            CsvFile.CONDITIONS.fileName(), new CsvImportResult.Changes(check.conditionRows, 0, 0));
       }
       if (masterDataWritten) {
         check.importLeases(warnings);
@@ -212,7 +218,7 @@ public class CsvImportService {
 
     List<ImportError> sorted = new ArrayList<>(errors);
     sorted.sort(MasterDataImportService.ORDER);
-    return new CsvImportResult(sorted, rows, warnings, importing && sorted.isEmpty());
+    return new CsvImportResult(sorted, rows, changes, warnings, importing && sorted.isEmpty());
   }
 
   /** A lease of {@code vertraege.csv} with its condition periods. */
@@ -256,8 +262,14 @@ public class CsvImportService {
     }
   }
 
-  /** A rental unit a code may refer to. */
-  private record UnitRef(String property, Long id) {}
+  /**
+   * A rental unit a code may refer to.
+   *
+   * @param propertyKey the property's identity: {@code id:<id>} if stored, else {@code code:<code>}
+   * @param property the property's name, for messages
+   * @param id the unit's ID; null while the unit is only in the unwritten upload
+   */
+  private record UnitRef(String propertyKey, String property, Long id) {}
 
   /** Reads and checks the lease files, then imports the leases through lease's API. */
   private final class LeaseCheck {
@@ -271,12 +283,14 @@ public class CsvImportService {
     private Map<String, List<UnitRef>> unitIndex;
     private final Map<String, Optional<Long>> personIds = new HashMap<>();
     private final Set<String> uploadedPersons;
+    private final Set<String> uploadedProperties;
 
     LeaseCheck(List<ImportError> errors, Plan plan, boolean masterDataWritten) {
       this.errors = errors;
       this.plan = plan;
       this.masterDataWritten = masterDataWritten;
       this.uploadedPersons = plan == null ? Set.of() : plan.personNumbers();
+      this.uploadedProperties = plan == null ? Set.of() : plan.propertyCodes();
     }
 
     void read(UploadedFiles files) {
@@ -376,6 +390,20 @@ public class CsvImportService {
     }
 
     private void readUnits(RowCheck c, LeaseRow lease) {
+      // optional: the property of the unit codes, for codes like W1 that many properties use
+      String propertyCode = c.text("liegenschaft_kuerzel");
+      String propertyKey = null;
+      if (propertyCode != null) {
+        propertyKey = propertyKey(propertyCode);
+        if (propertyKey == null) {
+          c.error(
+              "liegenschaft_kuerzel",
+              "Die Liegenschaft „"
+                  + propertyCode
+                  + "“ gibt es weder in liegenschaften.csv noch im Bestand.");
+          return;
+        }
+      }
       String cell = c.text("einheiten");
       if (cell == null) {
         c.error("einheiten", "Pflichtfeld");
@@ -410,7 +438,7 @@ public class CsvImportService {
           c.error("einheiten", "Die Einheit „" + code + "“ ist doppelt angegeben.");
           return;
         }
-        UnitRef unit = unit(c, code);
+        UnitRef unit = unit(c, code, propertyCode, propertyKey);
         if (unit == null) {
           return;
         }
@@ -419,9 +447,25 @@ public class CsvImportService {
       }
     }
 
-    /** The unit of a code, or null after reporting why there is none or more than one. */
-    private UnitRef unit(RowCheck c, String code) {
+    /**
+     * The unit of a code, within the given property if there is one, or null after reporting why
+     * there is none or more than one.
+     */
+    private UnitRef unit(RowCheck c, String code, String propertyCode, String propertyKey) {
       List<UnitRef> candidates = units().getOrDefault(key(code), List.of());
+      if (propertyKey != null) {
+        candidates = candidates.stream().filter(u -> u.propertyKey().equals(propertyKey)).toList();
+        if (candidates.isEmpty()) {
+          c.error(
+              "einheiten",
+              "Die Einheit „"
+                  + code
+                  + "“ gibt es in der Liegenschaft „"
+                  + propertyCode
+                  + "“ weder in einheiten.csv noch im Bestand.");
+          return null;
+        }
+      }
       if (candidates.isEmpty()) {
         c.error(
             "einheiten",
@@ -431,17 +475,31 @@ public class CsvImportService {
       if (candidates.size() > 1) {
         // a list, not a set: two different properties may share a name
         List<String> names = candidates.stream().map(UnitRef::property).sorted().toList();
-        // vertraege.csv has no property column (decision 2026-12-04-admin-csv-import-leases)
         c.error(
             "einheiten",
             "Das Kürzel „"
                 + code
                 + "“ ist nicht eindeutig, es gibt die Einheit in mehreren Liegenschaften ("
                 + String.join(", ", names)
-                + "). Bitte die Einheiten mit eindeutigen Kürzeln anlegen.");
+                + "). Bitte die Liegenschaft in der Spalte liegenschaft_kuerzel angeben.");
         return null;
       }
       return candidates.get(0);
+    }
+
+    /**
+     * The key of a property in the unit index ({@code id:} if stored, {@code code:} if only in the
+     * unwritten upload), or null if there is no such property.
+     */
+    private String propertyKey(String propertyCode) {
+      Optional<PropertySummary> stored = properties.findByCode(propertyCode);
+      if (stored.isPresent()) {
+        return "id:" + stored.get().id();
+      }
+      if (!masterDataWritten && uploadedProperties.contains(key(propertyCode))) {
+        return "code:" + key(propertyCode);
+      }
+      return null;
     }
 
     /** All rental units by code (lower case), from the database and, if not written, the upload. */
@@ -471,7 +529,9 @@ public class CsvImportService {
     private void add(
         String code, String propertyKey, String property, Long id, Map<String, Set<String>> known) {
       if (known.computeIfAbsent(key(code), k -> new HashSet<>()).add(propertyKey)) {
-        unitIndex.computeIfAbsent(key(code), k -> new ArrayList<>()).add(new UnitRef(property, id));
+        unitIndex
+            .computeIfAbsent(key(code), k -> new ArrayList<>())
+            .add(new UnitRef(propertyKey, property, id));
       }
     }
 
@@ -567,6 +627,11 @@ public class CsvImportService {
           c.error(
               "zusatzmiete",
               "Ungültiger Betrag „" + codeAndAmount[1].strip() + "“ bei „" + code + "“.");
+          return;
+        }
+        if (tooLarge(amount)) {
+          c.error(
+              "zusatzmiete", tooLargeMessage(codeAndAmount[1].strip()) + " (bei „" + code + "“)");
           return;
         }
         if (lease != null && !lease.unitIds.containsKey(key(code)) && lease.valid) {
@@ -685,11 +750,26 @@ public class CsvImportService {
       c.error(
           column,
           "Ungültiger Betrag „" + value + "“: bitte mit Dezimalkomma angeben, z. B. 512,50.");
+    } else if (tooLarge(amount)) {
+      c.error(column, tooLargeMessage(value));
+      return null;
     }
     return amount;
   }
 
   private static final Pattern AMOUNT = Pattern.compile("-?\\d+(,\\d{1,2})?");
+
+  /** The largest amount a {@code NUMERIC(14,2)} column holds. */
+  private static final BigDecimal MAX_AMOUNT = new BigDecimal("999999999999.99");
+
+  /** True if the amount would not fit the database column; it would fail only on flush. */
+  private static boolean tooLarge(Money amount) {
+    return amount.abs().amount().compareTo(MAX_AMOUNT) > 0;
+  }
+
+  private static String tooLargeMessage(String value) {
+    return "Der Betrag „" + value + "“ ist zu groß: höchstens 999999999999,99.";
+  }
 
   private static Money parseMoney(String value) {
     String amount = value.endsWith("€") ? value.substring(0, value.length() - 1).strip() : value;

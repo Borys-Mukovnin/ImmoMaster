@@ -522,12 +522,25 @@ public class MasterDataImportService {
     final List<UnitEntry> units = new ArrayList<>();
     final List<Entry<PersonData>> persons = new ArrayList<>();
 
-    /** The unit codes of {@code einheiten.csv} with their property code, as given. */
+    /**
+     * The unit codes of {@code einheiten.csv} with their property code, as given; rows without
+     * either code are left out (they are errors already).
+     */
     List<String[]> unitKeys() {
       return units.stream()
+          .filter(u -> u.propertyCode() != null)
           .filter(u -> u.entry().data() != null && u.entry().data().code() != null)
           .map(u -> new String[] {u.propertyCode(), u.entry().data().code()})
           .toList();
+    }
+
+    /** The property codes of {@code liegenschaften.csv}, lower case. */
+    Set<String> propertyCodes() {
+      Set<String> codes = new HashSet<>();
+      properties.stream()
+          .filter(p -> p.data() != null && p.data().code() != null)
+          .forEach(p -> codes.add(key(p.data().code())));
+      return codes;
     }
 
     /** The person numbers of {@code personen.csv}, lower case. */
@@ -550,6 +563,27 @@ public class MasterDataImportService {
       if (files.persons() != null) {
         counts.put(CsvFile.PERSONS.fileName(), persons.size());
       }
+    }
+
+    /** New, updated and unchanged records per file name, for the files that were given. */
+    void countChanges(Map<String, CsvImportResult.Changes> counts, ImportFiles files) {
+      if (files.properties() != null) {
+        counts.put(CsvFile.PROPERTIES.fileName(), changes(properties));
+      }
+      if (files.rentalUnits() != null) {
+        counts.put(
+            CsvFile.RENTAL_UNITS.fileName(),
+            changes(units.stream().<Entry<?>>map(UnitEntry::entry).toList()));
+      }
+      if (files.persons() != null) {
+        counts.put(CsvFile.PERSONS.fileName(), changes(persons));
+      }
+    }
+
+    private static CsvImportResult.Changes changes(List<? extends Entry<?>> entries) {
+      int created = (int) entries.stream().filter(Entry::isNew).count();
+      int updated = (int) entries.stream().filter(e -> !e.isNew() && e.changed()).count();
+      return new CsvImportResult.Changes(created, updated, entries.size() - created - updated);
     }
 
     ImportReport report(boolean imported) {

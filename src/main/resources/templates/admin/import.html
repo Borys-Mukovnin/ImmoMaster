@@ -19,14 +19,24 @@
       <h2 id="result-heading" class="h5" th:text="${result.imported} ? 'Ergebnis des Imports' : 'Ergebnis der Prüfung'">Ergebnis der Prüfung</h2>
       <table class="table app-table w-auto">
         <caption class="visually-hidden">Datensätze je Datei</caption>
-        <thead><tr><th scope="col">Datei</th><th scope="col" class="text-end">Datensätze</th></tr></thead>
+        <thead><tr>
+          <th scope="col">Datei</th><th scope="col" class="text-end">Datensätze</th>
+          <th scope="col" class="text-end">neu</th><th scope="col" class="text-end">geändert</th>
+          <th scope="col" class="text-end">unverändert</th>
+        </tr></thead>
         <tbody>
-        <tr th:each="entry : ${result.rows}">
+        <tr th:each="entry : ${result.rows}" th:with="c=${result.changes[entry.key]}">
           <td th:text="${entry.key}">vertraege.csv</td>
           <td class="text-end" th:text="${entry.value}">12</td>
+          <td class="text-end" th:text="${c?.created}">10</td>
+          <td class="text-end" th:text="${c?.updated}">2</td>
+          <td class="text-end" th:text="${c?.unchanged}">0</td>
         </tr>
         </tbody>
       </table>
+      <p class="small text-body-secondary" th:if="${result.valid and not result.imported}">
+        Bestehende Liegenschaften, Einheiten und Personen werden mit den Werten der Dateien überschrieben
+        (Spalte „geändert“). Leere Zellen behalten den gespeicherten Wert.</p>
 
       <th:block th:unless="${result.valid}">
         <p class="alert alert-danger" role="alert"

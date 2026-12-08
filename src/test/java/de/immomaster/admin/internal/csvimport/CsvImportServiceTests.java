@@ -265,7 +265,7 @@ class CsvImportServiceTests {
         .containsExactly(
             "vertraege.csv, Zeile 2, einheiten: Das Kürzel „IMPW1“ ist nicht eindeutig, es gibt die"
                 + " Einheit in mehreren Liegenschaften (Haus Birkenweg, Haus Lindenweg). Bitte die"
-                + " Einheiten mit eindeutigen Kürzeln anlegen.");
+                + " Liegenschaft in der Spalte liegenschaft_kuerzel angeben.");
   }
 
   @Test
@@ -281,7 +281,119 @@ class CsvImportServiceTests {
         .containsExactly(
             "vertraege.csv, Zeile 2, einheiten: Das Kürzel „IMPW1“ ist nicht eindeutig, es gibt die"
                 + " Einheit in mehreren Liegenschaften (Haus Lindenweg, Haus Lindenweg). Bitte die"
-                + " Einheiten mit eindeutigen Kürzeln anlegen.");
+                + " Liegenschaft in der Spalte liegenschaft_kuerzel angeben.");
+  }
+
+  static final String LEASE_HEADER_WITH_PROPERTY =
+      "vertragsnr;vertragsart;beginn;ende;kuendigungsfrist_monate;parteien;einheiten;"
+          + "liegenschaft_kuerzel\n";
+  static final String SECOND_PROPERTY =
+      PROPERTIES + "IMP-BW;Haus Birkenweg;Birkenweg 7;42651;Solingen\n";
+
+  @Test
+  @DisplayName("F-83: liegenschaft_kuerzel in vertraege.csv resolves a code used by two properties")
+  void propertyColumnResolvesAmbiguousCode() {
+    String units = UNITS + "IMP-BW;IMPW1;Wohnung;EG;70,0\n";
+    String leases =
+        LEASE_HEADER_WITH_PROPERTY
+            + "IMP-V1;Wohnraum;01.01.2024;;3;IMP-P1|IMP-P2;IMPW1:1;imp-bw\n"
+            + "IMP-V2;Garage;01.03.2024;;1;IMP-P3;IMPG1;\n";
+    UploadedFiles files =
+        new UploadedFiles(
+            csv(SECOND_PROPERTY), csv(units), csv(PERSONS), csv(leases), csv(CONDITIONS));
+
+    assertThat(texts(service.dryRun(files))).isEmpty();
+    assertThat(texts(service.importFiles(files, "admin1"))).isEmpty();
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT p.code FROM lease_unit lu JOIN lease l ON l.id = lu.lease_id"
+                    + " JOIN rental_unit u ON u.id = lu.rental_unit_id"
+                    + " JOIN property p ON p.id = u.property_id WHERE l.lease_number = 'IMP-V1'",
+                String.class))
+        .isEqualTo("IMP-BW");
+  }
+
+  @Test
+  @DisplayName("F-83: an unknown liegenschaft_kuerzel or a unit outside that property is reported")
+  void propertyColumnErrors() {
+    String leases =
+        LEASE_HEADER_WITH_PROPERTY
+            + "IMP-V1;Wohnraum;01.01.2024;;3;IMP-P1|IMP-P2;IMPW1:1;IMP-XX\n"
+            + "IMP-V2;Garage;01.03.2024;;1;IMP-P3;IMPG1;\n";
+
+    assertThat(texts(service.dryRun(files(leases, CONDITIONS))))
+        .containsExactly(
+            "vertraege.csv, Zeile 2, liegenschaft_kuerzel: Die Liegenschaft „IMP-XX“ gibt es weder"
+                + " in liegenschaften.csv noch im Bestand.");
+    UploadedFiles otherProperty =
+        new UploadedFiles(
+            csv(SECOND_PROPERTY),
+            csv(UNITS),
+            csv(PERSONS),
+            csv(leases.replace("IMP-XX", "IMP-BW")),
+            csv(CONDITIONS));
+    assertThat(texts(service.dryRun(otherProperty)))
+        .containsExactly(
+            "vertraege.csv, Zeile 2, einheiten: Die Einheit „IMPW1“ gibt es in der Liegenschaft"
+                + " „IMP-BW“ weder in einheiten.csv noch im Bestand.");
+  }
+
+  @Test
+  @DisplayName(
+      "F-83: a unit row without liegenschaft_kuerzel is reported, the dry run doesn't crash")
+  void unitRowWithoutProperty() {
+    String units = UNITS + ";IMPW9;Wohnung;DG;40,0\n";
+
+    CsvImportResult result =
+        service.dryRun(
+            new UploadedFiles(
+                csv(PROPERTIES), csv(units), csv(PERSONS), csv(LEASES), csv(CONDITIONS)));
+
+    assertThat(texts(result))
+        .containsExactly("einheiten.csv, Zeile 5, liegenschaft_kuerzel: Pflichtfeld");
+  }
+
+  @Test
+  @DisplayName("F-83: the import counts new, updated and unchanged records per file")
+  void countsChanges() {
+    service.importFiles(
+        new UploadedFiles(csv(PROPERTIES), csv(UNITS), csv(PERSONS), null, null), "admin1");
+    String persons =
+        PERSONS.replace("IMP-P3;Herr;Paul;Garagner", "IMP-P3;Herr;Paul;Garagenmann")
+            + "IMP-P4;Frau;Ida;Neumann\n";
+
+    // importFiles again, not dryRun: the dry run's own transaction would wait for the rows the
+    // test transaction has written but not committed
+    CsvImportResult result =
+        service.importFiles(
+            new UploadedFiles(
+                csv(PROPERTIES), csv(UNITS), csv(persons), csv(LEASES), csv(CONDITIONS)),
+            "admin1");
+
+    assertThat(texts(result)).isEmpty();
+    assertThat(result.changes())
+        .containsExactly(
+            Map.entry("liegenschaften.csv", new CsvImportResult.Changes(0, 0, 1)),
+            Map.entry("einheiten.csv", new CsvImportResult.Changes(0, 0, 3)),
+            Map.entry("personen.csv", new CsvImportResult.Changes(1, 1, 2)),
+            Map.entry("vertraege.csv", new CsvImportResult.Changes(2, 0, 0)),
+            Map.entry("konditionen.csv", new CsvImportResult.Changes(3, 0, 0)));
+  }
+
+  @Test
+  @DisplayName("F-83: an amount too large for the database is a row and column error")
+  void amountTooLarge() {
+    String conditions =
+        CONDITION_HEADER
+            + "IMP-V1;01.01.2024;2;1234567890123;;180,00;;\n"
+            + "IMP-V2;01.03.2024;1;50,00;IMPG1:1234567890123,00;10,00;;\n";
+
+    assertThat(texts(service.dryRun(files(LEASES, conditions))))
+        .containsExactly(
+            "konditionen.csv, Zeile 2, kaltmiete: Der Betrag „1234567890123“ ist zu groß:"
+                + " höchstens 999999999999,99.",
+            "konditionen.csv, Zeile 3, zusatzmiete: Der Betrag „1234567890123,00“ ist zu groß:"
+                + " höchstens 999999999999,99. (bei „IMPG1“)");
   }
 
   @Test

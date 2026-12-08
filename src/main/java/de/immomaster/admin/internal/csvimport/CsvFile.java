@@ -56,7 +56,9 @@ enum CsvFile {
           "ende",
           "kuendigungsfrist_monate",
           "parteien",
-          "einheiten")),
+          "einheiten",
+          // not in spec 5.1: names the property of ambiguous unit codes (decision 2026-12-04)
+          "liegenschaft_kuerzel")),
   CONDITIONS(
       "konditionen.csv",
       List.of("vertragsnr", "gueltig_ab", "personen_haushalt", "kaltmiete"),
