@@ -4,7 +4,12 @@ Property management web application (Hausverwaltung): properties, units, tenants
 operating-cost settlement with PDF letters, reports and alerts. Project of team FA_24_1 (LF12).
 Spec: [Pflichtenheft v1.0](docs/spec/Pflichtenheft_ImmoMaster_v1.0.pdf) ([chapter index](docs/spec/00-INDEX.md)).
 
-**Status:** setup phase. The Maven project is created in bootstrap task B-1 ([docs/process/bootstrap.md](docs/process/bootstrap.md)).
+**Status:** Release 1 is implemented; acceptance is on 11.12.2026
+([test and acceptance protocol](docs/abnahme/abnahmeprotokoll.pdf), incl. known limitations).
+
+Handover documents (German): [user guide](docs/anleitung/kurzanleitung.pdf) ·
+[operations manual](docs/betrieb/betriebshandbuch.md) ·
+[database documentation](docs/datenbank/datenbankdokumentation.md).
 
 ## Stack
 
@@ -82,13 +87,14 @@ work in your own worktree inside that module, open a small PR, squash-merge once
 
 ```
 docs/spec/            Pflichtenheft (PDF + generated markdown chapters)
+docs/abnahme/ anleitung/ betrieb/ datenbank/   handover documents
 docs/architecture/    boundaries, modules
 docs/decisions/       spec interpretations & module decisions
 docs/process/         workflow, coordination, bootstrap
 .claude/              shared Claude Code skills & subagents
 .github/              issue/PR templates, CI, CODEOWNERS
 scripts/              split-spec.mjs, new-migration.sh, check-migrations.sh, setup-github.sh
-src/                  (after B-1) Spring Boot application, one package per module
+src/                  Spring Boot application, one package per module
 ```
 
 ## Updating the spec
