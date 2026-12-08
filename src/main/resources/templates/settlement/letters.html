@@ -55,7 +55,7 @@
   </th:block>
 
   <div class="d-flex flex-wrap gap-2 mt-3">
-    <a class="btn btn-outline-primary" th:href="@{/settlements/{id}/release(id=${period.id})}">‹ Zurück</a>
+    <a class="btn btn-outline-primary" th:href="@{/settlements/{id}/release(id=${period.id})}"><span class="icon icon-chevron-left" aria-hidden="true"></span> Zurück</a>
     <a class="btn btn-outline-primary" th:if="${anyLetter}"
        th:href="@{/settlements/{id}/letters.zip(id=${period.id})}">Alle Schreiben (ZIP)</a>
     <form method="post" class="ms-auto" th:action="@{/settlements/{id}/letters(id=${period.id})}"

@@ -54,7 +54,7 @@ class SettlementDeadlineAlertIntegrationTests {
         .singleElement()
         .satisfies(alert -> {
           assertThat(alert.title()).isEqualTo("Unvollständige Abrechnungsdaten 2025");
-          assertThat(alert.linkText()).isEqualTo("Zur Vorprüfung ›");
+          assertThat(alert.linkText()).isEqualTo("Zur Vorprüfung");
           assertThat(alert.message()).contains("Gradtagtabelle");
         });
   }

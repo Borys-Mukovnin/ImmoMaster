@@ -84,7 +84,7 @@ class SettlementAlertSourcesTest {
                       + " 31.12.2026. Status: OFFEN.");
           assertThat(alert.propertyId()).isEqualTo(1L);
           assertThat(alert.link()).isEqualTo("/settlements");
-          assertThat(alert.linkText()).isEqualTo("Abrechnung starten ›");
+          assertThat(alert.linkText()).isEqualTo("Abrechnung starten");
         });
   }
 
@@ -119,13 +119,9 @@ class SettlementAlertSourcesTest {
         .extracting(Alert::level, Alert::title, Alert::linkText)
         .containsExactly(
             tuple(
-                AlertLevel.CRITICAL,
-                "Abrechnungsfrist abgelaufen am 31.12.2026",
-                "Zur Abrechnung ›"),
+                AlertLevel.CRITICAL, "Abrechnungsfrist abgelaufen am 31.12.2026", "Zur Abrechnung"),
             tuple(
-                AlertLevel.WARNING,
-                "Abrechnungsfrist endet am 31.12.2026",
-                "Abrechnung starten ›"));
+                AlertLevel.WARNING, "Abrechnungsfrist endet am 31.12.2026", "Abrechnung starten"));
     assertThat(alerts.getFirst().message())
         .isEqualTo(
             "Musterstraße 1: Betriebskostenabrechnung 2025 – Frist nach § 556 Abs. 3 BGB endete"
@@ -161,7 +157,7 @@ class SettlementAlertSourcesTest {
                   "Die Vorprüfung der Betriebskostenabrechnung 2025 meldet 2 Fehler, z. B."
                       + " „Verbrauchswert fehlt für W_1“.");
           assertThat(alert.link()).isEqualTo("/settlements");
-          assertThat(alert.linkText()).isEqualTo("Zur Vorprüfung ›");
+          assertThat(alert.linkText()).isEqualTo("Zur Vorprüfung");
         });
   }
 

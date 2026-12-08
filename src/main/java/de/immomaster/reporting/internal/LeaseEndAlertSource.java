@@ -57,6 +57,6 @@ class LeaseEndAlertSource implements AlertSource {
         message,
         lease.propertyId(),
         "/leases/" + lease.leaseId(),
-        "Zum Vertrag ›");
+        "Zum Vertrag");
   }
 }

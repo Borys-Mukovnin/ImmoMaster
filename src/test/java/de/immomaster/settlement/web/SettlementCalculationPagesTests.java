@@ -209,7 +209,7 @@ class SettlementCalculationPagesTests {
                         containsString(">Kostenanteil</th>"),
                         containsString(">Vorauszahlung</th>"),
                         containsString(">Ergebnis</th>"),
-                        containsString("‹ Zurück"),
+                        containsString("Zurück"),
                         containsString(
                             "href=\"/settlements/" + id + "/report.pdf\">Prüfbericht (PDF)"),
                         containsString("2.411,12 €"),
@@ -251,7 +251,7 @@ class SettlementCalculationPagesTests {
                         containsString("verletzt:"),
                         containsString("Neu berechnen"),
                         containsString("Prüfbericht (PDF)"),
-                        containsString("Weiter zur Freigabe ›"))));
+                        containsString("Weiter zur Freigabe"))));
   }
 
   @Test

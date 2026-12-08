@@ -150,14 +150,14 @@ class ArrearsController {
     return Arrays.stream(Sort.values())
         .map(s -> {
           boolean nextAscending = s == active ? !ascending : s.ascendingByDefault();
-          String marker = s != active ? "" : ascending ? " ▲" : " ▼";
-          return new SortLink(s.param(), nextAscending ? "asc" : "desc", marker);
+          String aria = s != active ? null : ascending ? "ascending" : "descending";
+          return new SortLink(s.param(), nextAscending ? "asc" : "desc", aria);
         })
         .collect(Collectors.toMap(SortLink::sort, link -> link));
   }
 
-  /** A column header link; {@code marker} shows the active sort and its direction. */
-  record SortLink(String sort, String dir, String marker) {}
+  /** A column header link; {@code aria} marks the active sort and its direction. */
+  record SortLink(String sort, String dir, String aria) {}
 
   private Scope scope(Long propertyId) {
     if (propertyId == null) {

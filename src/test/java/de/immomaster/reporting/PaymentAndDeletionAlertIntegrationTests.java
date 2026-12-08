@@ -59,7 +59,7 @@ class PaymentAndDeletionAlertIntegrationTests {
                     + " Vertrag.",
                 null,
                 "/ledger/payments/open",
-                "Klärungsliste ›"));
+                "Klärungsliste"));
   }
 
   @Test
@@ -98,13 +98,13 @@ class PaymentAndDeletionAlertIntegrationTests {
                 "Fällige Löschungen",
                 "Löschvorschlag vom 01.03.2026 mit 3 Datensätzen wartet auf Bestätigung.",
                 "/admin/deletions",
-                "Zum Löschlauf ›"),
+                "Zum Löschlauf"),
             tuple(
                 AlertLevel.INFO,
                 "Fällige Löschungen",
                 "Löschvorschlag vom 05.03.2026 mit 1 Datensatz wartet auf Bestätigung.",
                 "/admin/deletions",
-                "Zum Löschlauf ›"));
+                "Zum Löschlauf"));
   }
 
   @Test

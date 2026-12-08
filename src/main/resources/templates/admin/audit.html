@@ -70,10 +70,10 @@
 
     <nav class="d-flex gap-3 align-items-center" th:if="${result.pageCount() > 1}" aria-label="Seiten">
       <a th:if="${result.page > 0}"
-         th:href="@{/admin/audit(from=${filter.from},to=${filter.to},user=${filter.userId},action=${filter.action},page=${result.page - 1})}">← Neuere</a>
+         th:href="@{/admin/audit(from=${filter.from},to=${filter.to},user=${filter.userId},action=${filter.action},page=${result.page - 1})}"><span class="icon icon-chevron-left" aria-hidden="true"></span> Neuere</a>
       <span th:text="|Seite ${result.page + 1} von ${result.pageCount()} (${result.total} ${result.total == 1 ? 'Eintrag' : 'Einträge'})|"></span>
       <a th:if="${result.page + 1 < result.pageCount()}"
-         th:href="@{/admin/audit(from=${filter.from},to=${filter.to},user=${filter.userId},action=${filter.action},page=${result.page + 1})}">Ältere →</a>
+         th:href="@{/admin/audit(from=${filter.from},to=${filter.to},user=${filter.userId},action=${filter.action},page=${result.page + 1})}">Ältere <span class="icon icon-chevron-right" aria-hidden="true"></span></a>
     </nav>
   </th:block>
 </th:block>

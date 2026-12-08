@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="de" xmlns:th="http://www.thymeleaf.org"
       xmlns:sec="http://www.thymeleaf.org/extras/spring-security"
-      th:replace="~{layout/main :: page(${'Salden ' + property.name}, 'ledger', ~{::crumbs}, ~{ledger/parts :: style}, ~{::content})}">
+      th:replace="~{layout/main :: page(${'Salden ' + property.name}, 'ledger', ~{::crumbs}, ~{}, ~{::content})}">
 <body>
 <th:block th:fragment="crumbs">
   <li class="breadcrumb-item"><a th:href="@{/ledger}">Mietkonten</a></li>
@@ -35,7 +35,7 @@
     <thead><tr>
       <th scope="col" th:each="c : ${columns}" th:classappend="${c.amount} ? 'text-end'" th:attr="aria-sort=${c.aria}"><a
           th:href="@{/ledger/properties/{id}(id=${property.id},referenceDate=${referenceDate},state=${state},q=${q},sort=${c.sort},dir=${c.dir})}"
-          th:text="${c.label + c.mark}">Mietpartei</a></th>
+          th:text="${c.label}">Mietpartei</a></th>
       <th scope="col">Status</th>
     </tr></thead>
     <tbody>

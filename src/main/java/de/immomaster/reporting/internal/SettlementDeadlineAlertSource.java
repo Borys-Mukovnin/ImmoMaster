@@ -83,9 +83,7 @@ class SettlementDeadlineAlertSource implements AlertSource {
         message,
         deadline.propertyId(),
         LINK,
-        deadline.status() == SettlementStatus.CALCULATED
-            ? "Zur Abrechnung ›"
-            : "Abrechnung starten ›");
+        deadline.status() == SettlementStatus.CALCULATED ? "Zur Abrechnung" : "Abrechnung starten");
   }
 
   /** German status as in figure 7 ("Status: OFFEN"). */

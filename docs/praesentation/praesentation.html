@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<!-- Presentation in the ImmoMaster design (docs/design/pages.md): light only.
+     PDF: open in Chrome and print with "background graphics", or headless with print-to-pdf. -->
+<html lang="de" data-bs-theme="light">
+<head>
+<meta charset="UTF-8">
+<title>ImmoMaster – Präsentation</title>
+<link rel="stylesheet" href="../../src/main/resources/static/css/fonts.css">
+<link rel="stylesheet" href="../../src/main/resources/static/css/tokens.css">
+<link rel="stylesheet" href="praesentation.css">
+</head>
+<body>
+<section class="slide title">
+<p class="eyebrow">Team FA_24_1 · LF12 · Abnahme 11.12.2026</p>
+<h1 class="huge">ImmoMaster</h1>
+<p class="lead">Die Web-Anwendung für die Hausverwaltung: von der Liegenschaft bis zur Betriebskostenabrechnung.</p>
+<p class="muted">Borys · Krischan · Lukas · Rawand</p>
+</section>
+<section class="slide ">
+<p class="eyebrow">Ausgangslage</p><h1>Excel stößt an seine Grenzen</h1><p class="lead">Eine Arbeitsmappe je Liegenschaft, 18 Tabellenblätter beim Referenzobjekt.</p><div class="grid g3"><div class="card"><h2>Widersprüchliche Daten</h2><p>Vertragsdaten stehen doppelt und weichen voneinander ab.</p></div><div class="card"><h2>Keine Belegungsprüfung</h2><p>Lücken und Doppelbelegungen fallen nicht auf.</p></div><div class="card"><h2>Fehleranfällige Schreiben</h2><p>Falscher Betreff, fehlende CO2-Positionen.</p></div><div class="card"><h2>Formelfehler</h2><p>#BEZUG! und #DIV/0! in den Auswertungen.</p></div><div class="card"><h2>Zahlungen von Hand</h2><p>Eingänge werden manuell gegen die Miete geprüft.</p></div><div class="card"><h2>Kein Zugriffsschutz</h2><p>Keine Rollen, kein Mehrbenutzerbetrieb.</p></div></div>
+</section>
+<section class="slide ">
+<p class="eyebrow">Lösung</p><h1>Release 1 auf einen Blick</h1><div class="grid g3"><div class="card"><h2>Stammdaten</h2><p>Liegenschaften, Einheiten und Personen, jede Information einmal.</p></div><div class="card"><h2>Mietverträge</h2><p>Assistent in vier Schritten, Überschneidungsprüfung, Konditionen ab Datum.</p></div><div class="card"><h2>Mietkonten</h2><p>Sollstellung, Zahlungen, Verrechnungsreihenfolge, Salden.</p></div><div class="card"><h2>Betriebskosten</h2><p>Belege, Heizung, Verbrauch und Umlageschlüssel.</p></div><div class="card"><h2>Abrechnung</h2><p>Berechnung, Kontrollsummen, Freigabe und PDF-Schreiben.</p></div><div class="card"><h2>Auswertung und Verwaltung</h2><p>Dashboard, Hinweise, Berichte, Rollen, Audit, Löschlauf.</p></div></div>
+</section>
+<section class="slide ">
+<p class="eyebrow">Beweis</p><h1>Ergebnisse wie in der Excel-Referenz 2025</h1><div class="grid g4"><div class="card"><span class="muted">Umlagefähige Kosten</span><span class="value">11.294,96 €</span><span class="muted">Gesamtabrechnung 2025</span></div><div class="card"><span class="muted">Vorauszahlungen</span><span class="value">14.560,00 €</span><span class="muted">im Abrechnungsjahr</span></div><div class="card"><span class="muted">Saldo</span><span class="value">3.265,04 €</span><span class="muted">Guthaben der Mieter</span></div><div class="card"><span class="muted">Warmmiete je Monat</span><span class="value">4.160 €</span><span class="muted">Stichtag 31.12.2025</span></div></div><p class="muted">Referenzobjekt: 6 Wohnungen mit 387 m², 6 Stellplätze, 2 Garagen, 1 Speicherraum.</p>
+</section>
+<section class="slide ">
+<p class="eyebrow">Oberfläche</p><h1>Dashboard</h1><img class="shot" src="img/dashboard.png" alt="Dashboard mit Kennzahlen und Hinweisen">
+</section>
+<section class="slide ">
+<p class="eyebrow">Oberfläche</p><h1>Mietvertrag anlegen</h1><img class="shot" src="img/vertrag.png" alt="Assistent zum Anlegen eines Mietvertrags">
+</section>
+<section class="slide ">
+<p class="eyebrow">Oberfläche</p><h1>Mietkonto</h1><img class="shot" src="img/mietkonto.png" alt="Mietkonto mit Buchungen und Saldo">
+</section>
+<section class="slide ">
+<p class="eyebrow">Live-Demo</p><h1>Fünf Pflichtszenarien</h1><table>
+<tr><th>Nr.</th><th>Szenario</th><th>Erwartung</th></tr>
+<tr><td>T-09</td><td>Gesamtabrechnung 2025</td><td>Saldo 3.265,04 €</td></tr>
+<tr><td>T-13</td><td>Abrechnungsschreiben</td><td>vollständig, inklusive CO2-Positionen</td></tr>
+<tr><td>T-15</td><td>Garage doppelt vermieten</td><td>wird abgewiesen</td></tr>
+<tr><td>T-20</td><td>Teilzahlung 600 €</td><td>Vorauszahlung zuerst, Rückstand 50 €</td></tr>
+<tr><td>T-26</td><td>Geschäftsführung will ändern</td><td>HTTP 403, IBAN maskiert</td></tr>
+</table>
+</section>
+<section class="slide ">
+<p class="eyebrow">Technik</p><h1>Ein Monolith mit klaren Modulgrenzen</h1><p class="lead">Spring Modulith prüft die Abhängigkeiten in jedem Build.</p><div class="grid g2"><div class="card"><h2>Anwendung</h2><p>Java 21, Spring Boot 4, Thymeleaf, Bootstrap 5.3</p></div><div class="card"><h2>Daten</h2><p>PostgreSQL 17, Flyway, Hibernate mit Envers</p></div><div class="card"><h2>Betrieb</h2><p>Docker Compose, Caddy mit HTTPS, GitHub Actions</p></div><div class="card"><h2>Module</h2><p>common, masterdata, lease, ledger, costs, settlement, reporting, document, admin</p></div></div>
+</section>
+<section class="slide ">
+<p class="eyebrow">Qualität und Sicherheit</p><h1>Geprüft statt behauptet</h1><div class="grid g2"><div class="card"><h2>Automatische Tests</h2><p>Tests zu den Abnahmeszenarien, Testabdeckung als Build-Bedingung.</p></div><div class="card"><h2>Geld ohne Rundungsfehler</h2><p>Nur BigDecimal; gerundet wird erst bei Ausgabe und Buchung.</p></div><div class="card"><h2>Zugriffsschutz</h2><p>Rollen, BCrypt, CSRF, Sperre nach 5 Fehlversuchen.</p></div><div class="card"><h2>Datenschutz</h2><p>IBAN verschlüsselt und maskiert, Audit-Log, Löschlauf.</p></div></div>
+</section>
+<section class="slide ">
+<p class="eyebrow">Team</p><h1>Wer hat was gebaut</h1><div class="grid g4"><div class="card"><h2>Borys</h2><p>Mietkonten, Berichte, Architektur</p></div><div class="card"><h2>Krischan</h2><p>Betriebskosten, Abrechnung</p></div><div class="card"><h2>Lukas</h2><p>Stammdaten, Dokumente, Import</p></div><div class="card"><h2>Rawand</h2><p>Mietverträge, Administration</p></div></div>
+</section>
+<section class="slide title">
+<p class="eyebrow">ImmoMaster</p><h1 class="huge">Fragen?</h1><p class="lead">Vielen Dank.</p>
+</section>
+</body>
+</html>

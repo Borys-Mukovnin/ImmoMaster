@@ -1,38 +1,39 @@
 <!DOCTYPE html>
-<html lang="de" xmlns:th="http://www.thymeleaf.org">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Zahlung zuordnen – ImmoMaster</title>
-  <style th:replace="~{ledger/payment-parts :: style}"></style>
-</head>
+<html lang="de" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layout/main :: page('Zahlung zuordnen', 'ledger', ~{::crumbs}, ~{}, ~{::content})}">
 <body>
-<p class="crumbs">Mietkonten › <a th:href="@{/ledger/payments/open}">Offene Zahlungen</a> › Zuordnen</p>
-<h1>Zahlung zuordnen</h1>
-<th:block th:replace="~{ledger/payment-parts :: messages}"></th:block>
+<th:block th:fragment="crumbs">
+  <li class="breadcrumb-item"><a th:href="@{/ledger}">Mietkonten</a></li>
+  <li class="breadcrumb-item"><a th:href="@{/ledger/payments/open}">Offene Zahlungen</a></li>
+  <li class="breadcrumb-item active" aria-current="page">Zuordnen</li>
+</th:block>
+<th:block th:fragment="content">
+  <div th:replace="~{layout/fragments :: pageHeader('Zahlung zuordnen', null, ~{})}"></div>
+  <th:block th:replace="~{ledger/payment-parts :: messages}"></th:block>
 
-<section class="panel">
-  <h2>Zahlung</h2>
-  <dl>
-    <dt>Datum</dt><dd th:text="${#temporals.format(payment.paymentDate, 'dd.MM.yyyy')}">06.10.2025</dd>
-    <dt>Betrag</dt><dd th:text="${payment.amount.format()}">600,00 €</dd>
-    <dt>IBAN des Zahlers</dt><dd th:text="${payment.payerIban} ?: '–'">–</dd>
-    <dt>Verwendungszweck</dt><dd th:text="${payment.remittanceInfo} ?: '–'">–</dd>
-    <dt>Zahlungsbestimmung</dt>
-    <dd th:text="${payment.designation != null} ? ${types.get(payment.designation)} : 'keine (Tilgungsreihenfolge)'">–</dd>
-  </dl>
-</section>
+  <section class="panel">
+    <h2>Zahlung</h2>
+    <dl class="facts">
+      <dt>Datum</dt><dd th:text="${#temporals.format(payment.paymentDate, 'dd.MM.yyyy')}">06.10.2025</dd>
+      <dt>Betrag</dt><dd th:text="${payment.amount.format()}">600,00 €</dd>
+      <dt>IBAN des Zahlers</dt><dd th:text="${payment.payerIban} ?: '–'">–</dd>
+      <dt>Verwendungszweck</dt><dd th:text="${payment.remittanceInfo} ?: '–'">–</dd>
+      <dt>Zahlungsbestimmung</dt>
+      <dd th:text="${payment.designation != null} ? ${types.get(payment.designation)} : 'keine (Tilgungsreihenfolge)'">–</dd>
+    </dl>
+  </section>
 
-<form class="payment" method="post" th:action="@{/ledger/payments/{id}/assign(id=${payment.id})}">
-  <input type="hidden" name="version" th:value="${payment.version}">
-  <section th:replace="~{ledger/payment-parts :: lease(false)}"></section>
-  <section th:replace="~{ledger/payment-parts :: preview}"></section>
-  <div class="actions">
-    <button type="submit">Vorschau aktualisieren</button>
-    <button type="submit" class="primary" name="save" value="true">Zuordnen</button>
-    <a th:href="@{/ledger/payments/open}">Abbrechen</a>
-  </div>
-</form>
-<script th:replace="~{ledger/payment-parts :: once}"></script>
+  <form class="payment" method="post" th:action="@{/ledger/payments/{id}/assign(id=${payment.id})}">
+    <input type="hidden" name="version" th:value="${payment.version}">
+    <section th:replace="~{ledger/payment-parts :: lease(false)}"></section>
+    <section th:replace="~{ledger/payment-parts :: preview}"></section>
+    <div class="actions">
+      <button type="submit" class="btn btn-outline-secondary">Vorschau aktualisieren</button>
+      <button type="submit" class="btn btn-primary" name="save" value="true">Zuordnen</button>
+      <a class="btn btn-link" th:href="@{/ledger/payments/open}">Abbrechen</a>
+    </div>
+  </form>
+  <script th:replace="~{ledger/payment-parts :: once}"></script>
+</th:block>
 </body>
 </html>

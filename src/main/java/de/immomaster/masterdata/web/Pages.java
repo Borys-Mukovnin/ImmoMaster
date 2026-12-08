@@ -42,7 +42,7 @@ final class Pages {
   record Option(String value, String label) {}
 
   /** A column heading with its sort link. */
-  record SortColumn(String label, String sort, String dir, String aria, String mark) {}
+  record SortColumn(String label, String sort, String dir, String aria) {}
 
   /** Whether the user may change master data (3.3.1). */
   static boolean mayEdit(HttpServletRequest request) {
@@ -55,11 +55,11 @@ final class Pages {
     return Arrays.stream(all)
         .map(c -> {
           if (c != active) {
-            return new SortColumn(label.apply(c), param.apply(c), "asc", null, "");
+            return new SortColumn(label.apply(c), param.apply(c), "asc", null);
           }
           return ascending
-              ? new SortColumn(label.apply(c), param.apply(c), "desc", "ascending", " ▲")
-              : new SortColumn(label.apply(c), param.apply(c), "asc", "descending", " ▼");
+              ? new SortColumn(label.apply(c), param.apply(c), "desc", "ascending")
+              : new SortColumn(label.apply(c), param.apply(c), "asc", "descending");
         })
         .toList();
   }

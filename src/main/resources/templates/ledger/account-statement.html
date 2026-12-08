@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="de" xmlns:th="http://www.thymeleaf.org"
       xmlns:sec="http://www.thymeleaf.org/extras/spring-security"
-      th:replace="~{layout/main :: page(${'Mietkonto ' + title}, 'ledger', ~{::crumbs}, ~{ledger/parts :: style}, ~{::content})}">
+      th:replace="~{layout/main :: page(${'Mietkonto ' + title}, 'ledger', ~{::crumbs}, ~{}, ~{::content})}">
 <body>
 <th:block th:fragment="crumbs">
   <li class="breadcrumb-item"><a th:href="@{/ledger}">Mietkonten</a></li>

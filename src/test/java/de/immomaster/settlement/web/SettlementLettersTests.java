@@ -775,7 +775,7 @@ class SettlementLettersTests {
             content()
                 .string(
                     containsString(
-                        "href=\"/settlements/" + PERIOD + "/letters\">Weiter zu den Schreiben ›")));
+                        "href=\"/settlements/" + PERIOD + "/letters\">Weiter zu den Schreiben")));
   }
 
   private long version(long period) {

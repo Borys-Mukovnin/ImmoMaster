@@ -1,0 +1,5 @@
+Lato - Copyright (c) 2010-2014 by tyPoland Lukasz Dziedzic (http://www.typoland.com/),
+with Reserved Font Name "Lato".
+
+Licensed under the SIL Open Font License, Version 1.1: https://openfontlicense.org
+Files: latin and latin-ext subsets from https://gwfh.mranftl.com/fonts/lato (version v25).

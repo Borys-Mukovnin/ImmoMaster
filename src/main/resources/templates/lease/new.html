@@ -4,68 +4,7 @@
   the fields of the other steps travel as hidden inputs (LeaseWizardForm).
 */-->
 <html lang="de" xmlns:th="http://www.thymeleaf.org"
-      th:replace="~{layout/main :: page('Mietvertrag anlegen', 'leases', ~{::crumbs}, ~{::head}, ~{::content})}">
-<head>
-<th:block th:fragment="head">
-<style>
-  .wizard-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; }
-  .wizard-steps { display: grid; grid-template-columns: repeat(4, 1fr); gap: .5rem; list-style: none;
-                  padding: 0; margin: 1rem 0; }
-  .wizard-steps button, .wizard-steps span { display: flex; align-items: center; gap: .5rem; width: 100%;
-                  padding: .6rem 1rem; border: 1px solid #c9d3df; border-radius: 2rem; background: #fff;
-                  color: #1d3b5c; text-align: left; }
-  .wizard-steps .current { background: #1f5c99; border-color: #1f5c99; color: #fff; font-weight: 600; }
-  .wizard-steps .later { color: #5f6b78; }
-  .wizard-steps .num { display: inline-flex; justify-content: center; align-items: center; width: 1.6rem;
-                  height: 1.6rem; border-radius: 50%; background: #e9eef4; color: #1d3b5c; font-size: .85rem; }
-  .wizard-steps .current .num { background: #fff; }
-  .wizard-layout { display: grid; grid-template-columns: minmax(0, 2.2fr) minmax(16rem, 1fr); gap: 1rem;
-                   align-items: start; }
-  .wizard-layout.single { grid-template-columns: minmax(0, 1fr); }
-  .wizard-card, .wizard-panel { border: 1px solid #d7dee6; border-radius: .4rem; background: #fff; padding: 1.25rem; }
-  .wizard-panel + .wizard-panel { margin-top: 1rem; }
-  .wizard-panel h2, .wizard-card h2 { font-size: 1.05rem; font-weight: 600; }
-  .wizard-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem 1.25rem; }
-  .wizard-grid .wide { grid-column: 1 / -1; }
-  .wizard-tiles { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; }
-  .wizard-tiles label { display: block; border: 1px solid #c9d3df; border-radius: .3rem; padding: .5rem .75rem;
-                        cursor: pointer; }
-  .wizard-tiles input { position: absolute; opacity: 0; }
-  .wizard-tiles input:checked + span { font-weight: 600; }
-  .wizard-tiles label:has(input:checked) { border-color: #1f5c99; background: #eef4fb; }
-  .wizard-tiles label:has(input:focus-visible) { outline: 3px solid #1f5c99; outline-offset: 2px; }
-  .wizard-tiles small { display: block; color: #5f6b78; }
-  .wizard-buttons { display: flex; justify-content: space-between; align-items: center; border-top: 1px solid #d7dee6;
-                    margin-top: 1.25rem; padding-top: 1rem; }
-  .wizard-buttons div { display: flex; gap: .5rem; }
-  .wizard-row { display: grid; grid-template-columns: minmax(0, 3fr) minmax(5rem, 1fr) auto; gap: .5rem;
-                align-items: end; margin-bottom: .5rem; }
-  .wizard-hint { color: #5f6b78; font-size: .85rem; margin: .25rem 0 0; }
-  .timeline { position: relative; height: 3.6rem; background: #f3f5f8; margin: .5rem 0 .25rem; }
-  .timeline .bar { position: absolute; top: .3rem; height: 1.4rem; background: #1f5c99; color: #fff;
-                   font-size: .75rem; padding: .15rem .35rem; overflow: hidden; white-space: nowrap; }
-  .timeline .planned { top: 2rem; background: transparent; color: #1f5c99; border: 2px dashed #1f5c99; }
-  .timeline .planned.conflict { color: #b3261e; border-color: #b3261e; }
-  .timeline-axis { position: relative; height: 1.2rem; font-size: .75rem; color: #5f6b78; }
-  .timeline-axis span { position: absolute; transform: translateX(-50%); }
-  .timeline-axis span:first-child { transform: none; left: 0; }
-  .timeline-axis span:last-child { transform: none; right: 0; }
-  .free-units { list-style: none; padding: 0; margin: 0; }
-  .free-units li { display: flex; justify-content: space-between; align-items: center; padding: .5rem;
-                   border-bottom: 1px solid #e3e8ee; }
-  .free-units small { display: block; color: #5f6b78; }
-  .link-button { background: none; border: 0; padding: 0; color: #1f5c99; text-decoration: underline; }
-  .default-action { position: absolute; left: -10000px; width: 1px; height: 1px; overflow: hidden; }
-  .summary dl { display: grid; grid-template-columns: 14rem 1fr; gap: .35rem 1rem; }
-  .summary dt { font-weight: 600; }
-  .summary dd { margin: 0; }
-  .summary .total { font-weight: 600; }
-  @media (max-width: 900px) {
-    .wizard-layout, .wizard-grid, .wizard-steps { grid-template-columns: 1fr; }
-  }
-</style>
-</th:block>
-</head>
+      th:replace="~{layout/main :: page('Mietvertrag anlegen', 'leases', ~{::crumbs}, ~{}, ~{::content})}">
 <body>
 <th:block th:fragment="crumbs">
   <li class="breadcrumb-item"><a th:href="@{/leases}">Mietverträge</a></li>
@@ -198,7 +137,7 @@
               <div th:replace="~{layout/fragments :: fieldError(|units[${it.index}].share|)}"></div>
             </th:block>
             <div th:replace="~{layout/fragments :: fieldError('units')}"></div>
-            <button type="submit" name="action" value="addUnit" class="link-button">+ weitere Einheit (z. B. Garage)</button>
+            <button type="submit" name="action" value="addUnit" class="link-button"><span class="icon icon-plus" aria-hidden="true"></span> weitere Einheit (z. B. Garage)</button>
             <p class="wizard-hint">Anteil 1 = ganze Einheit, z. B. 0,5 für eine halbe Garage.</p>
           </div>
 
@@ -376,9 +315,9 @@
         <a th:href="@{/leases}">Abbrechen</a>
         <div>
           <button type="submit" name="action" value="back" class="btn btn-outline-primary"
-                  th:disabled="*{step == 1}">‹ Zurück</button>
+                  th:disabled="*{step == 1}"><span class="icon icon-chevron-left" aria-hidden="true"></span> Zurück</button>
           <button th:if="*{step lt 4}" type="submit" name="action" value="next" class="btn btn-primary"
-                  th:text="|Weiter: ${stepNames[form.step]} ›|">Weiter: Mietparteien ›</button>
+                  ><span th:text="|Weiter: ${stepNames[form.step]}|">Weiter: Mietparteien</span> <span class="icon icon-chevron-right" aria-hidden="true"></span></button>
           <button th:if="*{step == 4}" type="submit" name="action" value="create" class="btn btn-primary">Mietvertrag anlegen</button>
         </div>
       </div>

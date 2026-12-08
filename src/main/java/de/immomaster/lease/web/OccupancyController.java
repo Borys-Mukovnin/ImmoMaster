@@ -202,7 +202,7 @@ class OccupancyController {
   }
 
   /** One column heading of the list; a column that cannot be sorted has {@code sort == null}. */
-  record Column(String label, String sort, String dir, String aria, String mark, boolean end) {}
+  record Column(String label, String sort, String dir, String aria, boolean end) {}
 
   /**
    * The headings in display order, each with its sort link; the active column links to the other
@@ -223,15 +223,15 @@ class OccupancyController {
   private static Column sortable(
       String label, Sort column, Sort active, boolean ascending, boolean end) {
     if (column != active) {
-      return new Column(label, column.param(), "asc", null, "", end);
+      return new Column(label, column.param(), "asc", null, end);
     }
     return ascending
-        ? new Column(label, column.param(), "desc", "ascending", " ▲", end)
-        : new Column(label, column.param(), "asc", "descending", " ▼", end);
+        ? new Column(label, column.param(), "desc", "ascending", end)
+        : new Column(label, column.param(), "asc", "descending", end);
   }
 
   private static Column plain(String label) {
-    return new Column(label, null, null, null, "", false);
+    return new Column(label, null, null, null, false);
   }
 
   static String counts(List<UnitOccupancy> all) {

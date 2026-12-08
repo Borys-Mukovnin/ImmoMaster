@@ -105,7 +105,7 @@ final class PropertyBalancesView {
   }
 
   /** A column header; a click sorts by {@code sort} and {@code dir}. */
-  record Column(String label, boolean amount, String sort, String dir, String aria, String mark) {}
+  record Column(String label, boolean amount, String sort, String dir, String aria) {}
 
   /** A lease as the template shows it. */
   record Row(
@@ -148,8 +148,7 @@ final class PropertyBalancesView {
         .map(s -> {
           boolean next = s == active ? !ascending : s.ascending(null);
           String aria = s != active ? null : ascending ? "ascending" : "descending";
-          String mark = s != active ? "" : ascending ? " ▲" : " ▼";
-          return new Column(s.label, s.amount, s.param(), next ? "asc" : "desc", aria, mark);
+          return new Column(s.label, s.amount, s.param(), next ? "asc" : "desc", aria);
         })
         .toList();
   }

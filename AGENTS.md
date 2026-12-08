@@ -54,6 +54,7 @@ Docker must be running for tests (Testcontainers).
 AGENTS.md / CLAUDE.md       ← you are here
 docs/spec/                  Pflichtenheft split into chapters (generated, read-only) + the PDF
 docs/glossary.md            German spec term → English code name. Use these names, don't invent new ones
+docs/design/                binding UI/UX rules: foundations, components, pages
 docs/architecture/          overview.md (rules), modules.md (module cards, owners, F-IDs, dependencies)
 docs/architecture/decisions/  architecture decisions + change proposals (ACP); owner approval required
 docs/decisions/             spec interpretations & module-level decisions (lead approval)
@@ -120,6 +121,12 @@ Modules: `common`, `masterdata`, `lease`, `ledger`, `costs`, `settlement`, `repo
     library used only inside your module) do **not** need a proposal.
 13. **Do not change** `AGENTS.md`, `CLAUDE.md`, `docs/architecture/`, `docs/process/`, `.claude/`,
     `.github/`, `scripts/` or the generated `docs/spec/` files as a side effect of a feature.
+
+## UI and design (binding)
+
+Before you touch a template, CSS, JS or a slide, read [docs/design/README.md](docs/design/README.md) and follow
+it strictly: design tokens only, no `<style>` or `style=` in templates, shared layout, Lato 400/700, light and
+dark theme. `DesignRulesTests` enforces the core rules; never weaken it.
 
 ## Code conventions (short)
 

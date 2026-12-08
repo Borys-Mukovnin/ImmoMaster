@@ -1,0 +1,161 @@
+/* Maps the tokens onto Bootstrap 5.3 and sets the document typography. */
+:root,
+[data-bs-theme="light"],
+[data-bs-theme="dark"] {
+  --bs-body-font-family: var(--ui-font);
+  --bs-font-monospace: var(--ui-font-mono);
+  --bs-body-font-size: var(--ui-text-sm);
+  --bs-body-line-height: 1.43;
+  --bs-body-color: var(--ui-foreground);
+  --bs-body-bg: var(--ui-background);
+  --bs-emphasis-color: var(--ui-foreground);
+  --bs-secondary-color: var(--ui-muted-foreground);
+  --bs-secondary-bg: var(--ui-muted);
+  --bs-tertiary-bg: var(--ui-muted);
+  --bs-border-color: var(--ui-border);
+  --bs-border-radius: var(--ui-radius-control);
+  --bs-border-radius-sm: var(--ui-radius-control);
+  --bs-border-radius-lg: var(--ui-radius-card);
+  --bs-link-color: var(--ui-link);
+  --bs-link-color-rgb: 0, 109, 226;
+  --bs-link-hover-color: var(--ui-link);
+  --bs-link-hover-color-rgb: 0, 109, 226;
+  --bs-primary: var(--ui-brand);
+  --bs-primary-rgb: 0, 109, 226;
+}
+
+[data-bs-theme="dark"] {
+  --bs-link-color-rgb: 108, 176, 255;
+  --bs-link-hover-color-rgb: 108, 176, 255;
+}
+
+body {
+  -webkit-font-smoothing: antialiased;
+}
+
+a {
+  text-underline-offset: 0.2em;
+  text-decoration-thickness: 1px;
+}
+
+h1,
+h2,
+h3,
+h4,
+h5,
+h6 {
+  font-weight: 700;
+  text-wrap: balance;
+}
+
+h1,
+h2 {
+  letter-spacing: -0.01em;
+}
+
+h1 {
+  font-size: var(--ui-text-3xl);
+}
+
+h2,
+.h5 {
+  font-size: var(--ui-text-lg);
+}
+
+h3,
+.h6 {
+  font-size: var(--ui-text-base);
+}
+
+p {
+  text-wrap: pretty;
+}
+
+strong,
+b,
+.fw-semibold,
+.fw-bold {
+  font-weight: 700 !important;
+}
+
+.fw-medium,
+.fw-normal {
+  font-weight: 400 !important;
+}
+
+table,
+.num,
+.text-end {
+  font-variant-numeric: tabular-nums;
+}
+
+.text-body-secondary,
+.muted {
+  color: var(--ui-muted-foreground) !important;
+}
+
+/* One quiet focus ring for every control, keyboard only. */
+:focus-visible,
+.btn:focus-visible,
+.form-check-input:focus-visible,
+.nav-link:focus-visible {
+  outline: 2px solid var(--ui-focus);
+  outline-offset: 2px;
+  box-shadow: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition: none !important;
+    animation: none !important;
+  }
+}
+
+/* Responsive floor: boxes may shrink below their content, button rows and long words wrap. */
+.app-content,
+.app-content :is(section, .card, .card-body, fieldset, .page-header > *, .row > *),
+.wizard-layout > *,
+.wizard-grid > * {
+  min-width: 0;
+}
+
+.app-content .d-flex:is(.gap-2, .gap-3),
+.wizard-buttons,
+.wizard-buttons > div {
+  flex-wrap: wrap;
+  row-gap: var(--ui-space-2);
+}
+
+h1,
+h2,
+h3 {
+  overflow-wrap: break-word;
+  hyphens: auto;
+}
+
+/* Fields of one line start at the same height even if one label wraps (app.js sets the heights) */
+.row .form-label {
+  align-content: end;
+}
+
+/* Phones: filter fields fill their line evenly instead of keeping their own widths */
+@media (max-width: 35.99rem) {
+  .app-content form.row > .col-auto {
+    flex: 1 1 9rem;
+  }
+
+  .app-content form.row > .col-auto :is(.form-control, .form-select, .btn) {
+    width: 100%;
+  }
+}
+
+/* No visible scrollbars anywhere; scrolling by wheel, touch and keyboard stays. */
+* {
+  scrollbar-width: none;
+}
+
+::-webkit-scrollbar {
+  display: none;
+}

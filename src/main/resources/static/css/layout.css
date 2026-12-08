@@ -1,0 +1,490 @@
+/* App shell: dark rail, content sheet with header bar (KoalaUI App Shell). */
+.skip-link {
+  position: absolute;
+  left: -999px;
+  z-index: 30;
+  padding: var(--ui-space-2) var(--ui-space-4);
+  border-radius: var(--ui-radius-control);
+  background: var(--ui-popover);
+}
+
+.skip-link:focus {
+  top: var(--ui-space-2);
+  left: var(--ui-space-2);
+}
+
+.app-frame {
+  display: flex;
+  min-height: 100vh;
+  background: var(--ui-canvas);
+}
+
+.app-rail {
+  --ui-focus: var(--ui-canvas-strong);
+  position: sticky;
+  top: 0;
+  display: flex;
+  flex: 0 0 var(--ui-rail-width);
+  flex-direction: column;
+  gap: var(--ui-space-2);
+  height: 100vh;
+  padding: var(--ui-space-3) var(--ui-space-2);
+  overflow-y: auto;
+  color: var(--ui-canvas-foreground);
+}
+
+.app-brand {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-3);
+  padding: var(--ui-space-1) var(--ui-space-2);
+  color: var(--ui-canvas-strong);
+  font-size: var(--ui-text-base);
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.app-brand:hover {
+  color: var(--ui-canvas-strong);
+}
+
+.app-logo {
+  display: grid;
+  place-items: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  border-radius: var(--ui-radius-control);
+  background: var(--ui-brand);
+  color: var(--ui-brand-foreground);
+}
+
+.app-sidebar {
+  flex: 1;
+}
+
+.app-sidebar h2 {
+  margin: var(--ui-space-4) var(--ui-space-3) var(--ui-space-2);
+  font-size: var(--ui-text-xs);
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.app-sidebar ul {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.app-sidebar a {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-2);
+  min-height: var(--ui-control);
+  padding: 0 var(--ui-space-3);
+  border-radius: var(--ui-radius-control);
+  color: var(--ui-canvas-foreground);
+  text-decoration: none;
+}
+
+.app-sidebar a::before {
+  flex: 0 0 1rem;
+  height: 1rem;
+  background: currentColor;
+  content: "";
+  mask: center / contain no-repeat;
+}
+
+.app-sidebar a:hover {
+  background: var(--ui-canvas-accent);
+  color: var(--ui-canvas-strong);
+}
+
+.app-sidebar a.active {
+  background: var(--ui-canvas-accent);
+  color: var(--ui-canvas-strong);
+  font-weight: 700;
+}
+
+.app-sidebar a.active::after {
+  position: absolute;
+  top: 25%;
+  bottom: 25%;
+  left: calc(-1 * var(--ui-space-2));
+  width: 3px;
+  border-radius: 0 var(--ui-radius-full) var(--ui-radius-full) 0;
+  background: var(--ui-canvas-strong);
+  content: "";
+}
+
+.app-account {
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-1);
+  padding: var(--ui-space-2) var(--ui-space-1) 0;
+}
+
+.app-account form {
+  margin: 0;
+}
+
+.app-user {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--ui-space-3);
+  min-width: 0;
+  line-height: 1.2;
+}
+
+.app-user > span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.app-avatar {
+  display: grid;
+  flex: 0 0 2rem;
+  place-items: center;
+  height: 2rem;
+  border-radius: var(--ui-radius-full);
+  background: var(--ui-canvas-accent);
+  color: var(--ui-canvas-strong);
+  font-size: var(--ui-text-xs);
+  font-weight: 700;
+}
+
+.app-user-name,
+.app-user-role {
+  display: block;
+}
+
+.app-user-name {
+  color: var(--ui-canvas-strong);
+}
+
+.app-user-role {
+  font-size: var(--ui-text-xs);
+}
+
+.app-icon {
+  display: inline-grid;
+  place-items: center;
+  width: var(--ui-control-sm);
+  height: var(--ui-control-sm);
+  border: 0;
+  border-radius: var(--ui-radius-control);
+  background: none;
+  color: inherit;
+}
+
+.app-icon:hover {
+  background: var(--ui-canvas-accent);
+  color: var(--ui-canvas-strong);
+}
+
+.app-header .app-icon {
+  color: var(--ui-muted-foreground);
+}
+
+.app-header .app-icon:hover {
+  background: var(--ui-muted);
+  color: var(--ui-foreground);
+}
+
+.app-sheet {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  margin: var(--ui-space-2) var(--ui-space-2) var(--ui-space-2) 0;
+  border-radius: var(--ui-radius-sheet);
+  background: var(--ui-background);
+}
+
+.app-header {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: var(--ui-space-3);
+  min-height: var(--ui-header-height);
+  padding: 0 var(--ui-space-4);
+  border-bottom: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-sheet) var(--ui-radius-sheet) 0 0;
+  background: var(--ui-background);
+}
+
+.app-crumbs {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+}
+
+/* Theme button: the three icons lie on top of each other, the chosen one turns in. */
+.theme-toggle {
+  display: inline-grid;
+  flex: 0 0 var(--ui-control-sm);
+  place-items: center;
+  width: var(--ui-control-sm);
+  height: var(--ui-control-sm);
+  padding: 0;
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-control);
+  background: var(--ui-card);
+  color: var(--ui-foreground);
+  box-shadow: var(--ui-shadow-xs);
+}
+
+.theme-toggle:hover {
+  background: var(--ui-muted);
+}
+
+.theme-toggle .icon {
+  grid-area: 1 / 1;
+  opacity: 0;
+  transform: rotate(-90deg) scale(0.4);
+  transition: opacity 0.25s, transform 0.35s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+[data-theme-choice="system"] .theme-toggle .icon-monitor,
+[data-theme-choice="light"] .theme-toggle .icon-sun,
+[data-theme-choice="dark"] .theme-toggle .icon-moon {
+  opacity: 1;
+  transform: none;
+}
+
+.app-content {
+  scroll-margin-top: var(--ui-header-height);
+  flex: 1;
+  min-width: 0;
+  padding: var(--ui-space-6) var(--ui-space-8) var(--ui-space-12);
+}
+
+.app-content:focus {
+  outline: none;
+}
+
+.page-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--ui-space-4);
+  margin-bottom: var(--ui-space-6);
+}
+
+.page-header h1 {
+  margin: 0;
+  letter-spacing: -0.02em;
+}
+
+.page-subtitle {
+  margin: var(--ui-space-2) 0 0;
+  color: var(--ui-muted-foreground);
+}
+
+.page-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ui-space-2);
+}
+
+/* Desktop: the header toggle hides the rail. */
+.app-frame[data-rail="closed"] .app-rail {
+  display: none;
+}
+
+.app-frame[data-rail="closed"] .app-sheet {
+  margin-left: var(--ui-space-2);
+}
+
+/* Tablet and phone (below lg): a floating drawer over the dimmed page (KoalaUI sidebar). */
+@media (max-width: 63.99rem) {
+  .app-rail {
+    /* inside the drawer the rail colours become the surface colours of the theme */
+    --ui-canvas-foreground: var(--ui-muted-foreground);
+    --ui-canvas-strong: var(--ui-foreground);
+    --ui-canvas-accent: var(--ui-muted);
+    --ui-focus: var(--ui-muted-foreground);
+    position: fixed;
+    z-index: 20;
+    top: var(--ui-space-2);
+    bottom: var(--ui-space-2);
+    left: var(--ui-space-2);
+    display: none;
+    width: var(--ui-rail-width);
+    height: auto;
+    border: 1px solid var(--ui-border);
+    border-radius: var(--ui-radius-card);
+    background: var(--ui-popover);
+    box-shadow: var(--ui-shadow-lg);
+  }
+
+  .app-rail .app-brand {
+    margin: 0 calc(-1 * var(--ui-space-2));
+    padding: var(--ui-space-1) var(--ui-space-4) var(--ui-space-3);
+    border-bottom: 1px solid var(--ui-border);
+  }
+
+  .app-rail .app-account {
+    margin: 0 calc(-1 * var(--ui-space-2));
+    padding: var(--ui-space-3) var(--ui-space-3) 0;
+    border-top: 1px solid var(--ui-border);
+  }
+
+  .app-frame[data-rail="open"] .app-rail {
+    display: flex;
+    animation: app-drawer 0.2s ease-out;
+  }
+
+  .app-frame[data-rail="open"]::after {
+    position: fixed;
+    z-index: 19;
+    inset: 0;
+    background: var(--ui-scrim);
+    content: "";
+  }
+
+  .app-sheet {
+    margin-left: var(--ui-space-2);
+  }
+
+  .app-content {
+    padding: var(--ui-space-4);
+  }
+}
+
+@keyframes app-drawer {
+  from {
+    transform: translateX(-100%);
+  }
+}
+
+/* Phones: the header has no room for breadcrumbs, the page title says where you are. */
+@media (max-width: 39.99rem) {
+  .app-header {
+    gap: var(--ui-space-2);
+    padding: 0 var(--ui-space-2);
+  }
+
+  .app-crumbs {
+    visibility: hidden;
+  }
+}
+
+/* Standalone pages: login and error pages */
+.auth {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  min-height: 100vh;
+}
+
+.auth-main {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--ui-space-6);
+  padding: var(--ui-space-8) var(--ui-space-4);
+}
+
+.auth-box {
+  width: min(24rem, 100%);
+}
+
+.auth-box h1 {
+  margin-bottom: var(--ui-space-2);
+  font-size: var(--ui-text-2xl);
+  text-align: center;
+}
+
+.auth-lead {
+  margin-bottom: var(--ui-space-6);
+  color: var(--ui-muted-foreground);
+  text-align: center;
+}
+
+.auth-box .app-brand,
+.auth-box .app-brand:hover {
+  justify-content: center;
+  margin-bottom: var(--ui-space-6);
+  color: var(--ui-foreground);
+}
+
+.auth-aside {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: var(--ui-space-3);
+  margin: var(--ui-space-2);
+  padding: var(--ui-space-12);
+  border-radius: var(--ui-radius-sheet);
+  background: var(--ui-canvas);
+  color: var(--ui-canvas-foreground);
+}
+
+.auth-aside strong {
+  color: var(--ui-canvas-strong);
+  font-size: var(--ui-text-2xl);
+  text-wrap: balance;
+}
+
+.status-page {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 100vh;
+  padding: var(--ui-space-4);
+  text-align: center;
+}
+
+.status-page h1 {
+  max-width: 28rem;
+}
+
+.status-page p {
+  max-width: 32rem;
+  color: var(--ui-body);
+}
+
+.eyebrow {
+  margin-bottom: var(--ui-space-3);
+  color: var(--ui-muted-foreground);
+  font-size: var(--ui-text-xs);
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+@media (max-width: 63.99rem) {
+  .auth {
+    grid-template-columns: 1fr;
+  }
+
+  .auth-aside {
+    display: none;
+  }
+}
+
+@media print {
+  .app-rail,
+  .app-header {
+    display: none;
+  }
+
+  .app-frame {
+    display: block;
+    background: none;
+  }
+
+  .app-sheet {
+    margin: 0;
+  }
+}

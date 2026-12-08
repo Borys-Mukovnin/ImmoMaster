@@ -54,12 +54,25 @@
       : (${page ge pageCount} ? |Keine Einträge auf dieser Seite, ${total} insgesamt|
       : |Zeige ${page * pageSize + 1}–${total lt (page + 1) * pageSize ? total : (page + 1) * pageSize} von ${total}|)">Zeige 1–6 von 6</span>
   <span class="app-pagination-links" th:if="${pageCount gt 1 or page gt 0}">
-    <a rel="prev" th:if="${page gt 0}" th:href="${pageUrl + ((page lt pageCount ? page : pageCount) - 1)}">‹ Zurück</a>
+    <a rel="prev" th:if="${page gt 0}" th:href="${pageUrl + ((page lt pageCount ? page : pageCount) - 1)}"><span class="icon icon-chevron-left" aria-hidden="true"></span> Zurück</a>
     <span th:if="${page lt pageCount}" th:text="|Seite ${page + 1} von ${pageCount}|">Seite 1 von 2</span>
-    <a rel="next" th:if="${page + 1 lt pageCount}" th:href="${pageUrl + (page + 1)}">Weiter ›</a>
+    <a rel="next" th:if="${page + 1 lt pageCount}" th:href="${pageUrl + (page + 1)}">Weiter <span class="icon icon-chevron-right" aria-hidden="true"></span></a>
   </span>
   <span th:text="|${pageSize} je Seite|">25 je Seite</span>
 </nav>
+
+<!--/* Logo mark, used by the shell and the login page. */-->
+<span class="app-logo" aria-hidden="true" th:fragment="logo">
+  <span class="icon icon-home" aria-hidden="true"></span>
+</span>
+
+<!--/* One button that cycles System, Hell, Dunkel. The behaviour is in static/js/app.js. */-->
+<button type="button" class="theme-toggle" th:fragment="themeSwitch" data-theme-cycle
+        aria-label="Darstellung: System. Klicken zum Wechseln" title="Darstellung: System">
+  <span class="icon icon-monitor" aria-hidden="true"></span>
+  <span class="icon icon-sun" aria-hidden="true"></span>
+  <span class="icon icon-moon" aria-hidden="true"></span>
+</button>
 
 <!--/* Sidebar entry, only for layout/main.html. "navKey" comes from its parameters. */-->
 <ul>

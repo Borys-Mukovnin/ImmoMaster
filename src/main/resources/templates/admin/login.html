@@ -1,25 +1,42 @@
 <!DOCTYPE html>
-<html lang="de" xmlns:th="http://www.thymeleaf.org">
+<html lang="de" data-bs-theme="light" xmlns:th="http://www.thymeleaf.org">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Anmeldung – ImmoMaster</title>
-  <!-- Standalone on purpose: the login page must not depend on the shared layout (B-6 layout part). -->
-  <style>body{font-family:system-ui,sans-serif;background:#f4f6f9;margin:0;display:flex;min-height:100vh;align-items:center;justify-content:center}.box{background:#fff;padding:2rem;border-radius:8px;box-shadow:0 2px 8px rgba(0,0,0,.1);width:22rem}h1{font-size:1.4rem;color:#1f5f9e;margin-top:0}label{display:block;margin-top:1rem}input{width:100%;padding:.5rem;box-sizing:border-box;margin-top:.25rem}button{margin-top:1.5rem;width:100%;padding:.6rem;background:#1f5f9e;color:#fff;border:0;border-radius:4px;cursor:pointer}.msg{padding:.6rem;border-radius:4px;margin-bottom:1rem}.err{background:#fde8e8;color:#9b1c1c}.ok{background:#e6f4ea;color:#1e6b34}a{color:#1f5f9e}</style>
+  <link rel="stylesheet" th:href="@{/webjars/bootstrap/css/bootstrap.min.css}">
+  <link rel="stylesheet" th:href="@{/css/app.css}">
+  <script th:src="@{/js/app.js}"></script>
 </head>
 <body>
-<main class="box">
-  <h1>ImmoMaster</h1>
-  <div th:if="${param.error}" class="msg err" role="alert">Anmeldung fehlgeschlagen. Bitte Benutzername und Passwort prüfen. Nach 5 Fehlversuchen wird das Konto gesperrt; wenden Sie sich dann an die Administration.</div>
-  <div th:if="${param.logout}" class="msg ok" role="status">Sie wurden abgemeldet.</div>
-  <div th:if="${param.expired}" class="msg err" role="alert">Ihre Sitzung wurde beendet, weil Ihr Konto oder Ihr Passwort geändert wurde. Bitte melden Sie sich erneut an.</div>
-  <form th:action="@{/login}" method="post">
-    <label for="username">Benutzername</label>
-    <input id="username" name="username" type="text" autocomplete="username" required autofocus>
-    <label for="password">Passwort</label>
-    <input id="password" name="password" type="password" autocomplete="current-password" required>
-    <button type="submit">Anmelden</button>
-  </form>
-</main>
+<!-- Standalone on purpose: the login page must not depend on the shared layout. -->
+<div class="auth">
+  <main class="auth-main">
+    <div class="auth-box">
+      <p class="app-brand"><span th:replace="~{layout/fragments :: logo}"></span> ImmoMaster</p>
+      <h1>Willkommen zurück</h1>
+      <p class="auth-lead">Melden Sie sich mit Ihrem persönlichen Konto an.</p>
+      <div th:if="${param.error}" class="alert alert-danger" role="alert">Anmeldung fehlgeschlagen. Bitte Benutzername und Passwort prüfen. Nach 5 Fehlversuchen wird das Konto gesperrt; wenden Sie sich dann an die Administration.</div>
+      <div th:if="${param.logout}" class="alert alert-success" role="status">Sie wurden abgemeldet.</div>
+      <div th:if="${param.expired}" class="alert alert-danger" role="alert">Ihre Sitzung wurde beendet, weil Ihr Konto oder Ihr Passwort geändert wurde. Bitte melden Sie sich erneut an.</div>
+      <form th:action="@{/login}" method="post">
+        <div class="mb-3">
+          <label class="form-label" for="username">Benutzername</label>
+          <input class="form-control" id="username" name="username" type="text" autocomplete="username" required autofocus>
+        </div>
+        <div class="mb-4">
+          <label class="form-label" for="password">Passwort</label>
+          <input class="form-control" id="password" name="password" type="password" autocomplete="current-password" required>
+        </div>
+        <button type="submit" class="btn btn-primary w-100">Anmelden</button>
+      </form>
+    </div>
+    <button th:replace="~{layout/fragments :: themeSwitch}"></button>
+  </main>
+  <aside class="auth-aside">
+    <strong>Verwalten, buchen und abrechnen an einem Ort.</strong>
+    <span>Liegenschaften, Mietverträge, Mietkonten und Betriebskostenabrechnung.</span>
+  </aside>
+</div>
 </body>
 </html>

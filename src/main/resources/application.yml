@@ -24,6 +24,9 @@ spring:
     locations: classpath:db/migration
 
 server:
+  tomcat:
+    # Tomcat answers 500 to every request of a browser that lists more than 10 languages (Chrome does)
+    max-locale-count: 100
   servlet:
     session:
       # F-80: session timeout after 30 minutes of inactivity

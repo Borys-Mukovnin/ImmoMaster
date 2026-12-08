@@ -113,7 +113,7 @@
       <tbody>
       <tr th:each="p : ${postponed}">
         <td><a th:href="@{/persons/{id}(id=${p.personId})}" th:text="${p.name}">Mieter12</a></td>
-        <td style="white-space: pre-line" th:text="${p.reason}">Laufendes Gerichtsverfahren</td>
+        <td th:text="${p.reason}" class="pre-line">Laufendes Gerichtsverfahren</td>
         <td th:text="${date.format(p.followUpDate)}">01.06.2027</td>
         <td>
           <form method="post" th:action="@{/admin/deletions/postponements/{id}/end(id=${p.id})}"

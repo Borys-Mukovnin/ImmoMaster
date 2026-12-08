@@ -56,14 +56,14 @@ class ArrearsAlertSourceTest {
                 "Mietrückstand kritisch: Mietergemeinschaft2 (OG2_R) – 1.250,00 €",
                 "Warmmiete Januar und Februar 2026 offen (§ 543 Abs. 2 Nr. 3 BGB).",
                 "/ledger/leases/2",
-                "Zum Mietkonto ›"),
+                "Zum Mietkonto"),
             tuple(
                 AlertLevel.WARNING,
                 "ARREARS",
                 "Mietrückstand: Mieter4 (EG_R) – 700,00 €",
                 "Offen für Februar 2026, ältester Fälligkeitstag 04.02.2026 (Warmmiete 625,00 €).",
                 "/ledger/leases/4",
-                "Zum Mietkonto ›"));
+                "Zum Mietkonto"));
     assertThat(alerts).extracting(Alert::propertyId).containsOnly(7L);
   }
 

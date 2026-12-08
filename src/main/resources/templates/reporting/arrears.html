@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <!--/* Arrears list (F-61) inside the shared layout (3.5). */-->
 <html lang="de" xmlns:th="http://www.thymeleaf.org"
-      th:replace="~{layout/main :: page('Rückstände', 'reports', ~{::crumbs}, ~{reporting/parts :: style}, ~{::content})}">
+      th:replace="~{layout/main :: page('Rückstände', 'reports', ~{::crumbs}, ~{}, ~{::content})}">
 <body>
 <th:block th:fragment="crumbs">
   <li class="breadcrumb-item"><a th:href="@{/dashboard(propertyId=${propertyId},referenceDate=${referenceDate})}">Dashboard</a></li>
@@ -15,52 +15,53 @@
     <p class="page-subtitle"><span th:text="${scopeName}">Alle Liegenschaften</span>
       · Stichtag <span th:text="${referenceDateText}">28.02.2026</span></p>
   </div>
-  <form class="page-actions flex-wrap align-items-end" method="get" th:action="@{/reporting/arrears}">
-    <div class="col-auto"><label class="form-label small mb-0" for="propertyId">Liegenschaft</label>
-      <select class="form-select form-select-sm" id="propertyId" name="propertyId">
-        <option value="">Alle Liegenschaften</option>
-        <option th:each="p : ${properties}" th:value="${p.id}"
-                th:text="${p.active} ? ${p.name} : ${p.name} + ' (deaktiviert)'"
-                th:selected="${propertyId != null and propertyId == p.id}"></option>
-      </select></div>
-    <div class="col-auto"><label class="form-label small mb-0" for="level">Stufe</label>
-      <select class="form-select form-select-sm" id="level" name="level">
-        <option value="">Alle Stufen</option>
-        <option th:each="l : ${levels}" th:value="${l}" th:text="${l.label()}"
-                th:selected="${level == l}"></option>
-      </select></div>
-    <div class="col-auto"><label class="form-label small mb-0" for="referenceDate">Stichtag</label>
-      <input class="form-control form-control-sm" type="date" id="referenceDate" name="referenceDate"
-             th:value="${referenceDate}" required></div>
-    <input type="hidden" name="sort" th:value="${sort}">
-    <input type="hidden" name="dir" th:value="${dir}">
-    <div class="col-auto"><button type="submit" class="btn btn-primary btn-sm">Anzeigen</button></div>
-    <div class="col-auto" th:unless="${info}"><a class="btn btn-outline-primary btn-sm"
-       th:href="@{/reporting/arrears/export(propertyId=${propertyId},level=${level},referenceDate=${referenceDate},sort=${sort},dir=${dir})}">CSV-Export</a></div>
-  </form>
 </div>
+
+<form class="filter-bar" method="get" th:action="@{/reporting/arrears}">
+  <div class="col-auto"><label class="form-label" for="propertyId">Liegenschaft</label>
+    <select class="form-select" id="propertyId" name="propertyId">
+      <option value="">Alle Liegenschaften</option>
+      <option th:each="p : ${properties}" th:value="${p.id}"
+              th:text="${p.active} ? ${p.name} : ${p.name} + ' (deaktiviert)'"
+              th:selected="${propertyId != null and propertyId == p.id}"></option>
+    </select></div>
+  <div class="col-auto"><label class="form-label" for="level">Stufe</label>
+    <select class="form-select" id="level" name="level">
+      <option value="">Alle Stufen</option>
+      <option th:each="l : ${levels}" th:value="${l}" th:text="${l.label()}"
+              th:selected="${level == l}"></option>
+    </select></div>
+  <div class="col-auto"><label class="form-label" for="referenceDate">Stichtag</label>
+    <input class="form-control" type="date" id="referenceDate" name="referenceDate"
+           th:value="${referenceDate}" required></div>
+  <input type="hidden" name="sort" th:value="${sort}">
+  <input type="hidden" name="dir" th:value="${dir}">
+  <div class="col-auto"><button type="submit" class="btn btn-primary">Anzeigen</button></div>
+  <div class="col-auto" th:unless="${info}"><a class="btn btn-outline-primary"
+     th:href="@{/reporting/arrears/export(propertyId=${propertyId},level=${level},referenceDate=${referenceDate},sort=${sort},dir=${dir})}">CSV-Export</a></div>
+</form>
 
 <div th:if="${error}" class="alert alert-danger" role="alert" th:text="${error}"></div>
 <div th:if="${info}" class="alert alert-info" role="status" th:text="${info}"></div>
 
 <th:block th:unless="${info}">
   <p th:if="${result.totalRows == 0}" class="alert alert-info" role="status">Keine Rückstände zum Stichtag.</p>
-  <table th:if="${result.totalRows > 0}" class="table table-striped app-table">
+  <table th:if="${result.totalRows > 0}" class="table app-table">
     <caption class="visually-hidden">Rückstände je Mietvertrag</caption>
     <thead>
     <tr>
       <th scope="col">Mietpartei</th>
       <th scope="col">Einheit</th>
       <th scope="col">Vertrag</th>
-      <th scope="col" class="num"><a th:with="s=${sortLinks['amount']}"
+      <th scope="col" class="num" th:attr="aria-sort=${sortLinks['amount'].aria}"><a th:with="s=${sortLinks['amount']}"
           th:href="@{/reporting/arrears(propertyId=${propertyId},level=${level},referenceDate=${referenceDate},sort=${s.sort},dir=${s.dir})}"
-          th:text="'Betrag' + ${s.marker}">Betrag</a></th>
-      <th scope="col"><a th:with="s=${sortLinks['since']}"
+          >Betrag</a></th>
+      <th scope="col" th:attr="aria-sort=${sortLinks['since'].aria}"><a th:with="s=${sortLinks['since']}"
           th:href="@{/reporting/arrears(propertyId=${propertyId},level=${level},referenceDate=${referenceDate},sort=${s.sort},dir=${s.dir})}"
-          th:text="'seit' + ${s.marker}">seit</a></th>
-      <th scope="col"><a th:with="s=${sortLinks['level']}"
+          >seit</a></th>
+      <th scope="col" th:attr="aria-sort=${sortLinks['level'].aria}"><a th:with="s=${sortLinks['level']}"
           th:href="@{/reporting/arrears(propertyId=${propertyId},level=${level},referenceDate=${referenceDate},sort=${s.sort},dir=${s.dir})}"
-          th:text="'Stufe' + ${s.marker}">Stufe</a></th>
+          >Stufe</a></th>
     </tr>
     </thead>
     <tbody>
@@ -76,10 +77,10 @@
   </table>
   <nav class="d-flex gap-3 align-items-center mt-2" th:if="${result.totalPages > 1}" aria-label="Seiten">
     <a th:if="${result.hasPrevious()}"
-       th:href="@{/reporting/arrears(propertyId=${propertyId},level=${level},referenceDate=${referenceDate},sort=${sort},dir=${dir},page=${result.page - 1})}">‹ Zurück</a>
+       th:href="@{/reporting/arrears(propertyId=${propertyId},level=${level},referenceDate=${referenceDate},sort=${sort},dir=${dir},page=${result.page - 1})}"><span class="icon icon-chevron-left" aria-hidden="true"></span> Zurück</a>
     <span th:text="'Seite ' + ${result.page} + ' von ' + ${result.totalPages} + ' (' + ${result.totalRows} + ' Einträge)'"></span>
     <a th:if="${result.hasNext()}"
-       th:href="@{/reporting/arrears(propertyId=${propertyId},level=${level},referenceDate=${referenceDate},sort=${sort},dir=${dir},page=${result.page + 1})}">Weiter ›</a>
+       th:href="@{/reporting/arrears(propertyId=${propertyId},level=${level},referenceDate=${referenceDate},sort=${sort},dir=${dir},page=${result.page + 1})}">Weiter <span class="icon icon-chevron-right" aria-hidden="true"></span></a>
   </nav>
 </th:block>
 </th:block>
