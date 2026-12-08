@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>ImmoMaster – Kurzanleitung</title>
+<style>
+  @page { size: A4; margin: 14mm 16mm 15mm; }
+  body { font-family: "Segoe UI", Arial, sans-serif; font-size: 9.8pt; line-height: 1.35; color: #1a1a1a; }
+  h1 { font-size: 20pt; color: #1f5c99; margin: 0 0 2mm; }
+  h2 { font-size: 13.5pt; color: #1f5c99; border-bottom: 1px solid #bcd0e6; padding-bottom: 1mm; margin: 5mm 0 2.5mm;
+       break-after: avoid; }
+  h3 { font-size: 11pt; margin: 4mm 0 1.5mm; break-after: avoid; }
+  p, ul, ol { margin: 0 0 2.5mm; }
+  li { margin-bottom: 0.8mm; }
+  table { border-collapse: collapse; width: 100%; margin-bottom: 3mm; }
+  th, td { border: 1px solid #c9d3df; padding: 1.5mm 2mm; text-align: left; vertical-align: top; }
+  th { background: #eaf1f9; }
+  table { break-inside: avoid; }
+  td:first-child { white-space: nowrap; }
+  table.wrap td:first-child { white-space: normal; }
+  b.ui { font-weight: 600; white-space: nowrap; }
+  .note { border-left: 3px solid #1f5c99; background: #f3f6fa; padding: 2mm 3mm; margin-bottom: 3mm; break-inside: avoid; }
+</style>
+</head>
+<body>
+
+<h1>ImmoMaster – Kurzanleitung</h1>
+<p>Für Sachbearbeitung und Administration. Stand: Release 1, Dezember 2026. Installation und Datensicherung stehen im
+Betriebshandbuch.</p>
+
+<h2>1. Anmelden und zurechtfinden</h2>
+<ul>
+  <li>Öffnen Sie die Adresse der Anwendung im Browser und melden Sie sich mit Ihrem persönlichen Konto an.</li>
+  <li>Nach fünf falschen Versuchen wird das Konto gesperrt; die Administration entsperrt es. Nach 30 Minuten ohne
+      Eingabe werden Sie abgemeldet.</li>
+  <li>Ihr Passwort ändern Sie über das Schloss-Symbol oben rechts (mindestens 12 Zeichen).</li>
+  <li>Links finden Sie die Bereiche. Listen zeigen 25 Einträge je Seite.</li>
+</ul>
+<table>
+  <tr><th>Rolle</th><th>Darf</th></tr>
+  <tr><td>Sachbearbeitung</td><td>Stammdaten, Verträge, Mietkonten, Kosten und Abrechnung bearbeiten und freigeben</td></tr>
+  <tr><td>Administrator</td><td>zusätzlich Benutzer, Parameter, Textbausteine, Audit-Log, Löschlauf; freigegebene
+      Abrechnungen wieder öffnen</td></tr>
+  <tr><td>Geschäftsführung</td><td>nur lesen; IBANs sind verdeckt</td></tr>
+</table>
+
+<h2>2. Stammdaten anlegen</h2>
+<p>Reihenfolge: erst die Liegenschaft, dann ihre Mieteinheiten, dann die Personen.</p>
+<ol>
+  <li><b class="ui">Liegenschaften → Neue Liegenschaft</b>. Erfassen Sie auch Absender, Unterzeichner,
+      <b class="ui">IBAN des Mietkontos</b> und BIC: Ohne Bankverbindung lässt sich kein Abrechnungsschreiben mit
+      Nachzahlung erstellen.</li>
+  <li>In der Liegenschaft <b class="ui">Neue Mieteinheit</b>: Kürzel, Typ und bei Wohnungen die Wohnfläche. Eine Einheit,
+      die nicht vermietet werden kann, erhält eine <b class="ui">Sperre</b> mit Zeitraum und Grund.</li>
+  <li><b class="ui">Personen → Neue Person</b>. Die Vorschau zeigt Anschrift und Briefanrede.</li>
+</ol>
+<p>Wer wo wohnt und was frei ist, zeigt <b class="ui">Belegung</b> in der Liegenschaft, zu einem frei wählbaren
+Stichtag.</p>
+
+<h2>3. Mietverträge</h2>
+<h3>Neuer Vertrag</h3>
+<p><b class="ui">Mietverträge → Neuer Mietvertrag</b> führt in vier Schritten: Einheit &amp; Zeitraum, Mietparteien,
+Konditionen, Zusammenfassung. Mit <b class="ui">Entwurf speichern</b> können Sie später weitermachen. Ist die Einheit im
+Zeitraum schon vermietet, weist das System darauf hin und speichert nicht.</p>
+<h3>Änderungen am laufenden Vertrag (im Vertrag)</h3>
+<table class="wrap">
+  <tr><th>Anlass</th><th>So geht es</th></tr>
+  <tr><td>Miete, Vorauszahlung oder Personenzahl ändert sich</td><td><b class="ui">Änderung ab Datum</b>: Datum wählen,
+      Grund und neue Werte eintragen. Die alten Werte bleiben als frühere Periode erhalten.</td></tr>
+  <tr><td>Mitmieter kommt oder geht</td><td><b class="ui">Vertragsparteien ändern</b>. Die Personenzahl im Haushalt ändert
+      sich dabei nicht von selbst.</td></tr>
+  <tr><td>Kündigung</td><td><b class="ui">Kündigung erfassen</b>: Zugang und Kündigender eintragen,
+      <b class="ui">Vertragsende vorschlagen</b> (§ 573c BGB), prüfen, speichern.</td></tr>
+  <tr><td>Kaution</td><td><b class="ui">Kaution erfassen</b>: Art, Betrag, Eingänge (auch Raten) und Rückzahlung. Mehr als
+      drei Nettokaltmieten sind nur mit Begründung möglich.</td></tr>
+</table>
+
+<h2>4. Mietkonten und Zahlungen (monatlich)</h2>
+<ul>
+  <li>Die Sollstellungen entstehen am Monatsersten von selbst.</li>
+  <li><b class="ui">Mietkonten → Zahlung erfassen</b>: Datum, Betrag, Verwendungszweck. Prüfen Sie den vorgeschlagenen
+      Vertrag und die Vorschau der Verrechnung.</li>
+  <li>Ist der Vertrag unklar, lassen Sie die Zahlung offen und ordnen sie später unter
+      <b class="ui">Offene Zahlungen</b> zu.</li>
+  <li>Der Kontoauszug eines Vertrags und die Salden je Liegenschaft lassen sich als CSV exportieren.</li>
+  <li>Rückstände prüfen Sie unter <b class="ui">Berichte → Rückstände</b> oder auf dem Dashboard.</li>
+</ul>
+
+<h2>5. Kosten, Belege und Heizung (laufend)</h2>
+<ul>
+  <li><b class="ui">Kosten &amp; Belege</b>: Liegenschaft und Abrechnungsjahr wählen, <b class="ui">Neue Kostenposition</b>
+      (Kostenart, Umlageschlüssel), darin <b class="ui">Beleg speichern</b> mit Leistungszeitraum und Betrag. Die
+      Positionen des Vorjahrs holt <b class="ui">Aus Vorjahr übernehmen</b>.</li>
+  <li><b class="ui">Heizung &amp; Verbrauch</b>: Brennstofflieferungen, Bestandsablesung (zum 31.12.), CO2-Kosten und
+      Verbrauchswerte je Einheit.</li>
+  <li>Für jedes Abrechnungsjahr muss eine <b class="ui">Gradtagtabelle</b> gelten (12 Monatswerte, zusammen 1.000).</li>
+</ul>
+
+<h2>6. Betriebskostenabrechnung (jährlich)</h2>
+<div class="note">Die Abrechnung muss den Mietern spätestens zwölf Monate nach Ende des Zeitraums zugehen
+(§&nbsp;556 Abs.&nbsp;3 BGB). Das System zeigt das Fristende an.</div>
+<p><b class="ui">Abrechnung</b>: Liegenschaft und Jahr wählen, <b class="ui">Periode anlegen</b>. Dann sechs Schritte:</p>
+<table>
+  <tr><th>Schritt</th><th>Was Sie tun</th></tr>
+  <tr><td>1 Periode</td><td>Zeitraum prüfen</td></tr>
+  <tr><td>2 Kosten</td><td>Kostenpositionen und Summen kontrollieren; Änderungen unter Kosten &amp; Belege</td></tr>
+  <tr><td>3 Verbrauch</td><td>Verbrauchswerte, Brennstoff und CO2 kontrollieren</td></tr>
+  <tr><td>4 Berechnen</td><td>Vorprüfung: Fehler korrigieren, Hinweise bestätigen, berechnen. Kontrollsummen und Ergebnis
+      je Mietpartei prüfen, bei Bedarf <b class="ui">Prüfbericht (PDF)</b></td></tr>
+  <tr><td>5 Freigeben</td><td><b class="ui">Freigeben</b> sperrt den Zeitraum und bucht jedes Ergebnis ins Mietkonto
+      (fällig 30 Tage nach der Freigabe)</td></tr>
+  <tr><td>6 Schreiben</td><td><b class="ui">Alle Schreiben erstellen</b>, als ZIP herunterladen, drucken, versenden und
+      <b class="ui">Als versendet abschließen</b></td></tr>
+</table>
+<p>Muss eine freigegebene Abrechnung korrigiert werden, kann nur die Administration sie mit Begründung
+<b class="ui">wieder öffnen</b>. Nach der neuen Freigabe entstehen Schreiben mit neuer Version.</p>
+
+<h2>7. Auswertungen</h2>
+<ul>
+  <li><b class="ui">Dashboard</b>: Belegung, Soll und Ist der Mieten, Rückstände und anstehende Termine zum Stichtag.</li>
+  <li><b class="ui">Berichte</b>: Rückstandsliste und Cashflow-Bericht je Jahr, beide mit CSV-Export.</li>
+</ul>
+
+<h2>8. Administration</h2>
+<table>
+  <tr><th>Bereich</th><th>Aufgabe</th></tr>
+  <tr><td>Benutzer</td><td>Konten anlegen, Rolle vergeben, Passwort setzen, entsperren, deaktivieren. Jede Person
+      bekommt ein eigenes Konto.</td></tr>
+  <tr><td>Systemparameter</td><td>Tilgungsreihenfolge, Warnschwellen, Löschfristen, Kappungsgrenze, CO2-Stufen</td></tr>
+  <tr><td>Textbausteine</td><td>Texte der Abrechnungsschreiben; nur die genannten Platzhalter verwenden</td></tr>
+  <tr><td>Audit-Log</td><td>wer wann was getan hat, mit Filtern</td></tr>
+  <tr><td>Löschlauf (monatlich)</td><td>Vorschlagsliste prüfen. Vorher benötigte Kontoauszüge exportieren, ein Guthaben
+      auszahlen oder prüfen, ob es erstattet wurde. Dann bestätigen oder mit Begründung zurückstellen.
+      <strong>Die Anonymisierung kann nicht rückgängig gemacht werden.</strong></td></tr>
+</table>
+
+<h2>9. Wenn etwas nicht geht</h2>
+<table class="wrap">
+  <tr><th>Meldung oder Problem</th><th>Was tun</th></tr>
+  <tr><td>Speichern abgewiesen, weil der Datensatz inzwischen geändert wurde</td><td>Seite neu laden und die Änderung
+      erneut eingeben</td></tr>
+  <tr><td>Änderung abgelehnt, weil der Zeitraum abgerechnet ist</td><td>Administration: Abrechnung wieder öffnen</td></tr>
+  <tr><td>Berechnen ist nicht möglich</td><td>In der Vorprüfung die Fehler beheben (Link „Korrigieren“)</td></tr>
+  <tr><td>403 – Zugriff verweigert</td><td>Ihre Rolle darf das nicht</td></tr>
+</table>
+
+<h2>Bekannte Einschränkungen in Release 1</h2>
+<ul>
+  <li>Es gibt drei feste Arten von Vorauszahlungen: Betriebskosten, Heizkosten, Hausstrom/Wasser.</li>
+  <li>Auszahlungen von Guthaben werden nicht im Mietkonto gebucht.</li>
+  <li>Ehemalige Mieter, deren letzte Abrechnung außerhalb von ImmoMaster erstellt wurde, schlägt der Löschlauf nicht
+      vor.</li>
+</ul>
+
+</body>
+</html>
