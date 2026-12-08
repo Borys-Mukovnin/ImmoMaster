@@ -156,6 +156,59 @@ class CsvImportPageTests {
   }
 
   @Test
+  @DisplayName("BR-09: 0 persons in a flat is imported; dry run and result page show the warning")
+  void emptyHouseholdWarning() throws Exception {
+    String conditions = CONDITIONS.replace("IMP-PGV1;01.01.2025;1;", "IMP-PGV1;01.01.2025;0;");
+    String warning = "Für den Wohnraummietvertrag sind 0 Personen im Haushalt erfasst.";
+    MockHttpSession session = new MockHttpSession();
+    mvc.perform(
+            multipart("/admin/import/check")
+                .file(file("properties", "liegenschaften.csv", PROPERTIES))
+                .file(file("rentalUnits", "einheiten.csv", UNITS))
+                .file(file("persons", "personen.csv", PERSONS))
+                .file(file("leases", "vertraege.csv", LEASES))
+                .file(file("conditions", "konditionen.csv", conditions))
+                .session(session)
+                .with(ADMIN)
+                .with(csrf()))
+        .andExpect(status().isOk())
+        .andExpect(
+            content()
+                .string(
+                    allOf(
+                        containsString(">Hinweise</h3>"),
+                        containsString(warning),
+                        containsString(">Importieren</button>"))));
+
+    mvc.perform(post("/admin/import").session(session).with(ADMIN).with(csrf()))
+        .andExpect(status().isOk())
+        .andExpect(
+            content()
+                .string(allOf(containsString("Import abgeschlossen."), containsString(warning))));
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT count(*) FROM lease WHERE lease_number = 'IMP-PGV1'", Integer.class))
+        .isOne();
+  }
+
+  @Test
+  @DisplayName("F-83: after a too large upload the import page names the limit")
+  void tooLargeMessage() throws Exception {
+    mvc.perform(get("/admin/import").param("tooLarge", "file").with(ADMIN))
+        .andExpect(status().isOk())
+        .andExpect(
+            content()
+                .string(
+                    allOf(
+                        containsString("Die Datei ist zu groß (max. 1 MB pro Datei)."),
+                        containsString("Dateien hochladen"))));
+    mvc.perform(get("/admin/import").param("tooLarge", "request").with(ADMIN))
+        .andExpect(content().string(containsString("(max. 10 MB je Upload)")));
+    mvc.perform(get("/admin/import").param("tooLarge", "other").with(ADMIN))
+        .andExpect(content().string(not(containsString("zu groß"))));
+  }
+
+  @Test
   @DisplayName("F-83: cancelling discards the checked upload; importing without one is refused")
   void cancel() throws Exception {
     MockHttpSession session = new MockHttpSession();
