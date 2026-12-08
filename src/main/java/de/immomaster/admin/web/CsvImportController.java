@@ -8,11 +8,13 @@ import jakarta.servlet.http.HttpSession;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.security.Principal;
+import org.springframework.boot.servlet.autoconfigure.MultipartProperties;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
+import org.springframework.util.unit.DataSize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -36,16 +38,52 @@ class CsvImportController {
   private static final String VIEW = "admin/import";
 
   private final CsvImportService imports;
+  private final MultipartProperties multipart;
 
-  CsvImportController(CsvImportService imports) {
+  CsvImportController(CsvImportService imports, MultipartProperties multipart) {
     this.imports = imports;
+    this.multipart = multipart;
   }
 
+  /**
+   * The upload page; after an upload above the multipart limit ({@link ImportUploadSizeFilter}) it
+   * says which limit was exceeded.
+   */
   @GetMapping("/admin/import")
-  String show(HttpSession session) {
+  String show(
+      @RequestParam(name = ImportUploadSizeFilter.TOO_LARGE, required = false) String tooLarge,
+      HttpSession session,
+      Model model) {
     // reloading the page starts over; a checked upload is not kept for later
     session.removeAttribute(UPLOAD);
+    if (ImportUploadSizeFilter.FILE.equals(tooLarge)) {
+      model.addAttribute(
+          "error",
+          "Die Datei ist zu groß (max. "
+              + size(multipart.getMaxFileSize())
+              + " pro Datei). Es wurde nichts geprüft oder importiert.");
+    } else if (ImportUploadSizeFilter.REQUEST.equals(tooLarge)) {
+      model.addAttribute(
+          "error",
+          "Die Dateien sind zusammen zu groß (max. "
+              + size(multipart.getMaxRequestSize())
+              + " je Upload). Es wurde nichts geprüft oder importiert.");
+    }
     return VIEW;
+  }
+
+  /** A limit like "1 MB" or "512 KB". */
+  static String size(DataSize limit) {
+    long bytes = limit.toBytes();
+    if (bytes >= DataSize.ofMegabytes(1).toBytes()
+        && bytes % DataSize.ofMegabytes(1).toBytes() == 0) {
+      return limit.toMegabytes() + " MB";
+    }
+    if (bytes >= DataSize.ofKilobytes(1).toBytes()
+        && bytes % DataSize.ofKilobytes(1).toBytes() == 0) {
+      return limit.toKilobytes() + " KB";
+    }
+    return bytes + " Bytes";
   }
 
   /** UC-13 steps 1–3: upload and dry run. */

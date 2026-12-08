@@ -512,6 +512,181 @@ class CsvImportServiceTests {
   }
 
   @Test
+  @Transactional(propagation = Propagation.NOT_SUPPORTED)
+  @DisplayName(
+      "F-83, UC-13: a lease rule failing after the master data was written leaves nothing behind")
+  void leaseRuleAfterMasterDataImportsNothing() {
+    // master data and formats are valid; only the lease module rejects IMP-V1 (BR-04: the first
+    // period must start with the lease), after properties, units and persons were written
+    String conditions =
+        CONDITION_HEADER
+            + "IMP-V1;01.02.2024;2;650,00;;180,00;;\n"
+            + "IMP-V2;01.03.2024;1;50,00;IMPG1:20,00;10,00;;\n";
+
+    CsvImportResult result = service.importFiles(files(LEASES, conditions), "admin1");
+
+    assertThat(result.imported()).isFalse();
+    assertThat(result.errors())
+        .extracting(ImportError::file, ImportError::row, ImportError::column)
+        .containsExactly(tuple("konditionen.csv", 2, "gueltig_ab"));
+    // committed state, seen outside any test transaction: nothing of the upload exists
+    assertThat(properties.findByCode("IMP-LW")).isEmpty();
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT count(*) FROM rental_unit WHERE code LIKE 'IMP%'", Integer.class))
+        .isZero();
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT count(*) FROM person WHERE person_number LIKE 'IMP-P%'", Integer.class))
+        .isZero();
+    assertThat(leaseCount("IMP-V1")).isZero();
+    assertThat(leaseCount("IMP-V2")).isZero();
+    assertThat(
+            jdbc.queryForObject(
+                "SELECT count(*) FROM condition_period cp JOIN lease l ON l.id = cp.lease_id"
+                    + " WHERE l.lease_number LIKE 'IMP-V%'",
+                Integer.class))
+        .isZero();
+  }
+
+  @Test
+  @DisplayName("BR-02: a lease on units of two properties is rejected at its row and column")
+  void unitsOfTwoProperties() {
+    String units = UNITS + "IMP-BW;IMPB1;Wohnung;EG;70,0\n";
+    String leases =
+        LEASE_HEADER
+            + "IMP-V1;Wohnraum;01.01.2024;;3;IMP-P1|IMP-P2;IMPW1|IMPB1\n"
+            + "IMP-V2;Garage;01.03.2024;;1;IMP-P3;IMPG1\n";
+    UploadedFiles files =
+        new UploadedFiles(
+            csv(SECOND_PROPERTY), csv(units), csv(PERSONS), csv(leases), csv(CONDITIONS));
+
+    assertThat(service.dryRun(files).errors())
+        .extracting(ImportError::file, ImportError::row, ImportError::column)
+        .containsExactly(tuple("vertraege.csv", 2, "einheiten"));
+  }
+
+  @Test
+  @DisplayName("BR-02: a lease without a party or without a unit is rejected at its row")
+  void leaseWithoutPartyOrUnit() {
+    String leases =
+        LEASE_HEADER
+            + "IMP-V1;Wohnraum;01.01.2024;;3;;IMPW1:1\n"
+            + "IMP-V2;Garage;01.03.2024;;1;IMP-P3;\n";
+
+    assertThat(texts(service.dryRun(files(leases, CONDITIONS))))
+        .containsExactly(
+            "vertraege.csv, Zeile 2, parteien: Pflichtfeld",
+            "vertraege.csv, Zeile 3, einheiten: Pflichtfeld");
+  }
+
+  @Test
+  @DisplayName("BR-04: a condition period starting after the lease end is rejected at its row")
+  void conditionAfterLeaseEnd() {
+    String leases =
+        LEASE_HEADER
+            + "IMP-V1;Wohnraum;01.01.2024;31.12.2024;3;IMP-P1|IMP-P2;IMPW1:1\n"
+            + "IMP-V2;Garage;01.03.2024;;1;IMP-P3;IMPG1\n";
+
+    // the period of 01.01.2025 (row 2) starts after the lease end of 31.12.2024
+    assertThat(service.dryRun(files(leases, CONDITIONS)).errors())
+        .extracting(ImportError::file, ImportError::row, ImportError::column, ImportError::cause)
+        .containsExactly(
+            tuple(
+                "konditionen.csv",
+                2,
+                "gueltig_ab",
+                "Eine Konditionsperiode darf nicht nach dem Mietende beginnen."));
+  }
+
+  @Test
+  @DisplayName("BR-04: rejects a lease without conditions on import, at the lease number")
+  void leaseWithoutConditions() {
+    String conditions = CONDITION_HEADER + "IMP-V2;01.03.2024;1;50,00;IMPG1:20,00;10,00;;\n";
+
+    assertThat(texts(service.dryRun(files(LEASES, conditions))))
+        .containsExactly(
+            "vertraege.csv, Zeile 2, vertragsnr: Bitte mindestens eine Konditionsperiode angeben."
+                + " (keine Zeile in konditionen.csv)");
+    // without konditionen.csv at all, every lease is reported
+    assertThat(service.dryRun(files(LEASES, null)).errors())
+        .extracting(ImportError::file, ImportError::row, ImportError::column)
+        .containsExactly(
+            tuple("vertraege.csv", 2, "vertragsnr"), tuple("vertraege.csv", 3, "vertragsnr"));
+  }
+
+  @Test
+  @DisplayName("BR-04: two condition periods of a lease on the same day are rejected")
+  void conditionsOnTheSameDay() {
+    String conditions = CONDITIONS + "IMP-V1;01.01.2025;3;700,00;;190,00;95,00;\n";
+
+    // gaps and overlaps can't occur: each period runs until the day before the next one
+    assertThat(texts(service.dryRun(files(LEASES, conditions))))
+        .containsExactly(
+            "konditionen.csv, Zeile 5, gueltig_ab: Für diesen Vertrag gibt es in Zeile 2 schon"
+                + " eine Kondition ab diesem Datum.");
+  }
+
+  @Test
+  @DisplayName("BR-09: negative amounts are rejected at their row and column")
+  void negativeAmounts() {
+    String conditions =
+        CONDITION_HEADER
+            + "IMP-V1;01.01.2024;2;-650,00;;180,00;;\n"
+            + "IMP-V2;01.03.2024;1;50,00;IMPG1:-20,00;-10,00;;\n";
+
+    assertThat(service.dryRun(files(LEASES, conditions)).errors())
+        .extracting(ImportError::file, ImportError::row, ImportError::column)
+        .containsExactly(
+            tuple("konditionen.csv", 2, "kaltmiete"),
+            tuple("konditionen.csv", 3, "vz_betriebskosten"));
+    // without the negative prepayment, the negative additional rent is reported in its column
+    String onlyAdditionalRent = CONDITIONS.replace("IMPG1:20,00", "IMPG1:-20,00");
+    assertThat(service.dryRun(files(LEASES, onlyAdditionalRent)).errors())
+        .extracting(ImportError::file, ImportError::row, ImportError::column)
+        .containsExactly(tuple("konditionen.csv", 4, "zusatzmiete"));
+    // a negative household size is not a whole number
+    String negativeHousehold = CONDITIONS.replace("IMP-V1;01.01.2025;2;", "IMP-V1;01.01.2025;-2;");
+    assertThat(texts(service.dryRun(files(LEASES, negativeHousehold))))
+        .containsExactly(
+            "konditionen.csv, Zeile 2, personen_haushalt: Ungültige Zahl „-2“: bitte eine ganze"
+                + " Zahl angeben.");
+  }
+
+  @Test
+  @DisplayName("BR-09: a flat with 0 persons is imported, with a warning in dry run and result")
+  void emptyHouseholdWarns() {
+    String conditions = CONDITIONS.replace("IMP-V1;01.01.2025;2;", "IMP-V1;01.01.2025;0;");
+
+    CsvImportResult checked = service.dryRun(files(LEASES, conditions));
+    CsvImportResult imported = service.importFiles(files(LEASES, conditions), "admin1");
+
+    assertThat(texts(checked)).isEmpty();
+    assertThat(checked.warnings()).singleElement().asString().startsWith("vertraege.csv, Zeile 2");
+    assertThat(imported.imported()).isTrue();
+    assertThat(imported.warnings()).isEqualTo(checked.warnings());
+    assertThat(leaseCount("IMP-V1")).isOne();
+  }
+
+  @Test
+  @DisplayName("F-83: missing required and unknown columns of the lease files name file and column")
+  void leaseFileHeaders() {
+    // an unknown column is an error, not ignored (CsvTable); known columns are listed first
+    String leases =
+        LEASE_HEADER.replace(";parteien", ";mieter")
+            + "IMP-V1;Wohnraum;01.01.2024;;3;IMP-P1;IMPW1\n";
+    String conditions =
+        CONDITION_HEADER.replace("kaltmiete", "grundmiete") + "IMP-V1;01.01.2024;2;650,00;;;;\n";
+
+    assertThat(texts(service.dryRun(files(leases, conditions))))
+        .containsExactly(
+            "vertraege.csv, Zeile 1, parteien: Die Pflichtspalte fehlt.",
+            "vertraege.csv, Zeile 1, mieter: Unbekannte Spalte.",
+            "konditionen.csv, Zeile 1, kaltmiete: Die Pflichtspalte fehlt.",
+            "konditionen.csv, Zeile 1, grundmiete: Unbekannte Spalte.");
+  }
+
+  @Test
   @WithMockUser(roles = "CLERK")
   @DisplayName("F-83: only administrators may run the CSV import")
   void onlyAdmins() {

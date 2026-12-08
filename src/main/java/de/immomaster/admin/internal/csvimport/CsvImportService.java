@@ -715,10 +715,12 @@ public class CsvImportService {
           return new ImportError(
               CsvFile.CONDITIONS.fileName(), row.get().row, conditionColumn, e.getMessage());
         }
+        // e.g. a lease without any condition period (BR-04): the lease number has no row in
+        // konditionen.csv, so the error points at it
         return new ImportError(
             CsvFile.LEASES.fileName(),
             lease.row,
-            null,
+            LEASE_COLUMNS.get(LeaseImportField.LEASE_NUMBER),
             e.getMessage() + (conditions.isEmpty() ? " (keine Zeile in konditionen.csv)" : ""));
       }
       return new ImportError(
