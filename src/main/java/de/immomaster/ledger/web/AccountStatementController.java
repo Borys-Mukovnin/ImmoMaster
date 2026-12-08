@@ -5,12 +5,14 @@ import de.immomaster.ledger.internal.AccountStatementData;
 import de.immomaster.ledger.internal.AccountStatementQuery;
 import de.immomaster.ledger.web.AccountStatementView.Journal;
 import de.immomaster.ledger.web.AccountStatementView.Side;
+import de.immomaster.masterdata.RentalUnitSummary;
 import java.security.Principal;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
@@ -67,6 +69,13 @@ class AccountStatementController {
     model.addAttribute("leaseId", leaseId);
     model.addAttribute("lease", data.lease());
     model.addAttribute("title", title(data));
+    String units = AccountStatementView.unitsText(data.units());
+    String contract = "Vertrag " + data.lease().leaseNumber();
+    model.addAttribute("subtitle", units == null ? contract : units + " · " + contract);
+    model.addAttribute(
+        "unitCodes",
+        data.units().stream().map(RentalUnitSummary::code).collect(Collectors.joining(", ")));
+    model.addAttribute("deposit", data.deposit() == null ? "–" : data.deposit().format());
     model.addAttribute("propertyName", data.propertyName());
     model.addAttribute("referenceDate", date);
     model.addAttribute("referenceDateText", date.format(AccountStatementView.GERMAN_DATE));

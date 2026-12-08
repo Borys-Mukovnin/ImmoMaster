@@ -12,6 +12,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import de.immomaster.TestcontainersConfiguration;
 import de.immomaster.common.audit.AuditEvent;
 import de.immomaster.ledger.web.ExportAudit;
+import jakarta.persistence.EntityManager;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
@@ -28,6 +29,7 @@ import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.context.event.ApplicationEvents;
@@ -69,6 +71,8 @@ class AccountStatementPageTests {
   }
 
   @Autowired MockMvc mvc;
+  @Autowired JdbcTemplate jdbc;
+  @Autowired EntityManager entityManager;
   @MockitoSpyBean ExportAudit exportAudit;
   @Autowired MonthlyChargeService monthlyCharges;
   @Autowired PaymentService paymentService;
@@ -95,6 +99,38 @@ class AccountStatementPageTests {
         .contains("2 Buchungen")
         .contains("Saldo zum <span>31.10.2025</span>", "Rückstand 50,00 €")
         .doesNotContain("Sollstellung 11/2025");
+  }
+
+  @Test
+  @DisplayName("F-23/F-14: header names unit and area, contract card the deposit (figure 8)")
+  @Sql("/ledger/account-statement.sql")
+  @Sql(
+      statements =
+          "INSERT INTO deposit (lease_id, deposit_type, amount) VALUES (8521, 'CASH', 1500)")
+  void unitAndDeposit() throws Exception {
+    assertThat(page(URL, "MANAGEMENT"))
+        .contains("Einheit KA1 (60 m²) · Vertrag V-KA-01")
+        .contains(">Kim Kontomieter, Alex Mitmieter (KA1)<")
+        .contains("<dd>1.500,00 €</dd>");
+  }
+
+  @Test
+  @DisplayName("F-23: several units are listed, one without living area by code; no deposit: dash")
+  void severalUnitsNoDeposit() throws Exception {
+    jdbc.update(
+        "INSERT INTO rental_unit (id, property_id, code, unit_type) OVERRIDING SYSTEM VALUE"
+            + " VALUES (8512, 8501, 'Garage 1', 'GARAGE')");
+    jdbc.update(
+        "INSERT INTO lease_unit (lease_id, rental_unit_id, share, valid_from)"
+            + " VALUES (8521, 8512, 1, '2025-10-01')");
+
+    // The setup already loaded the lease; read it again with the second unit.
+    entityManager.flush();
+    entityManager.clear();
+
+    assertThat(page(URL, "CLERK"))
+        .contains("Einheiten KA1 (60 m²), Garage 1 · Vertrag V-KA-01")
+        .contains("<dt>Kaution</dt><dd>–</dd>");
   }
 
   @Test

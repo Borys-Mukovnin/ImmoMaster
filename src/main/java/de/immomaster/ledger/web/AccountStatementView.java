@@ -12,6 +12,7 @@ import de.immomaster.ledger.internal.AccountStatementData;
 import de.immomaster.ledger.internal.Charge;
 import de.immomaster.ledger.internal.Payment;
 import de.immomaster.ledger.internal.PaymentAllocation;
+import de.immomaster.masterdata.RentalUnitSummary;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.time.format.DateTimeFormatter;
@@ -271,6 +272,23 @@ final class AccountStatementView {
     List<Entry> entries = new ArrayList<>();
     groups.forEach((key, group) -> entries.add(chargeEntry(key, group)));
     return entries;
+  }
+
+  /** The units for the page header (figure 8), e.g. "Einheit EG_R (79 m²)"; null if none. */
+  static String unitsText(List<RentalUnitSummary> units) {
+    if (units.isEmpty()) {
+      return null;
+    }
+    return (units.size() == 1 ? "Einheit " : "Einheiten ")
+        + units.stream().map(AccountStatementView::unitText).collect(Collectors.joining(", "));
+  }
+
+  private static String unitText(RentalUnitSummary unit) {
+    if (unit.livingArea() == null) {
+      return unit.code();
+    }
+    String area = unit.livingArea().stripTrailingZeros().toPlainString().replace('.', ',');
+    return unit.code() + " (" + area + " m²)";
   }
 
   private static Entry chargeEntry(String key, List<Charge> group) {
