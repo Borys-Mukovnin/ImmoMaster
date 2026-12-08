@@ -7,7 +7,7 @@
   <li class="breadcrumb-item"><a th:href="@{/ledger}">Mietkonten</a></li>
   <li class="breadcrumb-item" th:if="${propertyName != null}"><a
       th:href="@{/ledger/properties/{id}(id=${lease.propertyId},referenceDate=${referenceDate})}" th:text="${propertyName}">Fachinformatikerstraße 31</a></li>
-  <li class="breadcrumb-item active" aria-current="page" th:text="${title}">Mieter4</li>
+  <li class="breadcrumb-item active" aria-current="page" th:text="${unitCodes.isEmpty()} ? ${title} : ${title + ' (' + unitCodes + ')'}">Mieter4 (EG_R)</li>
 </th:block>
 <th:block th:fragment="actions">
   <a class="btn btn-outline-primary"
@@ -16,8 +16,7 @@
      th:href="@{/ledger/payments/new(leaseId=${leaseId})}">Zahlung erfassen</a>
 </th:block>
 <th:block th:fragment="content">
-<!--/* Unit and area follow with the lease API of #130. */-->
-<div th:replace="~{layout/fragments :: pageHeader(${'Mietkonto ' + title}, ${'Einheit – · Vertrag ' + lease.leaseNumber}, ~{::actions})}"></div>
+<div th:replace="~{layout/fragments :: pageHeader(${'Mietkonto ' + title}, ${subtitle}, ~{::actions})}"></div>
 
 <div class="ledger-layout">
   <section class="card card-body" aria-label="Kontoauszug">
@@ -160,8 +159,7 @@
       <dl class="ledger-values">
         <dt>Status</dt><dd><span class="badge bg-success-subtle text-success-emphasis" th:text="${status}">AKTIV</span></dd>
         <dt>Personen</dt><dd th:text="${partyCount}">2</dd>
-        <!--/* Deposit follows with #130 / #33. */-->
-        <dt>Kaution</dt><dd>–</dd>
+        <dt>Kaution</dt><dd th:text="${deposit}">1.740,00 €</dd>
         <dt>IBAN Zahler</dt><dd th:text="${payerIban}">DE** … 3000</dd>
       </dl>
     </section>

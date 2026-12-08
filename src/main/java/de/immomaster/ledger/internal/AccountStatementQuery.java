@@ -1,5 +1,8 @@
 package de.immomaster.ledger.internal;
 
+import de.immomaster.common.Money;
+import de.immomaster.lease.DepositDetails;
+import de.immomaster.lease.DepositService;
 import de.immomaster.lease.LeaseService;
 import de.immomaster.lease.LeaseSummary;
 import de.immomaster.lease.MonthlyRentComponent;
@@ -7,6 +10,8 @@ import de.immomaster.masterdata.PersonService;
 import de.immomaster.masterdata.PersonSummary;
 import de.immomaster.masterdata.PropertyService;
 import de.immomaster.masterdata.PropertySummary;
+import de.immomaster.masterdata.RentalUnitService;
+import de.immomaster.masterdata.RentalUnitSummary;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.util.Comparator;
@@ -33,6 +38,8 @@ public class AccountStatementQuery {
   private final LeaseService leases;
   private final PersonService persons;
   private final PropertyService properties;
+  private final RentalUnitService rentalUnits;
+  private final DepositService deposits;
 
   AccountStatementQuery(
       LeaseAccounts accounts,
@@ -42,7 +49,9 @@ public class AccountStatementQuery {
       AllocationService allocation,
       LeaseService leases,
       PersonService persons,
-      PropertyService properties) {
+      PropertyService properties,
+      RentalUnitService rentalUnits,
+      DepositService deposits) {
     this.accounts = accounts;
     this.charges = charges;
     this.payments = payments;
@@ -51,6 +60,8 @@ public class AccountStatementQuery {
     this.leases = leases;
     this.persons = persons;
     this.properties = properties;
+    this.rentalUnits = rentalUnits;
+    this.deposits = deposits;
   }
 
   /**
@@ -92,6 +103,8 @@ public class AccountStatementQuery {
                 .flatMap(properties::findById)
                 .map(PropertySummary::name)
                 .orElse(null),
+            units(leaseId, referenceDate),
+            deposit(leaseId),
             partyNames(leaseId, day),
             components(leaseId, day),
             referenceDate,
@@ -103,6 +116,18 @@ public class AccountStatementQuery {
             chargesById,
             allocation.order(),
             payerIban));
+  }
+
+  /** The units the lease holds on the date, ordered by rental unit ID. */
+  private List<RentalUnitSummary> units(long leaseId, LocalDate date) {
+    return rentalUnits.findByIds(leases.rentalUnitIdsOf(leaseId, date)).stream()
+        .sorted(Comparator.comparing(RentalUnitSummary::id))
+        .toList();
+  }
+
+  /** The agreed deposit; {@code null} if none is recorded. */
+  private Money deposit(long leaseId) {
+    return deposits.deposit(leaseId).map(DepositDetails::amount).orElse(null);
   }
 
   /** Parties valid on the day, or the last ones before it. */

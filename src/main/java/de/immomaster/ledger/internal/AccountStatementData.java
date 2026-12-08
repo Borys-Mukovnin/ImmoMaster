@@ -1,10 +1,12 @@
 package de.immomaster.ledger.internal;
 
+import de.immomaster.common.Money;
 import de.immomaster.lease.LeaseSummary;
 import de.immomaster.lease.MonthlyRentComponent;
 import de.immomaster.ledger.ArrearsItem;
 import de.immomaster.ledger.ChargeType;
 import de.immomaster.ledger.LeaseBalance;
+import de.immomaster.masterdata.RentalUnitSummary;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
@@ -14,6 +16,9 @@ import java.util.Map;
  *
  * @param lease the lease
  * @param propertyName name of the lease's property; {@code null} if it has none
+ * @param units rental units the lease holds on the reference date (see {@code
+ *     LeaseService.rentalUnitIdsOf}), ordered by rental unit ID
+ * @param deposit the agreed deposit; {@code null} if none is recorded
  * @param partyNames display names of the lease's parties on the reference date (the last ones if
  *     the lease ended before)
  * @param components rent components valid on the reference date (the last day if the lease ended
@@ -32,6 +37,8 @@ import java.util.Map;
 public record AccountStatementData(
     LeaseSummary lease,
     String propertyName,
+    List<RentalUnitSummary> units,
+    Money deposit,
     List<String> partyNames,
     List<MonthlyRentComponent> components,
     LocalDate referenceDate,
