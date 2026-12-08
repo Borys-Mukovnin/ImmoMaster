@@ -58,12 +58,15 @@ class CsvImportUploadSizeTests {
             + URLEncoder.encode(PASSWORD, StandardCharsets.UTF_8)
             + "&_csrf="
             + URLEncoder.encode(token.group(1), StandardCharsets.UTF_8);
-    client.send(
-        HttpRequest.newBuilder(uri("/login"))
-            .header("Content-Type", "application/x-www-form-urlencoded")
-            .POST(HttpRequest.BodyPublishers.ofString(form))
-            .build(),
-        HttpResponse.BodyHandlers.ofString());
+    HttpResponse<String> login =
+        client.send(
+            HttpRequest.newBuilder(uri("/login"))
+                .header("Content-Type", "application/x-www-form-urlencoded")
+                .POST(HttpRequest.BodyPublishers.ofString(form))
+                .build(),
+            HttpResponse.BodyHandlers.ofString());
+    assertThat(login.headers().firstValue("Location"))
+        .hasValueSatisfying(l -> assertThat(l).endsWith("/dashboard"));
   }
 
   @Test

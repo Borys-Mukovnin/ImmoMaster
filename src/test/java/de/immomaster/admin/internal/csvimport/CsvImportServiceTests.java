@@ -662,7 +662,11 @@ class CsvImportServiceTests {
     CsvImportResult imported = service.importFiles(files(LEASES, conditions), "admin1");
 
     assertThat(texts(checked)).isEmpty();
-    assertThat(checked.warnings()).singleElement().asString().startsWith("vertraege.csv, Zeile 2");
+    assertThat(checked.warnings())
+        .singleElement()
+        .asString()
+        .startsWith("vertraege.csv, Zeile 2 (IMP-V1): ")
+        .contains("0 Personen im Haushalt");
     assertThat(imported.imported()).isTrue();
     assertThat(imported.warnings()).isEqualTo(checked.warnings());
     assertThat(leaseCount("IMP-V1")).isOne();

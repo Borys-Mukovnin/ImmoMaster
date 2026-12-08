@@ -5,8 +5,6 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
-import org.apache.tomcat.util.http.fileupload.impl.FileSizeLimitExceededException;
-import org.apache.tomcat.util.http.fileupload.impl.SizeException;
 import org.springframework.boot.security.autoconfigure.web.servlet.SecurityFilterProperties;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
@@ -52,19 +50,45 @@ class ImportUploadSizeFilter extends OncePerRequestFilter {
     }
   }
 
+  /**
+   * Tomcat's exceptions for a file above {@code max-file-size} and an upload above {@code
+   * max-request-size}. Matched by name: they are internal classes of the servlet container, so the
+   * module doesn't compile against them. Too many parts ({@code FileCountLimitExceededException})
+   * is not a size problem and keeps the default handling.
+   */
+  private static final String TOMCAT_FILE_TOO_LARGE =
+      "org.apache.tomcat.util.http.fileupload.impl.FileSizeLimitExceededException";
+
+  private static final String TOMCAT_REQUEST_TOO_LARGE =
+      "org.apache.tomcat.util.http.fileupload.impl.SizeLimitExceededException";
+
   /** {@link #FILE} or {@link #REQUEST} if a size limit caused the failure, otherwise null. */
-  private static String exceededLimit(Throwable e) {
+  static String exceededLimit(Throwable e) {
     String limit = null;
     // the whole chain: Spring's MaxUploadSizeExceededException may wrap Tomcat's precise cause
     for (Throwable cause = e; cause != null; cause = cause.getCause()) {
-      if (cause instanceof FileSizeLimitExceededException) {
+      String name = cause.getClass().getName();
+      if (name.equals(TOMCAT_FILE_TOO_LARGE)) {
         return FILE;
       }
-      if (cause instanceof SizeException || cause instanceof MaxUploadSizeExceededException) {
+      if (name.equals(TOMCAT_REQUEST_TOO_LARGE)) {
+        limit = REQUEST;
+      } else if (limit == null
+          && cause instanceof MaxUploadSizeExceededException
+          && !isTooManyParts(cause)) {
         limit = REQUEST;
       }
     }
     return limit;
+  }
+
+  private static boolean isTooManyParts(Throwable e) {
+    for (Throwable cause = e; cause != null; cause = cause.getCause()) {
+      if (cause.getClass().getSimpleName().equals("FileCountLimitExceededException")) {
+        return true;
+      }
+    }
+    return false;
   }
 
   /** Registers the filter for the import upload only, ahead of Spring Security. */
