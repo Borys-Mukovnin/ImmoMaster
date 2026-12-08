@@ -14,10 +14,9 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * The global search of the header (3.5): persons by name, leases by number, units by code. Only
  * through the public APIs of masterdata and lease, so no SQL across module tables (overview §3).
- * Shows no IBAN, so MANAGEMENT sees nothing that would have to be masked (3.3.1).
+ * Shows no IBAN, so MANAGEMENT sees nothing that would have to be masked (3.3.1). Placement: see
+ * docs/decisions/2026-12-08-reporting-global-search-and-header-selector.md.
  */
-// DECISION PENDING #272: placement in reporting as proposed on the issue, until the architecture
-// owner confirms it.
 @Service
 public class GlobalSearch {
 
