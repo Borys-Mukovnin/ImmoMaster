@@ -253,7 +253,9 @@ class PropertyBalancesPageTests {
 
   /** The table row that contains the text. */
   private static String row(String html, String text) {
+    // Skip the part before the first row: the header's property selector names the properties too.
     return Arrays.stream(html.split("<tr"))
+        .skip(1)
         .filter(r -> r.contains(text))
         .findFirst()
         .map(r -> r.substring(0, r.indexOf("</tr>")))

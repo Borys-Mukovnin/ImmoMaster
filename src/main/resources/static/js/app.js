@@ -1,5 +1,13 @@
 // Shared behaviour of all pages. Hotspot: change it only in a "shared:" PR.
 
+// A select with data-autosubmit sends its form when the choice changes, e.g. the property selector in the
+// header (spec 3.5). Without JavaScript the form has its own button.
+document.addEventListener("change", (event) => {
+  if (event.target.matches?.("select[data-autosubmit]")) {
+    event.target.form.requestSubmit();
+  }
+});
+
 // Confirmation before a form is sent (spec 3.5): put data-confirm="Frage?" on the form or on one of its
 // submit buttons. The question is asked in the dialog of layout/main.html.
 document.addEventListener("submit", (event) => {

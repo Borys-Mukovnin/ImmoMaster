@@ -107,6 +107,14 @@ body {
   gap: 0.75rem;
 }
 
+.app-property {
+  width: 14rem;
+}
+
+.app-search {
+  width: 13rem;
+}
+
 .app-icon {
   display: grid;
   place-items: center;

@@ -78,7 +78,8 @@ class PropertyPagesTests {
   @Test
   @DisplayName("F-01: the search finds code, name and address; deactivated ones only on request")
   void searchAndStatusFilter() throws Exception {
-    assertThat(html(get("/properties").param("q", "spt-s"), "CLERK"))
+    // Only the content: the header's property selector lists all active properties.
+    assertThat(content(html(get("/properties").param("q", "spt-s"), "CLERK")))
         .contains("1 Liegenschaft", "Seitentest Süd")
         .doesNotContain("Seitentest Nord");
     assertThat(html(get("/properties").param("q", "zwickau"), "CLERK")).contains("SPT-S");
@@ -443,6 +444,11 @@ class PropertyPagesTests {
 
   private ResultActions send(MockHttpServletRequestBuilder request, String role) throws Exception {
     return mvc.perform(request.with(user("test").roles(role)));
+  }
+
+  /** The page without the shared header. */
+  private static String content(String html) {
+    return html.substring(html.indexOf("<main"));
   }
 
   private String html(MockHttpServletRequestBuilder request, String role) throws Exception {
