@@ -1,9 +1,9 @@
 # Release 1 does not propose former tenants for deletion whose last settlement was done outside ImmoMaster
 
-- **Status:** proposed
+- **Status:** accepted
 - **Type:** spec
 - **Date:** 2026-12-07
-- **Deciders:** Rawand (admin lead: deletion) chose this, see #294. Open: Krischan (settlement lead).
+- **Deciders:** Rawand (admin lead: deletion) and Krischan (settlement lead), see #294.
 - **Spec refs:** E-11, F-82, spec 3.7 (Löschkonzept)
 
 ## Context
@@ -23,4 +23,4 @@ was done in Excel before go-live, so E-11 is not met for them.
 - Nothing is anonymized too early.
 - Former tenants settled in Excel are not proposed by the deletion run, so their data stays longer than E-11 allows.
   Release 1 has no function that anonymizes them.
-- The `DECISION PENDING #40` comment in `SettlementServiceImpl` stays until this decision is accepted.
+- `SettlementServiceImpl.hasOpenPeriod` points to this decision.
