@@ -101,19 +101,14 @@ class ResultOverviewView {
   }
 
   /**
-   * R-12: Σ of the parties' balances (each rounded to cents) − the property balance. The party
-   * results are rounded per party, so their sum may differ from the property total by a few cents;
-   * the difference is shown instead of being hidden.
+   * R-12: the rounding difference the engine stored with the calculation, Σ of the parties' rounded
+   * cost shares − tenant cost share. The party results are rounded per party, so their sum may
+   * differ from the property total by a few cents; the difference is shown instead of being hidden.
+   *
+   * @return the formatted amount, or null if there is none
    */
-  static Money roundingDifference(SettlementOverview o) {
-    return Money.sum(o.parties().stream().map(PartyResult::balance).toList())
-        .minus(o.balance())
-        .rounded();
-  }
-
-  /** The formatted rounding difference, or null if there is none (R-12). */
   static String roundingDifferenceText(SettlementOverview o) {
-    Money difference = roundingDifference(o);
+    Money difference = Money.of(o.roundingDifference()).rounded();
     return difference.isZero() ? null : difference.abs().format();
   }
 

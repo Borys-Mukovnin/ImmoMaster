@@ -170,7 +170,7 @@ class SettlementReleasePagesTests {
                         not(containsString("Freigabe gesperrt")),
                         not(containsString("disabled=\"disabled\">Freigeben")),
                         containsString(">Freigeben</button>"),
-                        not(containsString(">Rundungsdifferenz</dt>")),
+                        not(containsString(">Rundungsdifferenz Mietparteien</dt>")),
                         not(containsString("Wieder öffnen")))));
   }
 
@@ -192,7 +192,7 @@ class SettlementReleasePagesTests {
                     Money.of("14560.00"),
                     Money.of("3265.04"),
                     BigDecimal.ZERO,
-                    BigDecimal.ZERO,
+                    new BigDecimal("-0.01"), // Σ rounded shares 11,294.95 − 11,294.96 (R-12)
                     BigDecimal.ZERO,
                     7,
                     7,
@@ -223,7 +223,7 @@ class SettlementReleasePagesTests {
                     allOf(
                         containsString(">3.265,04 €</dd>"),
                         containsString(">3.512,41 €</dd>"),
-                        containsString(">Rundungsdifferenz</dt>"),
+                        containsString(">Rundungsdifferenz Mietparteien</dt>"),
                         containsString(">0,01 €</dd>"),
                         containsString("einzeln auf Cent gerundet"))));
   }

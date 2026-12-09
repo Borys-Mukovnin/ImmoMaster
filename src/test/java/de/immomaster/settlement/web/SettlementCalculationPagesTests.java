@@ -108,7 +108,8 @@ class SettlementCalculationPagesTests {
         Money.of("14560.00"),
         Money.of(partyBalance).isNegative() ? Money.of("-120.00") : Money.of("3265.04"),
         BigDecimal.ZERO,
-        BigDecimal.ZERO,
+        // Σ rounded party shares − tenant cost share as stored by the engine (R-12, T-10)
+        "3265.05".equals(partyBalance) ? new BigDecimal("-0.01") : BigDecimal.ZERO,
         new BigDecimal("0.0004"),
         7,
         7,
@@ -233,7 +234,7 @@ class SettlementCalculationPagesTests {
             content()
                 .string(
                     allOf(
-                        containsString(">Rundungsdifferenz</dt>"),
+                        containsString(">Rundungsdifferenz Mietparteien</dt>"),
                         containsString(">0,01 €</dd>"),
                         containsString("einzeln auf Cent gerundet"))));
   }
@@ -246,7 +247,7 @@ class SettlementCalculationPagesTests {
 
     mvc.perform(get("/settlements/{id}/calculation", id).with(CLERK))
         .andExpect(status().isOk())
-        .andExpect(content().string(not(containsString(">Rundungsdifferenz</dt>"))));
+        .andExpect(content().string(not(containsString(">Rundungsdifferenz Mietparteien</dt>"))));
   }
 
   @Test

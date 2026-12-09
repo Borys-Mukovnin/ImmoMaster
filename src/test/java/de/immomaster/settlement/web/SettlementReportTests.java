@@ -90,7 +90,10 @@ class SettlementReportTests {
                     Money.of("14560.00"),
                     Money.of("3265.04"),
                     BigDecimal.ZERO,
-                    BigDecimal.ZERO,
+                    // Σ rounded party shares − tenant cost share as stored by the engine (R-12)
+                    partyBalance.equals(Money.of("3265.05"))
+                        ? new BigDecimal("-0.01")
+                        : BigDecimal.ZERO,
                     new BigDecimal("0.0004"),
                     7,
                     7,
@@ -176,7 +179,9 @@ class SettlementReportTests {
     long id = calculatedPeriod(List.of(), 19, Money.of("3265.05"));
 
     assertThat(pdfText(id, CLERK))
-        .contains("Rundungsdifferenz (Ergebnisse je Mietpartei auf Cent gerundet, R-12)", "0,01 €");
+        .contains(
+            "Rundungsdifferenz Mietparteien (Ergebnisse je Mietpartei auf Cent gerundet)",
+            "0,01 €");
   }
 
   @Test
