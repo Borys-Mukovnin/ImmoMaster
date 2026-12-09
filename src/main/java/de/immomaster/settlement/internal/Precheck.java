@@ -168,7 +168,11 @@ final class Precheck {
     }
   }
 
-  /** WVZ values for every user: each lease unit with usage and each unit with vacancy (F-41). */
+  /**
+   * WVZ values for every user of a unit with living area: each lease unit with usage and each unit
+   * with vacancy (F-41). Units without living area need no heat meter value (key {@code WVZ}); a
+   * recorded value is still used.
+   */
   private static void checkConsumptionReadings(
       CollectedInput in,
       List<CostItemSummary> ownKey,
@@ -188,9 +192,17 @@ final class Precheck {
     for (ConsumptionReadingSummary reading : in.settlement().consumptionReadings()) {
       recorded.add(reading.allocationKeyCode() + ":" + userKey(reading));
     }
+    Set<Long> unheated = unitsWithoutLivingArea(in.settlement());
     for (String key : keys) {
       for (Map.Entry<String, UsageSegment> user : users.entrySet()) {
-        if (!recorded.contains(key + ":" + user.getKey())) {
+        // Units without living area are not heated and have no heat meter: a missing heat meter
+        // value counts as 0 (R-03 "sonst 0", decision
+        // 2026-12-09-settlement-wvz-only-for-living-area). Other WVZ keys (e.g. a water meter on a
+        // garage) still need a value.
+        boolean exempt =
+            key.equals(HEATING_CONSUMPTION_KEY)
+                && unheated.contains(user.getValue().rentalUnitId());
+        if (!exempt && !recorded.contains(key + ":" + user.getKey())) {
           items.error(
               PrecheckCheck.CONSUMPTION_READINGS,
               "Für " + describe(in, user.getValue()) + " fehlt der Verbrauchswert (" + key + ").",
@@ -224,6 +236,14 @@ final class Precheck {
         keys.isEmpty()
             ? "Es werden keine Verbrauchswerte benötigt."
             : "Für alle Nutzer liegen Verbrauchswerte vor.");
+  }
+
+  private static Set<Long> unitsWithoutLivingArea(SettlementInput input) {
+    Set<Long> result = new LinkedHashSet<>();
+    input.units().stream()
+        .filter(u -> u.livingArea().signum() == 0)
+        .forEach(u -> result.add(u.rentalUnitId()));
+    return result;
   }
 
   /** The users of the period: first segment per lease unit, first vacancy segment per unit. */
