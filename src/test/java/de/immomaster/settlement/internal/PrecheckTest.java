@@ -236,6 +236,91 @@ class PrecheckTest {
   }
 
   @Test
+  @DisplayName("F-41: unheated unit without WVZ value does not block the calculation")
+  void unheatedUnitNeedsNoReading() {
+    long parking = 13;
+    long parkingLeaseUnit = 32;
+    units.add(unit(parking, "SP1", UnitType.PARKING_SPACE, "0"));
+    leaseDetails.add(
+        lease(
+            22,
+            "V-2",
+            List.of(new LeaseUnitSummary(parkingLeaseUnit, 22, parking, BigDecimal.ONE, P)),
+            List.of(new ConditionPeriodSummary(42, 22, P, 1))));
+    units.add(unit(14, "GAR", UnitType.GARAGE, "0")); // vacant all year
+    costData
+        .withHeatingCostSplit(heating("1000.00", "NHN"))
+        .withConsumptionReadings(
+            reading(61, "WVZ", W1, LEASE_UNIT, "12"), reading(62, "WVZ", W2, null, "5"));
+
+    PrecheckResult result = result(Set.of());
+
+    assertThat(itemsOf(result.items(), PrecheckCheck.CONSUMPTION_READINGS))
+        .singleElement()
+        .satisfies(i -> {
+          assertThat(i.status()).isEqualTo(PrecheckStatus.OK);
+          assertThat(i.message()).isEqualTo("Für alle Nutzer liegen Verbrauchswerte vor.");
+        });
+    assertThat(result.canCalculate()).isTrue();
+  }
+
+  @Test
+  @DisplayName("F-41: another WVZ key (e.g. a water meter) still needs a value on a garage")
+  void otherWvzKeyStillNeedsValueOnUnheatedUnit() {
+    units.add(unit(14, "GAR", UnitType.GARAGE, "0")); // vacant all year
+    costData
+        .withCostItems(item(56, "Kaltwasser", AllocationMethod.WVZ, "KW", "300.00", 1))
+        .withConsumptionReadings(
+            reading(61, "KW", W1, LEASE_UNIT, "12"), reading(62, "KW", W2, null, "5"));
+
+    assertThat(itemsOf(check(), PrecheckCheck.CONSUMPTION_READINGS))
+        .singleElement()
+        .satisfies(i -> {
+          assertThat(i.status()).isEqualTo(PrecheckStatus.ERROR);
+          assertThat(i.key()).isEqualTo("CONSUMPTION_READINGS:KW:vacancy:14");
+        });
+  }
+
+  @Test
+  @DisplayName("F-41: a missing WVZ value of an apartment still blocks, also for vacancy")
+  void apartmentStillNeedsReadingWithUnheatedUnitsPresent() {
+    units.add(unit(13, "SP1", UnitType.PARKING_SPACE, "0"));
+    costData
+        .withHeatingCostSplit(heating("1000.00", "NHN"))
+        .withConsumptionReadings(reading(61, "WVZ", W1, LEASE_UNIT, "12"));
+
+    assertThat(itemsOf(check(), PrecheckCheck.CONSUMPTION_READINGS))
+        .singleElement()
+        .satisfies(i -> {
+          assertThat(i.status()).isEqualTo(PrecheckStatus.ERROR);
+          assertThat(i.key()).isEqualTo("CONSUMPTION_READINGS:WVZ:vacancy:12");
+        });
+  }
+
+  @Test
+  @DisplayName("F-41: a recorded value on an unheated unit is still used for the total units")
+  void recordedValueOnUnheatedUnitIsUsed() {
+    long parking = 13;
+    units.add(unit(parking, "SP1", UnitType.PARKING_SPACE, "0"));
+    costData
+        .withHeatingCostSplit(heating("1000.00", "NHN"))
+        .withConsumptionReadings(
+            reading(61, "WVZ", W1, LEASE_UNIT, "0"),
+            reading(62, "WVZ", W2, null, "0"),
+            reading(63, "WVZ", parking, null, "4"));
+
+    List<PrecheckItem> items = check();
+
+    // the only consumption is on the parking space: no "total units 0" error, no dropped value
+    assertThat(itemsOf(items, PrecheckCheck.CONSUMPTION_READINGS))
+        .extracting(PrecheckItem::status)
+        .containsOnly(PrecheckStatus.OK);
+    assertThat(itemsOf(items, PrecheckCheck.TOTAL_UNITS))
+        .extracting(PrecheckItem::status)
+        .containsOnly(PrecheckStatus.OK);
+  }
+
+  @Test
   @DisplayName("F-41: a value for a lease unit without usage in the period is an error")
   void readingWithoutUsageIsAnError() {
     costData
