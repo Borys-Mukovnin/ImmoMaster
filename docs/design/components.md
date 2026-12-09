@@ -29,9 +29,8 @@ Label above, always visible; a placeholder is only an example. Required: asteris
 replaces the hint (`form-text`). Select (`form-select`) holds a value; a menu runs actions. Checkboxes and
 radios use `form-check`.
 
-Look (KoalaUI): 36px, 9px radius, hairline border, darker on hover, brand edge and halo on focus. Checkbox and radio:
-16px, ink fill when chosen, never brand. Selects use the token chevron. The hairline of text fields is below 3:1;
-`prefers-contrast: more` switches to the strong edge (open point for the spec's WCAG 2.1 AA).
+Look (KoalaUI): 36px, 9px radius, 3:1 border (`--ui-field-border`, WCAG 2.1 AA 1.4.11), brand edge and halo on focus. Checkbox and radio:
+16px, ink fill when chosen, never brand. Selects use the token chevron.
 
 ## Loading
 
