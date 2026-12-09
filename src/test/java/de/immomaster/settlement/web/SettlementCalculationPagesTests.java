@@ -108,7 +108,8 @@ class SettlementCalculationPagesTests {
         Money.of("14560.00"),
         Money.of(partyBalance).isNegative() ? Money.of("-120.00") : Money.of("3265.04"),
         BigDecimal.ZERO,
-        BigDecimal.ZERO,
+        // Σ rounded party shares − tenant cost share as stored by the engine (R-12, T-10)
+        "3265.05".equals(partyBalance) ? new BigDecimal("-0.01") : BigDecimal.ZERO,
         new BigDecimal("0.0004"),
         7,
         7,
@@ -217,6 +218,36 @@ class SettlementCalculationPagesTests {
                         containsString("Guthaben 348,88 €"),
                         not(containsString("Neu berechnen")),
                         not(containsString("Bestätigung speichern")))));
+  }
+
+  @Test
+  @DisplayName(
+      "R-12, F-44: step 4 shows the rounding difference between property and party results")
+  void overviewShowsRoundingDifference() throws Exception {
+    long id = period(ok(PrecheckCheck.USAGE_DATA), ok(PrecheckCheck.CONSUMPTION_READINGS));
+    // property balance 3,265.04 €, the party results rounded per party sum to 3,265.05 € (T-10)
+    when(results.overview(id)).thenReturn(Optional.of(overview(id, List.of(), 19, "3265.05")));
+
+    mvc.perform(get("/settlements/{id}/calculation", id).with(CLERK))
+        .andExpect(status().isOk())
+        .andExpect(
+            content()
+                .string(
+                    allOf(
+                        containsString(">Rundungsdifferenz Mietparteien</dt>"),
+                        containsString(">0,01 €</dd>"),
+                        containsString("einzeln auf Cent gerundet"))));
+  }
+
+  @Test
+  @DisplayName("R-12, F-44: step 4 shows no rounding difference line when there is none")
+  void overviewWithoutRoundingDifference() throws Exception {
+    long id = period(ok(PrecheckCheck.USAGE_DATA), ok(PrecheckCheck.CONSUMPTION_READINGS));
+    when(results.overview(id)).thenReturn(Optional.of(overview(id, List.of(), 19, "3265.04")));
+
+    mvc.perform(get("/settlements/{id}/calculation", id).with(CLERK))
+        .andExpect(status().isOk())
+        .andExpect(content().string(not(containsString(">Rundungsdifferenz Mietparteien</dt>"))));
   }
 
   @Test

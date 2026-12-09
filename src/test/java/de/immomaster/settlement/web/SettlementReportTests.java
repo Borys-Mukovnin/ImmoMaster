@@ -90,7 +90,10 @@ class SettlementReportTests {
                     Money.of("14560.00"),
                     Money.of("3265.04"),
                     BigDecimal.ZERO,
-                    BigDecimal.ZERO,
+                    // Σ rounded party shares − tenant cost share as stored by the engine (R-12)
+                    partyBalance.equals(Money.of("3265.05"))
+                        ? new BigDecimal("-0.01")
+                        : BigDecimal.ZERO,
                     new BigDecimal("0.0004"),
                     7,
                     7,
@@ -167,6 +170,26 @@ class SettlementReportTests {
             "2.760,00 €",
             "Guthaben 348,88 €")
         .doesNotContain("verletzt", "Freigabe ist gesperrt");
+  }
+
+  @Test
+  @DisplayName("R-12, F-44: the report shows the rounding difference of the party results")
+  void reportShowsRoundingDifference() throws Exception {
+    // property balance 3,265.04 €, party results rounded per party sum to 3,265.05 € (T-10)
+    long id = calculatedPeriod(List.of(), 19, Money.of("3265.05"));
+
+    assertThat(pdfText(id, CLERK))
+        .contains(
+            "Rundungsdifferenz Mietparteien (Ergebnisse je Mietpartei auf Cent gerundet)",
+            "0,01 €");
+  }
+
+  @Test
+  @DisplayName("R-12, F-44: without a rounding difference the report shows no such line")
+  void reportWithoutRoundingDifference() throws Exception {
+    long id = calculatedPeriod(List.of(), 19, Money.of("3265.04"));
+
+    assertThat(pdfText(id, CLERK)).doesNotContain("auf Cent gerundet");
   }
 
   @Test

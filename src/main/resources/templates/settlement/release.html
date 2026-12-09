@@ -38,6 +38,10 @@
         <dt class="col-8 fw-normal">Summe der Guthaben</dt><dd class="col-4 text-end fw-semibold text-success" th:text="${result.creditTotal}">3.512,40 €</dd>
         <dt class="col-8 fw-normal">Mietparteien mit Nachzahlung</dt><dd class="col-4 text-end fw-semibold" th:text="${result.additionalPayments}">2</dd>
         <dt class="col-8 fw-normal">Summe der Nachzahlungen</dt><dd class="col-4 text-end fw-semibold text-danger" th:text="${result.additionalPaymentTotal}">247,36 €</dd>
+        <th:block th:if="${result.roundingDifference != null}">
+          <dt class="col-8 fw-normal">Rundungsdifferenz Mietparteien</dt><dd class="col-4 text-end fw-semibold" th:text="${result.roundingDifference}">0,01 €</dd>
+          <dd class="col-12 small text-body-secondary mb-0">Die Ergebnisse der Mietparteien werden einzeln auf Cent gerundet. Ihre Summe weicht deshalb um diesen Betrag vom Saldo gesamt ab.</dd>
+        </th:block>
       </dl>
       <p class="mt-3 mb-0 text-body-secondary" th:unless="${locked}">Mit der Freigabe wird die Periode gesperrt
         (keine Änderungen mit Wirkung im Abrechnungszeitraum) und jedes Ergebnis wird als Forderung oder Gutschrift

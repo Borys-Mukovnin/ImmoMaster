@@ -170,7 +170,62 @@ class SettlementReleasePagesTests {
                         not(containsString("Freigabe gesperrt")),
                         not(containsString("disabled=\"disabled\">Freigeben")),
                         containsString(">Freigeben</button>"),
+                        not(containsString(">Rundungsdifferenz Mietparteien</dt>")),
                         not(containsString("Wieder öffnen")))));
+  }
+
+  @Test
+  @DisplayName(
+      "R-12: release page shows the rounding difference between property balance and party"
+          + " results")
+  void releaseShowsRoundingDifference() throws Exception {
+    long id = period("CALCULATED", true);
+    DateRange year = DateRange.ofYear(YEAR);
+    // as in the 2025 reference case: property balance 14,560.00 − 11,294.96 = 3,265.04 €, the
+    // party results rounded per party sum to 3,265.05 € (T-10)
+    when(results.overview(id))
+        .thenReturn(
+            Optional.of(
+                new SettlementOverview(
+                    id,
+                    Money.of("11294.96"),
+                    Money.of("14560.00"),
+                    Money.of("3265.04"),
+                    BigDecimal.ZERO,
+                    new BigDecimal("-0.01"), // Σ rounded shares 11,294.95 − 11,294.96 (R-12)
+                    BigDecimal.ZERO,
+                    7,
+                    7,
+                    19,
+                    19,
+                    List.of(),
+                    List.of(
+                        new PartyResult(
+                            7831,
+                            year,
+                            365,
+                            Money.of("8000.00"),
+                            Money.of("11512.41"),
+                            Money.of("3512.41")),
+                        new PartyResult(
+                            7832,
+                            year,
+                            365,
+                            Money.of("3294.95"),
+                            Money.of("3047.59"),
+                            Money.of("-247.36"))))));
+
+    mvc.perform(get("/settlements/{id}/release", id).with(CLERK))
+        .andExpect(status().isOk())
+        .andExpect(
+            content()
+                .string(
+                    allOf(
+                        containsString(">3.265,04 €</dd>"),
+                        containsString(">3.512,41 €</dd>"),
+                        containsString(">Rundungsdifferenz Mietparteien</dt>"),
+                        containsString(">0,01 €</dd>"),
+                        containsString("einzeln auf Cent gerundet"))));
   }
 
   @Test

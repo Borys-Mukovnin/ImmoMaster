@@ -126,6 +126,7 @@ class SettlementReleaseController {
       String creditTotal,
       int additionalPayments,
       String additionalPaymentTotal,
+      String roundingDifference,
       List<String> problems) {
 
     static ReleaseSummary of(SettlementOverview o) {
@@ -146,6 +147,7 @@ class SettlementReleaseController {
           Money.sum(credits).format(),
           payments.size(),
           Money.sum(payments).format(),
+          ResultOverviewView.roundingDifferenceText(o),
           o.problems());
     }
   }
