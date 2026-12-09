@@ -48,6 +48,8 @@
     <tr><td th:text="${overview.balanceLabel}">Saldo gesamt (Guthaben)</td>
       <td class="number" th:text="${overview.balance}">3.265,04 €</td></tr>
     <tr><td>Leerstandsanteil (Vermieter)</td><td class="number" th:text="${overview.vacancy}">0,00 €</td></tr>
+    <tr th:if="${overview.roundingDifference != null}"><td>Rundungsdifferenz Mietparteien (Ergebnisse je Mietpartei auf Cent gerundet)</td>
+      <td class="number" th:text="${overview.roundingDifference}">0,01 €</td></tr>
     <tr th:if="${overview.heating != null}">
       <td th:text="${overview.heatingLabel}">Heizkosten (Verbrauch 70 % / Grund 30 %)</td>
       <td class="number" th:text="${overview.heating}">2.689,53 €</td></tr>

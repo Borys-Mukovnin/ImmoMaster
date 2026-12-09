@@ -96,7 +96,20 @@ class ResultOverviewView {
         o.balance().abs().format(),
         Money.of(o.vacancyShare()).format(),
         heatingLabel,
-        heatingAmount);
+        heatingAmount,
+        roundingDifferenceText(o));
+  }
+
+  /**
+   * R-12: the rounding difference the engine stored with the calculation, Σ of the parties' rounded
+   * cost shares − tenant cost share. The party results are rounded per party, so their sum may
+   * differ from the property total by a few cents; the difference is shown instead of being hidden.
+   *
+   * @return the formatted amount, or null if there is none
+   */
+  static String roundingDifferenceText(SettlementOverview o) {
+    Money difference = Money.of(o.roundingDifference()).rounded();
+    return difference.isZero() ? null : difference.abs().format();
   }
 
   /**
@@ -199,7 +212,8 @@ class ResultOverviewView {
       String balance,
       String vacancy,
       String heatingLabel,
-      String heating) {}
+      String heating,
+      String roundingDifference) {}
 
   /** A party row of figure 6. */
   record PartyRow(

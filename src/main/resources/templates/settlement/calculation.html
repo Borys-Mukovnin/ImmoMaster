@@ -76,6 +76,10 @@
             <dt class="col-8 fw-normal">Vorauszahlungen (IST)</dt><dd class="col-4 text-end fw-semibold" th:text="${overview.prepayments}">14.560,00 €</dd>
             <dt class="col-8 fw-normal" th:text="${overview.balanceLabel}">Saldo gesamt (Guthaben)</dt><dd class="col-4 text-end fw-semibold" th:text="${overview.balance}">3.265,04 €</dd>
             <dt class="col-8 fw-normal">Leerstandsanteil (Vermieter)</dt><dd class="col-4 text-end fw-semibold" th:text="${overview.vacancy}">0,00 €</dd>
+            <th:block th:if="${overview.roundingDifference != null}">
+              <dt class="col-8 fw-normal">Rundungsdifferenz Mietparteien</dt><dd class="col-4 text-end fw-semibold" th:text="${overview.roundingDifference}">0,01 €</dd>
+              <dd class="col-12 small text-body-secondary mb-0">Die Ergebnisse der Mietparteien werden einzeln auf Cent gerundet. Ihre Summe weicht deshalb um diesen Betrag vom Saldo gesamt ab.</dd>
+            </th:block>
             <th:block th:if="${overview.heating != null}">
               <dt class="col-8 fw-normal" th:text="${overview.heatingLabel}">Heizkosten (Verbrauch 70 % / Grund 30 %)</dt>
               <dd class="col-4 text-end fw-semibold" th:text="${overview.heating}">2.689,53 €</dd>
