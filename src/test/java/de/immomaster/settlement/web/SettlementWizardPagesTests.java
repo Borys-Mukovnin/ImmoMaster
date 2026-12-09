@@ -17,6 +17,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import de.immomaster.TestcontainersConfiguration;
 import de.immomaster.common.Money;
+import de.immomaster.common.error.BusinessException;
 import de.immomaster.costs.AllocationMethod;
 import de.immomaster.costs.Co2CostDetails;
 import de.immomaster.costs.Co2CostService;
@@ -273,6 +274,107 @@ class SettlementWizardPagesTests {
                 .param("year", "2024"))
         .andExpect(status().isForbidden());
     assertThat(settlements.findPeriod(PROPERTY, 2024)).isEmpty();
+  }
+
+  private static CostItemSummary heatingItem(long id, String name, String amount) {
+    return new CostItemSummary(
+        id,
+        PROPERTY,
+        YEAR,
+        1,
+        "Heizung",
+        4,
+        true,
+        true,
+        name,
+        null,
+        null,
+        null,
+        "NHN",
+        "Wohnfläche",
+        AllocationMethod.NHN,
+        BigDecimal.ONE,
+        1,
+        Money.of(amount));
+  }
+
+  @Test
+  @DisplayName(
+      "UC-10: cost step shows heating ancillary costs inside the heating costs, total 11.294,96 €")
+  void stepTwoHeatingCosts() throws Exception {
+    long id = period();
+    // the 2025 reference case: items with their own key 8,605.43 €, heating ancillary costs
+    // 166.12 + 347.86 €, fuel costs 2,175.55 €, H = 2,689.53 € (T-08, T-09)
+    when(costs.costItems(PROPERTY, YEAR))
+        .thenReturn(
+            List.of(
+                item("Grundsteuer", "8605.43", true),
+                heatingItem(2, "Wärmezählermiete inkl. Sammler", "166.12"),
+                heatingItem(3, "Abrechnungsservice", "347.86"),
+                item("Bankgebühr", "10", false)));
+    when(costs.heatingCostSplit(PROPERTY, YEAR))
+        .thenReturn(
+            Optional.of(
+                HeatingCostSplit.of(
+                    PROPERTY,
+                    YEAR,
+                    Money.of("2175.55"),
+                    Money.of("513.98"),
+                    BigDecimal.valueOf(70),
+                    AllocationMethod.AGT)));
+
+    String html =
+        mvc.perform(get("/settlements/{id}/costs", id).with(CLERK))
+            .andExpect(status().isOk())
+            .andReturn()
+            .getResponse()
+            .getContentAsString();
+
+    assertThat(html)
+        .contains(
+            ">Heizkosten</th>",
+            "Brennstoffkosten",
+            "2.175,55 €",
+            "Wärmezählermiete inkl. Sammler",
+            "Abrechnungsservice",
+            "über Heizkosten (AGT/WVZ)",
+            "Heizkosten H (Brennstoff + Heiznebenkosten)",
+            "2.689,53 €",
+            "davon Grundkosten (30 %, Schlüssel AGT)",
+            "806,86 €",
+            "davon Verbrauchskosten (70 %, Schlüssel WVZ)",
+            "1.882,67 €",
+            "Umlagefähige Kosten</td><td class=\"text-end\">11.294,96 €",
+            "Nicht umlagefähige Kosten</td><td class=\"text-end\">10,00 €")
+        .doesNotContain("9.119,41 €");
+    // heating ancillary items have no key of their own in step 2
+    int row = html.indexOf("Abrechnungsservice");
+    assertThat(html.substring(row, html.indexOf("</tr>", row)))
+        .contains("über Heizkosten (AGT/WVZ)")
+        .doesNotContain("NHN");
+  }
+
+  @Test
+  @DisplayName("UC-10 step 2: without a heating split the ancillary costs count with their sum")
+  void stepTwoHeatingWithoutSplit() throws Exception {
+    long id = period();
+    when(costs.costItems(PROPERTY, YEAR))
+        .thenReturn(
+            List.of(
+                item("Grundsteuer", "1000", true), heatingItem(2, "Abrechnungsservice", "347.86")));
+    when(costs.heatingCostSplit(PROPERTY, YEAR))
+        .thenThrow(new BusinessException("Brennstoffbestand fehlt."));
+
+    mvc.perform(get("/settlements/{id}/costs", id).with(CLERK))
+        .andExpect(status().isOk())
+        .andExpect(
+            content()
+                .string(
+                    allOf(
+                        containsString("die Heizkosten sind noch nicht aufgeteilt"),
+                        containsString("347,86 €"),
+                        containsString(
+                            "Umlagefähige Kosten</td><td class=\"text-end\">1.347,86 €"))));
   }
 
   @Test
