@@ -4,6 +4,9 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Anmeldung – ImmoMaster</title>
+  <!--/* Preload the fonts so they are there before the first paint (no switch from the fallback font). */-->
+  <link rel="preload" as="font" type="font/woff2" crossorigin th:href="@{/css/fonts/lato-400.woff2}">
+  <link rel="preload" as="font" type="font/woff2" crossorigin th:href="@{/css/fonts/lato-700.woff2}">
   <link rel="stylesheet" th:href="@{/webjars/bootstrap/css/bootstrap.min.css}">
   <link rel="stylesheet" th:href="@{/css/app.css}">
   <script th:src="@{/js/app.js}"></script>
@@ -34,6 +37,20 @@
     <button th:replace="~{layout/fragments :: themeSwitch}"></button>
   </main>
   <aside class="auth-aside">
+    <svg class="auth-art" viewBox="0 0 320 240" role="img" aria-label="Illustration: Mehrfamilienhaus" xmlns="http://www.w3.org/2000/svg">
+      <ellipse cx="160" cy="214" rx="130" ry="12" fill="currentColor" opacity=".08"/>
+      <rect x="70" y="60" width="110" height="150" rx="8" fill="var(--ui-brand)" opacity=".9"/>
+      <rect x="180" y="100" width="70" height="110" rx="8" fill="var(--ui-brand)" opacity=".55"/>
+      <g fill="var(--ui-background)">
+        <rect x="86" y="80" width="22" height="22" rx="4"/><rect x="142" y="80" width="22" height="22" rx="4"/>
+        <rect x="86" y="118" width="22" height="22" rx="4"/><rect x="142" y="118" width="22" height="22" rx="4"/>
+        <rect x="86" y="156" width="22" height="22" rx="4"/><rect x="142" y="156" width="22" height="22" rx="4"/>
+        <rect x="196" y="120" width="18" height="18" rx="4"/><rect x="222" y="120" width="18" height="18" rx="4"/>
+        <rect x="196" y="152" width="18" height="18" rx="4"/><rect x="222" y="152" width="18" height="18" rx="4"/>
+        <rect x="108" y="186" width="30" height="24" rx="4"/>
+      </g>
+      <path d="M62 62 125 24 188 62Z" fill="var(--ui-brand)"/>
+    </svg>
     <strong>Verwalten, buchen und abrechnen an einem Ort.</strong>
     <span>Liegenschaften, Mietverträge, Mietkonten und Betriebskostenabrechnung.</span>
   </aside>

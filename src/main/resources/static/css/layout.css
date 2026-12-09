@@ -420,19 +420,37 @@
 .auth-aside {
   display: flex;
   flex-direction: column;
-  justify-content: flex-end;
   gap: var(--ui-space-3);
   margin: var(--ui-space-2);
   padding: var(--ui-space-12);
   border-radius: var(--ui-radius-sheet);
-  background: var(--ui-canvas);
-  color: var(--ui-canvas-foreground);
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(160deg, var(--ui-brand-soft), var(--ui-muted));
+  color: var(--ui-muted-foreground);
+  text-align: center;
+}
+
+.auth-art {
+  width: min(22rem, 80%);
+  height: auto;
+  margin-bottom: var(--ui-space-4);
 }
 
 .auth-aside strong {
-  color: var(--ui-canvas-strong);
+  color: var(--ui-foreground);
   font-size: var(--ui-text-2xl);
   text-wrap: balance;
+}
+
+.status-code {
+  margin: 0;
+  color: var(--ui-brand);
+  font-size: 7rem;
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: -0.04em;
+  opacity: 0.9;
 }
 
 .status-page {

@@ -41,9 +41,11 @@ a table, tiles or a form, chosen from the target address. Pages add nothing. Bui
 
 ## Icon motion
 
-Icons move once, never in a loop: a small pop on hover or keyboard focus of their link or button, the bell rings,
-chevrons and sign-out nudge in their direction, the active menu entry and alert icons pop when the page appears.
-New icons get this from `components.css` without extra work. `prefers-reduced-motion` switches all of it off.
+Every icon has its own motion from Kubai Icons (the bell rings, the door opens). No scaling or other CSS effects
+on top. It plays once on hover, keyboard focus or tap of its link or button; the active menu entry and alert icons
+also play when the page appears. `prefers-reduced-motion` switches it off. A new icon needs both files: the SVG for
+`icons.css` and `static/js/kubai/line/icons/NAME.js` (kubai-icons 0.22.0, line style, copied unchanged).
+
 ## Tables
 
 `<table class="table app-table">` inside `.table-responsive`. KoalaUI data table: no frame or card of its own,

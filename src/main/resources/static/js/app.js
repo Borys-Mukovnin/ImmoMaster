@@ -251,3 +251,6 @@ document.addEventListener("DOMContentLoaded", () => {
   content.addEventListener("toggle", fitPage, true);
   fitPage();
 });
+
+// Animated icons; a separate module, so a failure there never breaks the page.
+document.addEventListener("DOMContentLoaded", () => import("./kubai/live.js"));

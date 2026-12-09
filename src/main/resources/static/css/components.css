@@ -354,6 +354,7 @@ caption {
 
 /* Alerts: neutral surface, only the marker carries the status colour */
 .alert {
+  --icon-name: info;
   --bs-alert-color: var(--ui-foreground);
   --bs-alert-bg: var(--ui-card);
   --bs-alert-border-color: var(--ui-border);
@@ -376,10 +377,12 @@ caption {
 }
 
 .alert-info {
+  --icon-name: info;
   --ui-status: var(--ui-info);
 }
 
 .alert-success {
+  --icon-name: circle-check;
   --ui-status: var(--ui-success);
 }
 
@@ -388,10 +391,12 @@ caption {
 }
 
 .alert-warning {
+  --icon-name: triangle-alert;
   --ui-status: var(--ui-warning);
 }
 
 .alert-danger {
+  --icon-name: circle-x;
   --ui-status: var(--ui-danger);
   --bs-alert-border-color: var(--ui-danger);
 }
@@ -629,65 +634,29 @@ caption {
   }
 }
 
-/* Icon motion: once on hover or keyboard focus, and once when a page shows a state */
-:is(a, button):where(:not(.theme-toggle)):is(:hover, :focus-visible) .icon,
-.app-sidebar a:is(:hover, :focus-visible)::before,
-.app-sidebar a.active::before,
-.alert::before {
-  animation: app-icon-pop 0.5s ease;
+/* Animated icons (js/kubai/live.js): the SVG takes the place of the mask */
+.icon.is-live {
+  background: none;
+  mask: none;
 }
 
-:is(a, button):is(:hover, :focus-visible) .icon-bell {
-  transform-origin: 50% 15%;
-  animation: app-icon-ring 0.7s ease;
+.icon.is-live > svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
 }
 
-:is(a, button):is(:hover, :focus-visible) :is(.icon-chevron-right, .icon-log-out) {
-  animation: app-icon-right 0.5s ease;
+.app-sidebar a.has-live-icon::before,
+.alert.has-live-icon::before {
+  display: none;
 }
 
-:is(a, button):is(:hover, :focus-visible) .icon-chevron-left {
-  animation: app-icon-left 0.5s ease;
-}
-
-@keyframes app-icon-pop {
-  40% {
-    transform: scale(1.25) rotate(-8deg);
-  }
-
-  70% {
-    transform: scale(0.95) rotate(3deg);
-  }
-}
-
-@keyframes app-icon-ring {
-  20% {
-    transform: rotate(18deg);
-  }
-
-  40% {
-    transform: rotate(-15deg);
-  }
-
-  60% {
-    transform: rotate(9deg);
-  }
-
-  80% {
-    transform: rotate(-5deg);
-  }
-}
-
-@keyframes app-icon-right {
-  50% {
-    transform: translateX(3px);
-  }
-}
-
-@keyframes app-icon-left {
-  50% {
-    transform: translateX(-3px);
-  }
+.alert > .alert-icon {
+  position: absolute;
+  top: 1.1rem;
+  left: var(--ui-space-4);
+  color: var(--ui-status);
 }
 
 /* Disclosure: the browser's triangle is replaced by the chevron, which turns when open */

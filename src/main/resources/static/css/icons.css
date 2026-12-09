@@ -42,121 +42,159 @@
 }
 
 .icon-bell {
+  --icon-name: bell;
   mask-image: var(--ui-icon-bell);
 }
 
 .icon-building {
+  --icon-name: building;
   mask-image: var(--ui-icon-building);
 }
 
 .icon-calculator {
+  --icon-name: calculator;
   mask-image: var(--ui-icon-calculator);
 }
 
 .icon-chart-bar {
+  --icon-name: chart-bar;
   mask-image: var(--ui-icon-chart-bar);
 }
 
 .icon-chevron-down {
+  --icon-name: chevron-down;
   mask-image: var(--ui-icon-chevron-down);
 }
 
 .icon-chevron-left {
+  --icon-name: chevron-left;
   mask-image: var(--ui-icon-chevron-left);
 }
 
 .icon-chevron-right {
+  --icon-name: chevron-right;
   mask-image: var(--ui-icon-chevron-right);
 }
 
 .icon-chevron-up {
+  --icon-name: chevron-up;
   mask-image: var(--ui-icon-chevron-up);
 }
 
 .icon-circle-check {
+  --icon-name: circle-check;
   mask-image: var(--ui-icon-circle-check);
 }
 
 .icon-circle-x {
+  --icon-name: circle-x;
   mask-image: var(--ui-icon-circle-x);
 }
 
 .icon-door {
+  --icon-name: door;
   mask-image: var(--ui-icon-door);
 }
 
 .icon-file-text {
+  --icon-name: file-text;
   mask-image: var(--ui-icon-file-text);
 }
 
 .icon-flame {
+  --icon-name: flame;
   mask-image: var(--ui-icon-flame);
 }
 
 .icon-home {
+  --icon-name: home;
   mask-image: var(--ui-icon-home);
 }
 
 .icon-info {
+  --icon-name: info;
   mask-image: var(--ui-icon-info);
 }
 
 .icon-layout-dashboard {
+  --icon-name: layout-dashboard;
   mask-image: var(--ui-icon-layout-dashboard);
 }
 
 .icon-lock {
+  --icon-name: lock;
   mask-image: var(--ui-icon-lock);
 }
 
 .icon-log-out {
+  --icon-name: log-out;
   mask-image: var(--ui-icon-log-out);
 }
 
 .icon-monitor {
+  --icon-name: monitor;
   mask-image: var(--ui-icon-monitor);
 }
 
 .icon-moon {
+  --icon-name: moon;
   mask-image: var(--ui-icon-moon);
 }
 
 .icon-plus {
+  --icon-name: plus;
   mask-image: var(--ui-icon-plus);
 }
 
 .icon-receipt {
+  --icon-name: receipt;
   mask-image: var(--ui-icon-receipt);
 }
 
 .icon-shield {
+  --icon-name: shield;
   mask-image: var(--ui-icon-shield);
 }
 
 .icon-sidebar {
+  --icon-name: sidebar;
   mask-image: var(--ui-icon-sidebar);
 }
 
 .icon-sun {
+  --icon-name: sun;
   mask-image: var(--ui-icon-sun);
 }
 
 .icon-triangle-alert {
+  --icon-name: triangle-alert;
   mask-image: var(--ui-icon-triangle-alert);
 }
 
 .icon-user-group {
+  --icon-name: user-group;
   mask-image: var(--ui-icon-user-group);
 }
 
 .icon-wallet {
+  --icon-name: wallet;
   mask-image: var(--ui-icon-wallet);
 }
 
 /* Sidebar: one icon per entry, one colour per menu group. */
+.app-sidebar a[href$="/dashboard"] {
+  --icon-name: layout-dashboard;
+  --icon-hue: var(--ui-hue-blue);
+}
+
 .app-sidebar a[href$="/dashboard"]::before {
   background: var(--ui-hue-blue);
   mask-image: var(--ui-icon-layout-dashboard);
+}
+
+.app-sidebar a[href$="/properties"] {
+  --icon-name: building;
+  --icon-hue: var(--ui-hue-purple);
 }
 
 .app-sidebar a[href$="/properties"]::before {
@@ -164,9 +202,19 @@
   mask-image: var(--ui-icon-building);
 }
 
+.app-sidebar a[href$="/units"] {
+  --icon-name: door;
+  --icon-hue: var(--ui-hue-purple);
+}
+
 .app-sidebar a[href$="/units"]::before {
   background: var(--ui-hue-purple);
   mask-image: var(--ui-icon-door);
+}
+
+.app-sidebar a[href$="/persons"] {
+  --icon-name: user-group;
+  --icon-hue: var(--ui-hue-purple);
 }
 
 .app-sidebar a[href$="/persons"]::before {
@@ -174,9 +222,19 @@
   mask-image: var(--ui-icon-user-group);
 }
 
+.app-sidebar a[href$="/leases"] {
+  --icon-name: file-text;
+  --icon-hue: var(--ui-hue-green);
+}
+
 .app-sidebar a[href$="/leases"]::before {
   background: var(--ui-hue-green);
   mask-image: var(--ui-icon-file-text);
+}
+
+.app-sidebar a[href$="/ledger"] {
+  --icon-name: wallet;
+  --icon-hue: var(--ui-hue-green);
 }
 
 .app-sidebar a[href$="/ledger"]::before {
@@ -184,9 +242,19 @@
   mask-image: var(--ui-icon-wallet);
 }
 
+.app-sidebar a[href$="/costs"] {
+  --icon-name: receipt;
+  --icon-hue: var(--ui-hue-orange);
+}
+
 .app-sidebar a[href$="/costs"]::before {
   background: var(--ui-hue-orange);
   mask-image: var(--ui-icon-receipt);
+}
+
+.app-sidebar a[href$="/costs/heating"] {
+  --icon-name: flame;
+  --icon-hue: var(--ui-hue-orange);
 }
 
 .app-sidebar a[href$="/costs/heating"]::before {
@@ -194,9 +262,19 @@
   mask-image: var(--ui-icon-flame);
 }
 
+.app-sidebar a[href$="/settlements"] {
+  --icon-name: calculator;
+  --icon-hue: var(--ui-hue-orange);
+}
+
 .app-sidebar a[href$="/settlements"]::before {
   background: var(--ui-hue-orange);
   mask-image: var(--ui-icon-calculator);
+}
+
+.app-sidebar a[href$="/reports"] {
+  --icon-name: chart-bar;
+  --icon-hue: var(--ui-hue-pink);
 }
 
 .app-sidebar a[href$="/reports"]::before {
@@ -204,7 +282,16 @@
   mask-image: var(--ui-icon-chart-bar);
 }
 
+.app-sidebar a[href$="/admin"] {
+  --icon-name: shield;
+  --icon-hue: var(--ui-hue-pink);
+}
+
 .app-sidebar a[href$="/admin"]::before {
   background: var(--ui-hue-pink);
   mask-image: var(--ui-icon-shield);
+}
+
+.app-sidebar a .icon {
+  color: var(--icon-hue);
 }

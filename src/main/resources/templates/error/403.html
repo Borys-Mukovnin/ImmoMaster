@@ -4,12 +4,16 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Zugriff verweigert – ImmoMaster</title>
+  <!--/* Preload the fonts so they are there before the first paint (no switch from the fallback font). */-->
+  <link rel="preload" as="font" type="font/woff2" crossorigin th:href="@{/css/fonts/lato-400.woff2}">
+  <link rel="preload" as="font" type="font/woff2" crossorigin th:href="@{/css/fonts/lato-700.woff2}">
   <link rel="stylesheet" th:href="@{/webjars/bootstrap/css/bootstrap.min.css}">
   <link rel="stylesheet" th:href="@{/css/app.css}">
   <script th:src="@{/js/app.js}"></script>
 </head>
 <body>
 <main class="status-page">
+  <p class="status-code" aria-hidden="true">403</p>
   <p class="eyebrow">Fehler</p>
   <h1>403 – Zugriff verweigert</h1>
   <p>Für diese Seite fehlt Ihnen die Berechtigung.</p>

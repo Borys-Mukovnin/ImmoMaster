@@ -1,4 +1,10 @@
 spring:
+  web:
+    resources:
+      cache:
+        # Static files (CSS, fonts, JS) come from the browser cache when moving between pages: no re-styling flash.
+        cachecontrol:
+          max-age: 7d
   application:
     name: immomaster
   # Module-specific settings live in config/<module>.yml (keys under immomaster.<module>.*),
