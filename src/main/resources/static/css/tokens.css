@@ -63,6 +63,21 @@
   --ui-scrim: rgb(0 0 0 / 40%);
   --ui-shadow-xs: 0 1px 2px 0 rgb(0 0 0 / 7%), 0 2px 8px -2px rgb(0 0 0 / 8%);
   --ui-shadow-lg: 0 16px 28px -6px rgb(0 0 0 / 18%), 0 6px 10px -4px rgb(0 0 0 / 12%);
+
+  /* Login scene (layout.css): always dark navy with white glass, in both themes. */
+  --ui-scene-navy-1: #0f2a52;
+  --ui-scene-navy-2: #0b1d3a;
+  --ui-scene-glow: rgb(0 109 226 / 45%);
+  --ui-scene-ink: #ffffff;
+  --ui-scene-ink-soft: rgb(255 255 255 / 85%);
+  --ui-scene-glass: rgb(255 255 255 / 10%);
+  --ui-scene-glass-strong: rgb(255 255 255 / 22%);
+  --ui-scene-line: rgb(255 255 255 / 28%);
+  --ui-scene-line-strong: rgb(255 255 255 / 70%);
+  --ui-scene-tile-edge: rgb(255 255 255 / 40%);
+  --ui-scene-tile: linear-gradient(145deg, rgb(255 255 255 / 85%), rgb(190 225 255 / 65%));
+  --ui-scene-shadow: 0 24px 60px rgb(0 0 0 / 30%);
+  --ui-scene-shadow-tile: 0 20px 50px rgb(0 0 0 / 35%);
 }
 
 [data-bs-theme="dark"] {

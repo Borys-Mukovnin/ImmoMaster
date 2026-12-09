@@ -10,7 +10,7 @@
 
   <form method="get" th:action="@{/search}" class="mb-4" role="search">
     <label class="visually-hidden" for="search-q">Suchbegriff</label>
-    <div class="input-group" style="max-width: 32rem">
+    <div class="input-group search-field">
       <input type="search" class="form-control" id="search-q" name="q" th:value="${q}"
              placeholder="Suche: Person, Vertrag, Einheit …" maxlength="100">
       <button type="submit" class="btn btn-primary">Suchen</button>

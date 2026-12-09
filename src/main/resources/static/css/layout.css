@@ -448,9 +448,9 @@
   overflow: hidden;
   border-radius: var(--ui-radius-sheet);
   background:
-    radial-gradient(60% 45% at 50% 28%, rgb(0 109 226 / 45%), transparent 70%),
-    linear-gradient(160deg, #0f2a52, #0b1d3a 70%);
-  color: rgb(255 255 255 / 85%);
+    radial-gradient(60% 45% at 50% 28%, var(--ui-scene-glow), transparent 70%),
+    linear-gradient(160deg, var(--ui-scene-navy-1), var(--ui-scene-navy-2) 70%);
+  color: var(--ui-scene-ink-soft);
 }
 
 .auth-art {
@@ -476,11 +476,11 @@
   gap: var(--ui-space-4);
   width: min(22rem, 70%);
   padding: var(--ui-space-6);
-  border: 1px solid rgb(255 255 255 / 28%);
+  border: 1px solid var(--ui-scene-line);
   border-radius: var(--ui-radius-sheet);
-  background: rgb(255 255 255 / 10%);
+  background: var(--ui-scene-glass);
   backdrop-filter: blur(6px);
-  box-shadow: 0 24px 60px rgb(0 0 0 / 30%);
+  box-shadow: var(--ui-scene-shadow);
   transform: translateX(3rem);
   animation: scene-float 7s ease-in-out infinite;
 }
@@ -495,9 +495,9 @@
   flex: 0 0 2.25rem;
   height: 2.25rem;
   padding: 0.4rem;
-  border: 1.5px solid rgb(255 255 255 / 70%);
+  border: 1.5px solid var(--ui-scene-line-strong);
   border-radius: 0.6rem;
-  color: #fff;
+  color: var(--ui-scene-ink);
 }
 
 .scene-row svg path {
@@ -515,7 +515,7 @@
   flex: 1;
   height: 1.9rem;
   border-radius: 0.5rem;
-  background: rgb(255 255 255 / 22%);
+  background: var(--ui-scene-glass-strong);
 }
 
 .scene-row:nth-child(2) i { margin-right: 2rem; }
@@ -530,11 +530,11 @@
   place-items: center;
   width: 7.5rem;
   height: 7.5rem;
-  border: 1px solid rgb(255 255 255 / 40%);
+  border: 1px solid var(--ui-scene-tile-edge);
   border-radius: 1.6rem;
-  background: linear-gradient(145deg, rgb(255 255 255 / 85%), rgb(190 225 255 / 65%));
+  background: var(--ui-scene-tile);
   color: var(--ui-brand);
-  box-shadow: 0 20px 50px rgb(0 0 0 / 35%);
+  box-shadow: var(--ui-scene-shadow-tile);
   animation: scene-float 6s ease-in-out infinite reverse;
 }
 
@@ -564,7 +564,7 @@
 }
 
 .auth-aside strong {
-  color: #fff;
+  color: var(--ui-scene-ink);
   font-size: var(--ui-text-2xl);
   text-wrap: balance;
 }
@@ -573,7 +573,7 @@
   margin: 0;
   color: var(--ui-brand);
   font-size: 7rem;
-  font-weight: 800;
+  font-weight: 700;
   line-height: 1;
   letter-spacing: -0.04em;
   opacity: 0.9;

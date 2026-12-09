@@ -709,3 +709,7 @@ table.upcoming th {
   color: var(--ui-muted-foreground);
   font-size: var(--ui-text-sm);
 }
+
+.search-field {
+  max-width: 32rem;
+}
