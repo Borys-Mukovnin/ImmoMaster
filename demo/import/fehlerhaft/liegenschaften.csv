@@ -1,0 +1,3 @@
+liegenschaft_kuerzel;bezeichnung;strasse;plz;ort;iban_mietkonto;bic;unterzeichner;brennstoff;anteil_verbrauch_heizung
+ERR-1;Fehlerweg 1;Fehlerweg 1;42655;Solingen;;;;;70
+ERR-2;Ohne Hausnummer;Fehlerweg;42655;Solingen;;;;;95

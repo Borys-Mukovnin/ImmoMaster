@@ -1,0 +1,3 @@
+personennr;anrede;vorname;nachname;geburtsdatum;telefon;mobil;email;strasse;plz;ort;iban;bic;lastschrift
+ERR-P1;Frau;Mia;Fehler;1991-04-12;;;;;;;;;N
+ERR-P1;Herr;;Doppelt;;;;;;;;;;X

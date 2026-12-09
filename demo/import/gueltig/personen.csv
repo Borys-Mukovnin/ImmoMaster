@@ -1,0 +1,5 @@
+personennr;anrede;vorname;nachname;geburtsdatum;telefon;mobil;email;strasse;plz;ort;iban;bic;lastschrift
+IMP-P1;Frau;Ida;Import;12.04.1991;;;ida.import@example.org;Lindenallee 12;42655;Solingen;;;N
+IMP-P2;Herr;Jonas;Import;03.09.1987;;;jonas.import@example.org;Lindenallee 12;42655;Solingen;;;N
+IMP-P3;Frau;Katja;Muster;22.01.1979;;;katja.muster@example.org;Lindenallee 12;42655;Solingen;;;N
+IMP-P4;Herr;Levin;Muster;15.07.2000;;;levin.muster@example.org;Am Markt 3a;42653;Solingen;;;N

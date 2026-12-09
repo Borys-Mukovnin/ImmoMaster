@@ -1,0 +1,3 @@
+vertragsnr;vertragsart;beginn;ende;kuendigungsfrist_monate;parteien;einheiten;liegenschaft_kuerzel
+ERR-V1;WOHNRAUM;01.03.2026;01.01.2026;3;ERR-P1;W1:1;ERR-1
+ERR-V2;LAGER;01.03.2026;;3;ERR-P9;W9:1;ERR-1
