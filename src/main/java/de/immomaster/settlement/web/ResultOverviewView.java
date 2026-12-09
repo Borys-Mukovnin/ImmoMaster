@@ -96,7 +96,25 @@ class ResultOverviewView {
         o.balance().abs().format(),
         Money.of(o.vacancyShare()).format(),
         heatingLabel,
-        heatingAmount);
+        heatingAmount,
+        roundingDifferenceText(o));
+  }
+
+  /**
+   * R-12: Σ of the parties' balances (each rounded to cents) − the property balance. The party
+   * results are rounded per party, so their sum may differ from the property total by a few cents;
+   * the difference is shown instead of being hidden.
+   */
+  static Money roundingDifference(SettlementOverview o) {
+    return Money.sum(o.parties().stream().map(PartyResult::balance).toList())
+        .minus(o.balance())
+        .rounded();
+  }
+
+  /** The formatted rounding difference, or null if there is none (R-12). */
+  static String roundingDifferenceText(SettlementOverview o) {
+    Money difference = roundingDifference(o);
+    return difference.isZero() ? null : difference.abs().format();
   }
 
   /**
@@ -199,7 +217,8 @@ class ResultOverviewView {
       String balance,
       String vacancy,
       String heatingLabel,
-      String heating) {}
+      String heating,
+      String roundingDifference) {}
 
   /** A party row of figure 6. */
   record PartyRow(

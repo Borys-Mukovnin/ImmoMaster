@@ -220,6 +220,36 @@ class SettlementCalculationPagesTests {
   }
 
   @Test
+  @DisplayName(
+      "R-12, F-44: step 4 shows the rounding difference between property and party results")
+  void overviewShowsRoundingDifference() throws Exception {
+    long id = period(ok(PrecheckCheck.USAGE_DATA), ok(PrecheckCheck.CONSUMPTION_READINGS));
+    // property balance 3,265.04 €, the party results rounded per party sum to 3,265.05 € (T-10)
+    when(results.overview(id)).thenReturn(Optional.of(overview(id, List.of(), 19, "3265.05")));
+
+    mvc.perform(get("/settlements/{id}/calculation", id).with(CLERK))
+        .andExpect(status().isOk())
+        .andExpect(
+            content()
+                .string(
+                    allOf(
+                        containsString(">Rundungsdifferenz</dt>"),
+                        containsString(">0,01 €</dd>"),
+                        containsString("einzeln auf Cent gerundet"))));
+  }
+
+  @Test
+  @DisplayName("R-12, F-44: step 4 shows no rounding difference line when there is none")
+  void overviewWithoutRoundingDifference() throws Exception {
+    long id = period(ok(PrecheckCheck.USAGE_DATA), ok(PrecheckCheck.CONSUMPTION_READINGS));
+    when(results.overview(id)).thenReturn(Optional.of(overview(id, List.of(), 19, "3265.04")));
+
+    mvc.perform(get("/settlements/{id}/calculation", id).with(CLERK))
+        .andExpect(status().isOk())
+        .andExpect(content().string(not(containsString(">Rundungsdifferenz</dt>"))));
+  }
+
+  @Test
   @DisplayName("F-44, F-12: without a main tenant the overview names the co-tenant")
   void coTenantWithoutMainTenant() throws Exception {
     jdbc.update("UPDATE lease_party SET party_role = 'CO_TENANT' WHERE lease_id = ?", LEASE);

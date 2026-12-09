@@ -170,6 +170,24 @@ class SettlementReportTests {
   }
 
   @Test
+  @DisplayName("R-12, F-44: the report shows the rounding difference of the party results")
+  void reportShowsRoundingDifference() throws Exception {
+    // property balance 3,265.04 €, party results rounded per party sum to 3,265.05 € (T-10)
+    long id = calculatedPeriod(List.of(), 19, Money.of("3265.05"));
+
+    assertThat(pdfText(id, CLERK))
+        .contains("Rundungsdifferenz (Ergebnisse je Mietpartei auf Cent gerundet, R-12)", "0,01 €");
+  }
+
+  @Test
+  @DisplayName("R-12, F-44: without a rounding difference the report shows no such line")
+  void reportWithoutRoundingDifference() throws Exception {
+    long id = calculatedPeriod(List.of(), 19, Money.of("3265.04"));
+
+    assertThat(pdfText(id, CLERK)).doesNotContain("auf Cent gerundet");
+  }
+
+  @Test
   @DisplayName("F-44, UC-10 4b: a violated control total and its problem are printed")
   void violatedControlTotal() throws Exception {
     long id = calculatedPeriod(List.of("„Hauswart“: Die Kontrollsumme ist nicht erfüllt."), 18);
