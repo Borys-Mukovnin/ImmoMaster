@@ -61,7 +61,7 @@
           <h2 id="controls-heading" class="h5">Kontrollsummen</h2>
           <ul class="list-unstyled mb-0">
             <li th:each="c : ${overview.controls}" th:classappend="${c.passed} ? 'text-success' : 'text-danger'">
-              <span aria-hidden="true" th:text="${c.passed} ? '✔' : '✖'">✔</span>
+              <span class="icon" aria-hidden="true" th:classappend="${c.passed} ? 'icon-circle-check' : 'icon-circle-x'"></span>
               <span class="visually-hidden" th:text="${c.passed} ? 'erfüllt:' : 'verletzt:'">erfüllt:</span>
               <span th:text="${c.label}">Einheiten = Gesamteinheiten (7/7)</span>
             </li>
@@ -108,7 +108,7 @@
   </th:block>
 
   <div class="d-flex flex-wrap gap-2 mt-3">
-    <a class="btn btn-outline-primary" th:href="@{/settlements/{id}/consumption(id=${period.id})}">‹ Zurück</a>
+    <a class="btn btn-outline-primary" th:href="@{/settlements/{id}/consumption(id=${period.id})}"><span class="icon icon-chevron-left" aria-hidden="true"></span> Zurück</a>
     <form method="post" th:action="@{/settlements/{id}/calculation(id=${period.id})}" th:unless="${locked}"
           sec:authorize="hasAnyRole('ADMIN','CLERK')">
       <input type="hidden" name="version" th:value="${period.version}">
@@ -118,7 +118,7 @@
     <a class="btn btn-outline-primary" th:if="${overview != null}"
        th:href="@{/settlements/{id}/report.pdf(id=${period.id})}">Prüfbericht (PDF)</a>
     <a class="btn btn-primary ms-auto" th:if="${overview != null}"
-       th:href="@{/settlements/{id}/release(id=${period.id})}">Weiter zur Freigabe ›</a>
+       th:href="@{/settlements/{id}/release(id=${period.id})}">Weiter zur Freigabe <span class="icon icon-chevron-right" aria-hidden="true"></span></a>
   </div>
 </th:block>
 </body>

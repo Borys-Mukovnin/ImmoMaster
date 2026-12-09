@@ -34,7 +34,7 @@
       <th scope="col" th:each="c : ${columns}" th:attr="aria-sort=${c.aria}"
           th:classappend="${c.end} ? 'text-end'"><a th:if="${c.sort != null}"
           th:href="@{/properties/{id}/occupancy(id=${property.id},referenceDate=${referenceDate},type=${type},status=${status},q=${q},sort=${c.sort},dir=${c.dir})}"><span
-          th:text="${c.label}">Einheit</span><span aria-hidden="true" th:text="${c.mark}"></span></a><span
+          th:text="${c.label}">Einheit</span></a><span
           th:unless="${c.sort != null}" th:text="${c.label}">Lage</span></th>
     </tr></thead>
     <tbody th:each="r : ${rows}">

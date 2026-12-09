@@ -70,7 +70,7 @@ class ArrearsAlertSource implements AlertSource {
         message,
         entry.propertyId(),
         "/ledger/leases/" + entry.leaseId(),
-        "Zum Mietkonto ›");
+        "Zum Mietkonto");
   }
 
   /**

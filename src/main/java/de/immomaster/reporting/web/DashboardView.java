@@ -84,8 +84,8 @@ final class DashboardView {
   }
 
   /**
-   * The level is shown by colour, a symbol and its label (figure 7 icons; WCAG 1.4.1: colour is not
-   * the only cue).
+   * The level is shown by colour, a symbol and its label (icons of docs/design; WCAG 1.4.1: colour
+   * is not the only cue).
    */
   private static Banner banner(Alert alert) {
     String cssClass =
@@ -96,9 +96,9 @@ final class DashboardView {
         };
     String symbol =
         switch (alert.level()) {
-          case CRITICAL -> "⊗";
-          case WARNING -> "⚠";
-          case INFO -> "ⓘ";
+          case CRITICAL -> "icon-circle-x";
+          case WARNING -> "icon-triangle-alert";
+          case INFO -> "icon-info";
         };
     return new Banner(
         cssClass,

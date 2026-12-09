@@ -102,7 +102,7 @@ class DashboardRentChartPageTests {
   void linksToCashflowReport() throws Exception {
     assertThat(page(URL))
         .contains("href=\"/reporting/cashflow?propertyId=9001&amp;year=2026\"")
-        .contains("Cashflow-Bericht ›");
+        .contains("Cashflow-Bericht");
   }
 
   @Test

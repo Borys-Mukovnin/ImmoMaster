@@ -1,4 +1,10 @@
 spring:
+  web:
+    resources:
+      cache:
+        # Static files (CSS, fonts, JS) come from the browser cache when moving between pages: no re-styling flash.
+        cachecontrol:
+          max-age: 7d
   application:
     name: immomaster
   # Module-specific settings live in config/<module>.yml (keys under immomaster.<module>.*),
@@ -24,6 +30,9 @@ spring:
     locations: classpath:db/migration
 
 server:
+  tomcat:
+    # Tomcat answers 500 to every request of a browser that lists more than 10 languages (Chrome does)
+    max-locale-count: 100
   servlet:
     session:
       # F-80: session timeout after 30 minutes of inactivity

@@ -1,16 +1,23 @@
 <!DOCTYPE html>
-<html lang="de" xmlns:th="http://www.thymeleaf.org">
+<html lang="de" data-bs-theme="light" xmlns:th="http://www.thymeleaf.org">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Zugriff verweigert – ImmoMaster</title>
-  <style>body{font-family:system-ui,sans-serif;background:#f4f6f9;margin:0;display:flex;min-height:100vh;align-items:center;justify-content:center}.box{background:#fff;padding:2rem;border-radius:8px;box-shadow:0 2px 8px rgba(0,0,0,.1);width:22rem}h1{font-size:1.4rem;color:#1f5f9e;margin-top:0}label{display:block;margin-top:1rem}input{width:100%;padding:.5rem;box-sizing:border-box;margin-top:.25rem}button{margin-top:1.5rem;width:100%;padding:.6rem;background:#1f5f9e;color:#fff;border:0;border-radius:4px;cursor:pointer}.msg{padding:.6rem;border-radius:4px;margin-bottom:1rem}.err{background:#fde8e8;color:#9b1c1c}.ok{background:#e6f4ea;color:#1e6b34}a{color:#1f5f9e}</style>
+  <!--/* Preload the fonts so they are there before the first paint (no switch from the fallback font). */-->
+  <link rel="preload" as="font" type="font/woff2" crossorigin th:href="@{/css/fonts/lato-400.woff2}">
+  <link rel="preload" as="font" type="font/woff2" crossorigin th:href="@{/css/fonts/lato-700.woff2}">
+  <link rel="stylesheet" th:href="@{/webjars/bootstrap/css/bootstrap.min.css}">
+  <link rel="stylesheet" th:href="@{/css/app.css}">
+  <script th:src="@{/js/app.js}"></script>
 </head>
 <body>
-<main class="box">
+<main class="status-page">
+  <p class="status-code" aria-hidden="true">403</p>
+  <p class="eyebrow">Fehler</p>
   <h1>403 – Zugriff verweigert</h1>
   <p>Für diese Seite fehlt Ihnen die Berechtigung.</p>
-  <p><a th:href="@{/dashboard}">Zur Startseite</a></p>
+  <p><a class="btn btn-primary" th:href="@{/dashboard}">Zur Startseite</a></p>
 </main>
 </body>
 </html>

@@ -18,7 +18,7 @@
     <tr th:each="b : ${blocks}">
       <td><span th:text="${b.description}">Betreff</span><br>
         <code class="small" th:text="${b.key}">settlement.letter.subject</code></td>
-      <td style="white-space: pre-line" th:text="${b.content}">Betriebskostenabrechnung</td>
+      <td th:text="${b.content}" class="pre-line">Betriebskostenabrechnung</td>
       <td class="text-end">
         <a class="btn btn-sm btn-outline-primary" th:href="@{/admin/text-blocks/{key}(key=${b.key})}"
            th:attr="aria-label=|${b.key} bearbeiten|">Bearbeiten</a>

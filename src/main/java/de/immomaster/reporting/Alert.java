@@ -13,7 +13,7 @@ import java.util.Objects;
  *     unassigned payment)
  * @param link link inside the application (starting with {@code /}) to the page where it is
  *     handled, {@code null} if there is none
- * @param linkText German text of the link as in figure 7, e.g. "Zum Mietkonto ›"; required with a
+ * @param linkText German text of the link as in figure 7, e.g. "Zum Mietkonto"; required with a
  *     link
  */
 public record Alert(

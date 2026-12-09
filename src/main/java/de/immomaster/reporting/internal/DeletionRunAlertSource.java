@@ -52,7 +52,7 @@ class DeletionRunAlertSource implements AlertSource {
             .formatted(GERMAN_DATE.format(run.detectedOn()), records),
         null,
         "/admin/deletions",
-        "Zum Löschlauf ›");
+        "Zum Löschlauf");
   }
 
   private static boolean currentUserIsAdmin() {

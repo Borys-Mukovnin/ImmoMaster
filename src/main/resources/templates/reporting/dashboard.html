@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <!--/* Dashboard of figure 7 (F-60): alerts, key figures and the cards, inside the shared layout (3.5). */-->
 <html lang="de" xmlns:th="http://www.thymeleaf.org"
-      th:replace="~{layout/main :: page('Dashboard', 'dashboard', ~{::crumbs}, ~{reporting/parts :: style}, ~{::content})}">
+      th:replace="~{layout/main :: page('Dashboard', 'dashboard', ~{::crumbs}, ~{}, ~{::content})}">
 <body>
 <th:block th:fragment="crumbs">
   <li class="breadcrumb-item active" aria-current="page">Dashboard</li>
@@ -42,14 +42,14 @@
   <section aria-label="Hinweise und Warnungen">
     <div th:each="b : ${banners}" th:class="'alert report-alert ' + ${b.cssClass}" role="alert">
       <div class="alert-body">
-        <span class="symbol" aria-hidden="true" th:text="${b.symbol}"></span>
+        <span class="symbol icon" aria-hidden="true" th:classappend="${b.symbol}"></span>
         <div>
           <strong><span class="level" th:text="${b.levelLabel} + ': '"></span><span
               th:text="${b.title}"></span></strong>
           <p th:text="${b.message}"></p>
         </div>
       </div>
-      <a th:if="${b.link}" th:href="@{${b.link}}" th:text="${b.linkText}"></a>
+      <a th:if="${b.link}" th:href="@{${b.link}}" ><span th:text="${b.linkText}"></span> <span class="icon icon-chevron-right" aria-hidden="true"></span></a>
     </div>
   </section>
 
@@ -66,7 +66,7 @@
       <section class="card card-body report-card" id="monthly-chart">
         <div class="report-card-head">
           <h2>Warmmiete je Monat – Soll und Ist</h2>
-          <a th:href="@{/reporting/cashflow(propertyId=${propertyId},year=${referenceDate.year})}">Cashflow-Bericht ›</a>
+          <a th:href="@{/reporting/cashflow(propertyId=${propertyId},year=${referenceDate.year})}">Cashflow-Bericht <span class="icon icon-chevron-right" aria-hidden="true"></span></a>
         </div>
         <p th:if="${rentChart != null and rentChart.empty}" class="report-empty">
           In den letzten <span th:text="${rentChartMonths}">6</span> Monaten gibt es keine Sollstellungen und keine Zahlungen.</p>
@@ -100,7 +100,7 @@
         <div class="report-card-head">
           <h2>Belegung zum Stichtag</h2>
           <a th:if="${propertyId != null}"
-             th:href="@{/properties/{id}/occupancy(id=${propertyId},referenceDate=${referenceDate})}">Mieteinheiten ›</a>
+             th:href="@{/properties/{id}/occupancy(id=${propertyId},referenceDate=${referenceDate})}">Mieteinheiten <span class="icon icon-chevron-right" aria-hidden="true"></span></a>
         </div>
         <p th:if="${propertyId == null}" class="report-empty">
           Bitte oben eine Liegenschaft wählen, um die Belegung ihrer Mieteinheiten zu sehen.</p>
@@ -127,7 +127,7 @@
       <section class="card card-body report-card" id="arrears">
         <div class="report-card-head">
           <h2>Rückstände</h2>
-          <a th:href="@{/reporting/arrears(propertyId=${propertyId},referenceDate=${referenceDate})}">Alle anzeigen ›</a>
+          <a th:href="@{/reporting/arrears(propertyId=${propertyId},referenceDate=${referenceDate})}">Alle anzeigen <span class="icon icon-chevron-right" aria-hidden="true"></span></a>
         </div>
         <p th:if="${arrearsRows != null and arrearsRows.isEmpty()}" class="report-empty">Keine Rückstände zum Stichtag.</p>
         <table th:if="${arrearsRows != null and !arrearsRows.isEmpty()}" class="table mini app-table">

@@ -59,7 +59,7 @@
   </section>
 
   <div class="d-flex flex-wrap gap-2 mt-3">
-    <a class="btn btn-outline-primary" th:href="@{/settlements/{id}/calculation(id=${period.id})}">‹ Zurück</a>
+    <a class="btn btn-outline-primary" th:href="@{/settlements/{id}/calculation(id=${period.id})}"><span class="icon icon-chevron-left" aria-hidden="true"></span> Zurück</a>
     <form method="post" class="ms-auto" th:action="@{/settlements/{id}/release(id=${period.id})}"
           th:if="${calculated}" sec:authorize="hasAnyRole('ADMIN','CLERK')"
           th:attr="data-confirm=|Abrechnung ${period.year} wirklich freigeben? Die Periode wird gesperrt und die Ergebnisse werden ins Mietkonto gebucht.|">
@@ -67,7 +67,7 @@
       <button type="submit" class="btn btn-primary" th:disabled="${!canRelease}">Freigeben</button>
     </form>
     <a class="btn btn-primary ms-auto" th:if="${locked}"
-       th:href="@{/settlements/{id}/letters(id=${period.id})}">Weiter zu den Schreiben ›</a>
+       th:href="@{/settlements/{id}/letters(id=${period.id})}">Weiter zu den Schreiben <span class="icon icon-chevron-right" aria-hidden="true"></span></a>
   </div>
 </th:block>
 </body>

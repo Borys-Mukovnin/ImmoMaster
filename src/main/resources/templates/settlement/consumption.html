@@ -73,8 +73,8 @@
   </section>
 
   <div class="d-flex gap-2">
-    <a class="btn btn-outline-primary" th:href="@{/settlements/{id}/costs(id=${period.id})}">‹ Zurück</a>
-    <a class="btn btn-primary" th:href="@{/settlements/{id}/calculation(id=${period.id})}">Weiter zur Berechnung ›</a>
+    <a class="btn btn-outline-primary" th:href="@{/settlements/{id}/costs(id=${period.id})}"><span class="icon icon-chevron-left" aria-hidden="true"></span> Zurück</a>
+    <a class="btn btn-primary" th:href="@{/settlements/{id}/calculation(id=${period.id})}">Weiter zur Berechnung <span class="icon icon-chevron-right" aria-hidden="true"></span></a>
   </div>
 </th:block>
 </body>

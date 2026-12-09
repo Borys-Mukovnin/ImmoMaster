@@ -37,8 +37,8 @@
   </table>
 
   <div class="d-flex gap-2">
-    <a class="btn btn-outline-primary" th:href="@{/settlements(property=${period.propertyId})}">‹ Zurück</a>
-    <a class="btn btn-primary" th:href="@{/settlements/{id}/consumption(id=${period.id})}">Weiter zum Verbrauch ›</a>
+    <a class="btn btn-outline-primary" th:href="@{/settlements(property=${period.propertyId})}"><span class="icon icon-chevron-left" aria-hidden="true"></span> Zurück</a>
+    <a class="btn btn-primary" th:href="@{/settlements/{id}/consumption(id=${period.id})}">Weiter zum Verbrauch <span class="icon icon-chevron-right" aria-hidden="true"></span></a>
   </div>
 </th:block>
 </body>

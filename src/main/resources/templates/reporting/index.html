@@ -6,10 +6,22 @@
   <li class="breadcrumb-item active" aria-current="page">Berichte</li>
 </th:block>
 <th:block th:fragment="content">
-  <div th:replace="~{layout/fragments :: pageHeader('Berichte', null, ~{})}"></div>
-  <ul>
-    <li><a th:href="@{/reporting/arrears}">Rückstandsliste</a></li>
-    <li><a th:href="@{/reporting/cashflow}">Cashflow-Bericht</a></li>
+  <div th:replace="~{layout/fragments :: pageHeader('Berichte', 'Auswertungen über Mieten und Zahlungen', ~{})}"></div>
+  <ul class="report-links">
+    <li>
+      <a class="report-link" th:href="@{/reporting/arrears}">
+        <span class="report-link-icon"><span class="icon icon-triangle-alert" aria-hidden="true"></span></span>
+        <span class="report-link-text"><strong>Rückstandsliste</strong>Offene Mieten je Vertrag zum Stichtag, nach Stufe, mit CSV-Export.</span>
+        <span class="icon icon-chevron-right" aria-hidden="true"></span>
+      </a>
+    </li>
+    <li>
+      <a class="report-link" th:href="@{/reporting/cashflow}">
+        <span class="report-link-icon"><span class="icon icon-chart-bar" aria-hidden="true"></span></span>
+        <span class="report-link-text"><strong>Cashflow-Bericht</strong>Einnahmen, Ausgaben, Soll und Ist je Monat eines Jahres.</span>
+        <span class="icon icon-chevron-right" aria-hidden="true"></span>
+      </a>
+    </li>
   </ul>
 </th:block>
 </body>

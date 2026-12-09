@@ -357,7 +357,9 @@ class SettlementReleasePagesTests {
             content()
                 .string(
                     containsString(
-                        "href=\"/settlements/" + id + "/release\">Weiter zur Freigabe ›</a>")));
+                        "href=\"/settlements/"
+                            + id
+                            + "/release\">Weiter zur Freigabe <span class=\"icon icon-chevron-right\" aria-hidden=\"true\"></span></a>")));
   }
 
   @Test

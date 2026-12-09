@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <!--/* Cashflow report (F-62) inside the shared layout (3.5). */-->
 <html lang="de" xmlns:th="http://www.thymeleaf.org"
-      th:replace="~{layout/main :: page('Cashflow-Bericht', 'reports', ~{::crumbs}, ~{reporting/parts :: style}, ~{::content})}">
+      th:replace="~{layout/main :: page('Cashflow-Bericht', 'reports', ~{::crumbs}, ~{}, ~{::content})}">
 <body>
 <th:block th:fragment="crumbs">
   <li class="breadcrumb-item"><a th:href="@{/dashboard}">Dashboard</a></li>
@@ -15,22 +15,23 @@
     <p class="page-subtitle"><span th:text="${scopeName}">Fachinformatikerstraße 31</span>
       · Jahr <span th:text="${year}">2026</span></p>
   </div>
-  <form class="page-actions flex-wrap align-items-end" method="get" th:action="@{/reporting/cashflow}">
-    <div class="col-auto"><label class="form-label small mb-0" for="propertyId">Liegenschaft</label>
-      <select class="form-select form-select-sm" id="propertyId" name="propertyId">
-        <option value="">Alle Liegenschaften</option>
-        <option th:each="p : ${properties}" th:value="${p.id}"
-                th:text="${p.active} ? ${p.name} : ${p.name} + ' (deaktiviert)'"
-                th:selected="${propertyId != null and propertyId == p.id}"></option>
-      </select></div>
-    <div class="col-auto"><label class="form-label small mb-0" for="year">Jahr *</label>
-      <input class="form-control form-control-sm report-year" type="number" id="year" name="year"
-             th:value="${year}" th:min="${minYear}" th:max="${maxYear}" step="1" required></div>
-    <div class="col-auto"><button type="submit" class="btn btn-primary btn-sm">Anzeigen</button></div>
-    <div class="col-auto" th:if="${rows}"><a class="btn btn-outline-primary btn-sm"
-       th:href="@{/reporting/cashflow/export(propertyId=${propertyId},year=${year})}">CSV-Export</a></div>
-  </form>
 </div>
+
+<form class="filter-bar" method="get" th:action="@{/reporting/cashflow}">
+  <div class="col-auto"><label class="form-label" for="propertyId">Liegenschaft</label>
+    <select class="form-select" id="propertyId" name="propertyId">
+      <option value="">Alle Liegenschaften</option>
+      <option th:each="p : ${properties}" th:value="${p.id}"
+              th:text="${p.active} ? ${p.name} : ${p.name} + ' (deaktiviert)'"
+              th:selected="${propertyId != null and propertyId == p.id}"></option>
+    </select></div>
+  <div class="col-auto"><label class="form-label" for="year">Jahr *</label>
+    <input class="form-control  report-year" type="number" id="year" name="year"
+           th:value="${year}" th:min="${minYear}" th:max="${maxYear}" step="1" required></div>
+  <div class="col-auto"><button type="submit" class="btn btn-primary">Anzeigen</button></div>
+  <div class="col-auto" th:if="${rows}"><a class="btn btn-outline-primary"
+     th:href="@{/reporting/cashflow/export(propertyId=${propertyId},year=${year})}">CSV-Export</a></div>
+</form>
 
 <div th:each="e : ${errors}" class="alert alert-danger" role="alert" th:text="${e}"></div>
 

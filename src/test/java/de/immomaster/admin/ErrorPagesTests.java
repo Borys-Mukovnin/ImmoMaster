@@ -70,6 +70,21 @@ class ErrorPagesTests {
   }
 
   @Test
+  @DisplayName("3.5: a browser with many preferred languages gets the page, not a 500")
+  void manyLanguagesAreAccepted() throws Exception {
+    HttpResponse<String> response =
+        client.send(
+            HttpRequest.newBuilder(uri("/login"))
+                .header(
+                    "Accept-Language",
+                    "de-DE,de;q=0.9,fr-FR;q=0.8,fr;q=0.7,it-IT;q=0.6,it;q=0.5,es-ES;q=0.4,es;q=0.3,"
+                        + "en-US;q=0.2,nl-NL;q=0.1,nl;q=0.1,pt;q=0.1")
+                .build(),
+            HttpResponse.BodyHandlers.ofString());
+    assertThat(response.statusCode()).isEqualTo(200);
+  }
+
+  @Test
   @DisplayName("3.3.1: forbidden page shows the German 403 page")
   void showsGerman403Page() throws Exception {
     HttpResponse<String> response = get("/admin");

@@ -1,0 +1,165 @@
+/* Slides: 1280 x 720, light theme only. Values come from tokens.css. */
+@page {
+  size: 1280px 720px;
+  margin: 0;
+}
+
+* {
+  box-sizing: border-box;
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+
+body {
+  margin: 0;
+  background: var(--ui-muted);
+  color: var(--ui-foreground);
+  font-family: var(--ui-font);
+  font-size: 20px;
+  line-height: 1.45;
+}
+
+.slide {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 1280px;
+  height: 720px;
+  margin: 0 auto var(--ui-space-6);
+  padding: 64px 80px;
+  overflow: hidden;
+  background: var(--ui-background);
+  break-after: page;
+}
+
+.slide::before {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 12px;
+  background: var(--ui-canvas);
+  content: "";
+}
+
+.title {
+  justify-content: center;
+}
+
+h1 {
+  margin: 0 0 16px;
+  font-size: 48px;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+}
+
+h1.huge {
+  font-size: 96px;
+}
+
+h2 {
+  margin: 0 0 8px;
+  font-size: 24px;
+}
+
+p {
+  margin: 0 0 12px;
+}
+
+.eyebrow {
+  color: var(--ui-brand);
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.lead {
+  max-width: 880px;
+  color: var(--ui-body);
+  font-size: 26px;
+}
+
+.muted {
+  color: var(--ui-muted-foreground);
+  font-size: 18px;
+}
+
+.grid {
+  display: grid;
+  gap: 24px;
+  margin: 24px 0;
+}
+
+.g2 {
+  grid-template-columns: repeat(2, 1fr);
+}
+
+.g3 {
+  grid-template-columns: repeat(3, 1fr);
+}
+
+.g4 {
+  grid-template-columns: repeat(4, 1fr);
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  padding: var(--ui-card-padding);
+  border-radius: var(--ui-radius-card);
+  box-shadow: 0 0 0 1px var(--ui-border), var(--ui-shadow-xs);
+}
+
+.card p {
+  margin: 0;
+  color: var(--ui-body);
+}
+
+.value {
+  margin: 8px 0;
+  font-size: 34px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+}
+
+table {
+  margin-top: 24px;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+th,
+td {
+  padding: 16px 12px;
+  border-bottom: 1px solid var(--ui-border);
+  text-align: left;
+}
+
+th {
+  color: var(--ui-muted-foreground);
+}
+
+.shot {
+  flex: 1;
+  width: 100%;
+  min-height: 0;
+  object-fit: contain;
+  object-position: top;
+}
+
+@media print {
+  body {
+    background: none;
+  }
+
+  .slide {
+    margin: 0;
+  }
+}
+
+* {
+  scrollbar-width: none;
+}
+
+::-webkit-scrollbar {
+  display: none;
+}

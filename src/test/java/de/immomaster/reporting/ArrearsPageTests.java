@@ -97,7 +97,7 @@ class ArrearsPageTests {
         .contains("Mieter4", "700,00 €", "Mieter15", "30,00 €");
     assertThat(html.indexOf("Mietergemeinschaft2")).isLessThan(html.indexOf("Mieter4<"));
     assertThat(html.indexOf("Mieter4<")).isLessThan(html.indexOf("Mieter15"));
-    assertThat(html).contains("Stufe ▼");
+    assertThat(html).contains("aria-sort=\"descending\"");
     assertThat(html)
         .contains("<li class=\"breadcrumb-item\"><a href=\"/reports\">Berichte</a></li>");
   }
@@ -124,7 +124,7 @@ class ArrearsPageTests {
     String byAmount = page("/reporting/arrears?sort=amount&dir=asc", "CLERK");
     assertThat(byAmount.indexOf("Mieter15")).isLessThan(byAmount.indexOf("Mieter4<"));
     assertThat(byAmount.indexOf("Mieter4<")).isLessThan(byAmount.indexOf("Mietergemeinschaft2"));
-    assertThat(byAmount).contains("Betrag ▲");
+    assertThat(byAmount).contains("aria-sort=\"ascending\"");
 
     String bySince = page("/reporting/arrears?sort=since", "CLERK");
     assertThat(bySince.indexOf("Mietergemeinschaft2")).isLessThan(bySince.indexOf("Mieter15"));
@@ -149,11 +149,13 @@ class ArrearsPageTests {
     when(arrears.arrears(any(), any())).thenReturn(many);
 
     String first = page("/reporting/arrears", "CLERK");
-    assertThat(first).contains("Partei25", "Seite 1 von 2 (30 Einträge)", "Weiter ›");
+    assertThat(first).contains("Partei25", "Seite 1 von 2 (30 Einträge)", "Weiter");
     assertThat(first).doesNotContain("Partei26");
 
     String second = page("/reporting/arrears?page=2", "CLERK");
-    assertThat(second).contains("Partei26", "Partei30", "‹ Zurück").doesNotContain("Partei25<");
+    assertThat(second)
+        .contains("Partei26", "Partei30", "icon-chevron-left", "Zurück")
+        .doesNotContain("Partei25<");
   }
 
   @Test

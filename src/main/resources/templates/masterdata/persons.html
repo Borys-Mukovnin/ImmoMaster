@@ -28,7 +28,7 @@
     <thead><tr>
       <th scope="col" th:each="c : ${columns}" th:attr="aria-sort=${c.aria}"><a
           th:href="@{/persons(q=${q},anonymized=${anonymized},sort=${c.sort},dir=${c.dir})}"
-          th:text="${c.label + c.mark}">Name</a></th>
+          th:text="${c.label}">Name</a></th>
     </tr></thead>
     <tbody>
     <tr th:each="r : ${rows}">

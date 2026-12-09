@@ -122,7 +122,7 @@ class DashboardPageTests {
         .contains("Mieter14", "badge level-info")
         .doesNotContain("Mieter15")
         .contains(
-            "/reporting/arrears?propertyId=9001&amp;referenceDate=2026-02-28", "Alle anzeigen ›");
+            "/reporting/arrears?propertyId=9001&amp;referenceDate=2026-02-28", "Alle anzeigen");
   }
 
   @BeforeEach
@@ -147,7 +147,7 @@ class DashboardPageTests {
                     "Warmmiete Januar und Februar 2026 offen (§ 543 Abs. 2 Nr. 3 BGB).",
                     9001L,
                     "/ledger/leases/6",
-                    "Zum Mietkonto ›"),
+                    "Zum Mietkonto"),
                 Alert.withoutLink(
                     AlertLevel.WARNING,
                     "UNASSIGNED_PAYMENT",
@@ -161,7 +161,7 @@ class DashboardPageTests {
                     "Vertrag V-2025-014 (EG_L, SP1) endet am 31.03.2026.",
                     9001L,
                     "/leases/1",
-                    "Zum Vertrag ›")));
+                    "Zum Vertrag")));
 
     String html = page("/dashboard?propertyId=9001&referenceDate=2026-02-28", "CLERK");
 
@@ -174,9 +174,9 @@ class DashboardPageTests {
         .contains("7,24 €/m²", "über alle Wohnungen")
         .contains("Rückstände", "Belegung zum Stichtag", "Anstehende Termine")
         .contains("Warmmiete je Monat – Soll und Ist")
-        .contains("href=\"/ledger/leases/6\"", "Zum Mietkonto ›", "kritisch: ", "⊗")
-        .contains("Warnung: ", "⚠", "1 Zahlung ohne Zuordnung")
-        .contains("href=\"/leases/1\"", "Zum Vertrag ›", "Hinweis: ", "ⓘ")
+        .contains("href=\"/ledger/leases/6\"", "Zum Mietkonto", "kritisch: ", "icon-circle-x")
+        .contains("Warnung: ", "icon-triangle-alert", "1 Zahlung ohne Zuordnung")
+        .contains("href=\"/leases/1\"", "Zum Vertrag", "Hinweis: ", "icon-info")
         .contains("/dashboard/export?propertyId=9001&amp;referenceDate=2026-02-28");
     assertThat(html.indexOf("alert report-alert alert-danger"))
         .isLessThan(html.indexOf("alert report-alert alert-warning"));
@@ -486,7 +486,7 @@ class DashboardPageTests {
             "gekündigt")
         .contains("Weitere 3 Einheiten: 2 vermietet, 1 frei")
         .contains(
-            "href=\"/properties/9001/occupancy?referenceDate=2026-02-28\">Mieteinheiten ›</a>")
+            "href=\"/properties/9001/occupancy?referenceDate=2026-02-28\">Mieteinheiten <span class=\"icon icon-chevron-right\" aria-hidden=\"true\"></span></a>")
         .doesNotContain(">G1<", ">S1<");
   }
 
@@ -517,7 +517,7 @@ class DashboardPageTests {
 
     assertThat(card)
         .contains("Bitte oben eine Liegenschaft wählen")
-        .doesNotContain("<table", "Mieteinheiten ›");
+        .doesNotContain("<table", "/occupancy?");
     verify(occupancy, never()).overview(anyLong(), any());
   }
 

@@ -1,0 +1,170 @@
+/*
+ * Design tokens (docs/design). The ONLY file that may contain a literal colour, font name, radius or
+ * shadow. Roles follow KoalaUI (koalaui.com/docs/foundations), accent blue, density comfortable.
+ * app.js sets data-bs-theme="light|dark" on <html> ("system" is resolved there).
+ */
+:root,
+[data-bs-theme="light"] {
+  color-scheme: light;
+
+  /* surfaces */
+  --ui-background: #ffffff;
+  --ui-card: #ffffff;
+  --ui-popover: #ffffff;
+  --ui-muted: #f5f5f5;
+  --ui-accent: rgb(10 10 10 / 4.1%);
+
+  /* content */
+  --ui-foreground: #0a0a0a;
+  --ui-body: #525252;
+  --ui-muted-foreground: #666666;
+
+  /* lines and focus; field borders are darker than KoalaUI for WCAG 1.4.11 (3:1) */
+  --ui-border: rgb(10 10 10 / 8%);
+  --ui-input: #8a8a8a;
+  --ui-focus: #666666;
+  --ui-field-border: rgb(10 10 10 / 10.6%);
+  --ui-select-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4 6l4 4 4-4' fill='none' stroke='%23666666' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  --ui-check-mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 8.5l3 3 6-7' fill='none' stroke='%23ffffff' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  --ui-radio-dot: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ccircle cx='8' cy='8' r='3' fill='%23ffffff'/%3E%3C/svg%3E");
+
+  /* brand (accent "blue") */
+  --ui-brand: #006de2;
+  --ui-brand-hover: #005cbf;
+  --ui-brand-foreground: #ffffff;
+  --ui-brand-soft: rgb(0 109 226 / 8%);
+  --ui-brand-ring: rgb(0 109 226 / 16%);
+  --ui-link: #006de2;
+
+  /* status: ink and soft fill */
+  --ui-success: #0a7a34;
+  --ui-success-soft: #e7f7ec;
+  --ui-warning: #8a5300;
+  --ui-warning-soft: #fdf3e0;
+  --ui-danger: #b3001b;
+  --ui-danger-soft: #fdeaec;
+  --ui-info: #0b5cad;
+  --ui-info-soft: #e8f2fc;
+  --ui-destructive-fill: #d10010;
+
+  /* app frame (the dark rail beside the sheet) */
+  --ui-canvas: #0a0a0a;
+  --ui-canvas-foreground: #a1a1a1;
+  --ui-canvas-strong: #ffffff;
+  --ui-canvas-accent: #272727;
+
+  /* icon colours of the menu groups (Kubai Icons swatches), on the dark rail */
+  --ui-hue-blue: #5393ff;
+  --ui-hue-purple: #a78bfa;
+  --ui-hue-green: #34d399;
+  --ui-hue-orange: #fb923c;
+  --ui-hue-pink: #f472b6;
+
+  --ui-scrim: rgb(0 0 0 / 40%);
+  --ui-shadow-xs: 0 1px 2px 0 rgb(0 0 0 / 7%), 0 2px 8px -2px rgb(0 0 0 / 8%);
+  --ui-shadow-lg: 0 16px 28px -6px rgb(0 0 0 / 18%), 0 6px 10px -4px rgb(0 0 0 / 12%);
+
+  /* Login scene (layout.css): always dark navy with white glass, in both themes. */
+  --ui-scene-navy-1: #0f2a52;
+  --ui-scene-navy-2: #0b1d3a;
+  --ui-scene-glow: rgb(0 109 226 / 45%);
+  --ui-scene-ink: #ffffff;
+  --ui-scene-ink-soft: rgb(255 255 255 / 85%);
+  --ui-scene-glass: rgb(255 255 255 / 10%);
+  --ui-scene-glass-strong: rgb(255 255 255 / 22%);
+  --ui-scene-line: rgb(255 255 255 / 28%);
+  --ui-scene-line-strong: rgb(255 255 255 / 70%);
+  --ui-scene-tile-edge: rgb(255 255 255 / 40%);
+  --ui-scene-tile: linear-gradient(145deg, rgb(255 255 255 / 85%), rgb(190 225 255 / 65%));
+  --ui-scene-shadow: 0 24px 60px rgb(0 0 0 / 30%);
+  --ui-scene-shadow-tile: 0 20px 50px rgb(0 0 0 / 35%);
+}
+
+[data-bs-theme="dark"] {
+  color-scheme: dark;
+
+  --ui-background: #141414;
+  --ui-card: #181818;
+  --ui-popover: #202020;
+  --ui-muted: #1c1c1c;
+  --ui-accent: rgb(255 255 255 / 7%);
+
+  --ui-foreground: #ebebeb;
+  --ui-body: #c4c4c4;
+  --ui-muted-foreground: #9e9e9e;
+
+  --ui-border: rgb(255 255 255 / 9%);
+  --ui-input: #6e6e6e;
+  --ui-focus: #9e9e9e;
+  --ui-field-border: rgb(255 255 255 / 20%);
+  --ui-select-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4 6l4 4 4-4' fill='none' stroke='%239e9e9e' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  --ui-check-mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 8.5l3 3 6-7' fill='none' stroke='%23141414' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  --ui-radio-dot: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ccircle cx='8' cy='8' r='3' fill='%23141414'/%3E%3C/svg%3E");
+
+  --ui-brand: #006de2;
+  --ui-brand-hover: #1a7fee;
+  --ui-brand-foreground: #ffffff;
+  --ui-brand-soft: rgb(0 109 226 / 18%);
+  --ui-brand-ring: rgb(0 109 226 / 30%);
+  --ui-link: #6cb0ff;
+
+  --ui-success: #4add8c;
+  --ui-success-soft: rgb(74 221 140 / 12%);
+  --ui-warning: #f7c243;
+  --ui-warning-soft: rgb(247 194 67 / 12%);
+  --ui-danger: #ff8a8c;
+  --ui-danger-soft: rgb(255 100 103 / 13%);
+  --ui-info: #61c0ff;
+  --ui-info-soft: rgb(97 192 255 / 12%);
+  --ui-destructive-fill: #d10010;
+
+  --ui-canvas: #0a0a0a;
+  --ui-canvas-foreground: #a1a1a1;
+  --ui-canvas-strong: #ffffff;
+  --ui-canvas-accent: #272727;
+
+  --ui-scrim: rgb(0 0 0 / 60%);
+  --ui-shadow-xs: 0 1px 2px rgb(0 0 0 / 34%), 0 3px 10px -2px rgb(0 0 0 / 32%);
+  --ui-shadow-lg: 0 18px 32px -6px rgb(0 0 0 / 58%), 0 6px 12px -4px rgb(0 0 0 / 45%);
+}
+
+:root {
+  /* typography: Lato 400 and 700 only */
+  --ui-font: "Lato", system-ui, sans-serif;
+  --ui-font-mono: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  --ui-text-xs: 0.75rem;
+  --ui-text-sm: 0.875rem;
+  --ui-text-base: 1rem;
+  --ui-text-lg: 1.125rem;
+  --ui-text-xl: 1.25rem;
+  --ui-text-2xl: 1.5rem;
+  --ui-text-3xl: 1.875rem;
+
+  /* spacing: 4px grid */
+  --ui-space-1: 0.25rem;
+  --ui-space-2: 0.5rem;
+  --ui-space-3: 0.75rem;
+  --ui-space-4: 1rem;
+  --ui-space-6: 1.5rem;
+  --ui-space-8: 2rem;
+  --ui-space-12: 3rem;
+
+  /* radius */
+  --ui-radius-control: 0.5625rem;
+  --ui-radius-sheet: 0.75rem;
+  --ui-radius-card: 0.9375rem;
+  --ui-radius-full: 999px;
+  --ui-radius-check: 0.25rem;
+
+  /* density "comfortable" */
+  --ui-control-sm: 2rem;
+  --ui-control: 2.25rem;
+  --ui-control-lg: 2.5rem;
+  --ui-card-padding: 1.5rem;
+  --ui-card-gap: 1.5rem;
+  --ui-row-padding: 0.375rem;
+  --ui-row-height: 3rem;
+  --ui-table-header: 2.125rem;
+  --ui-rail-width: 16rem;
+  --ui-header-height: 3.5rem;
+}

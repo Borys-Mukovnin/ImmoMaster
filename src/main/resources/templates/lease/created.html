@@ -1,17 +1,7 @@
 <!DOCTYPE html>
 <!--/* Confirmation after "Mietvertrag anlegen" (UC-04 step 8): lease number, gross rent and €/m². */-->
 <html lang="de" xmlns:th="http://www.thymeleaf.org"
-      th:replace="~{layout/main :: page(|Mietvertrag ${created.lease.leaseNumber}|, 'leases', ~{::crumbs}, ~{::head}, ~{::content})}">
-<head>
-<th:block th:fragment="head">
-<style>
-  .lease-created dl { display: grid; grid-template-columns: 14rem 1fr; gap: .35rem 1rem; }
-  .lease-created dt { font-weight: 600; }
-  .lease-created dd { margin: 0; }
-  .lease-created .total { font-weight: 600; }
-</style>
-</th:block>
-</head>
+      th:replace="~{layout/main :: page(|Mietvertrag ${created.lease.leaseNumber}|, 'leases', ~{::crumbs}, ~{}, ~{::content})}">
 <body>
 <th:block th:fragment="crumbs">
   <li class="breadcrumb-item"><a th:href="@{/leases}">Mietverträge</a></li>

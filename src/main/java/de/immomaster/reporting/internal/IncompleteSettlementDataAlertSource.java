@@ -69,6 +69,6 @@ class IncompleteSettlementDataAlertSource implements AlertSource {
         message,
         deadline.propertyId(),
         SettlementDeadlineAlertSource.LINK,
-        "Zur Vorprüfung ›");
+        "Zur Vorprüfung");
   }
 }

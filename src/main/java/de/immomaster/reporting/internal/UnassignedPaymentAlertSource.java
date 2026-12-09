@@ -69,7 +69,7 @@ class UnassignedPaymentAlertSource implements AlertSource {
               .formatted(total.format(), GERMAN_DATE.format(oldest.paymentDate()));
     }
     return new Alert(
-        AlertLevel.WARNING, TYPE, title, message, null, "/ledger/payments/open", "Klärungsliste ›");
+        AlertLevel.WARNING, TYPE, title, message, null, "/ledger/payments/open", "Klärungsliste");
   }
 
   private static String remittance(String remittanceInfo) {

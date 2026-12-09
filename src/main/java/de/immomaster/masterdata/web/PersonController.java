@@ -58,7 +58,7 @@ class PersonController {
   }
 
   /** A column heading with its sort link. */
-  record Column(String label, String sort, String dir, String aria, String mark) {}
+  record Column(String label, String sort, String dir, String aria) {}
 
   /** The list; anonymized persons only on request. */
   @GetMapping("/persons")
@@ -206,11 +206,11 @@ class PersonController {
     return Arrays.stream(PersonListColumn.values())
         .map(c -> {
           if (c != active) {
-            return new Column(c.label(), c.param(), "asc", null, "");
+            return new Column(c.label(), c.param(), "asc", null);
           }
           return ascending
-              ? new Column(c.label(), c.param(), "desc", "ascending", " ▲")
-              : new Column(c.label(), c.param(), "asc", "descending", " ▼");
+              ? new Column(c.label(), c.param(), "desc", "ascending")
+              : new Column(c.label(), c.param(), "asc", "descending");
         })
         .toList();
   }

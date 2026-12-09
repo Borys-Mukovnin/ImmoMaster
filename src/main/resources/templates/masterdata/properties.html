@@ -31,7 +31,7 @@
     <thead><tr>
       <th scope="col" th:each="c : ${columns}" th:attr="aria-sort=${c.aria}"><a
           th:href="@{/properties(q=${q},status=${status},sort=${c.sort},dir=${c.dir})}"
-          th:text="${c.label + c.mark}">Bezeichnung</a></th>
+          th:text="${c.label}">Bezeichnung</a></th>
     </tr></thead>
     <tbody>
     <tr th:each="r : ${rows}">
