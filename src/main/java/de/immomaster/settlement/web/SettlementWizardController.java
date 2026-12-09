@@ -198,13 +198,16 @@ class SettlementWizardController {
 
   /** "über Heizkosten (AGT/WVZ)": how heating ancillary items are allocated (R-07). */
   private static String heatingKey(HeatingCostSplit heating) {
-    String base = heating == null ? "AGT" : heating.baseCostAllocationKey().name();
-    return "über Heizkosten (" + base + "/WVZ)";
+    return heating == null
+        ? "über Heizkosten"
+        : "über Heizkosten (" + heating.baseCostAllocationKey().name() + "/WVZ)";
   }
 
   /**
    * The heating or CO2 split, or null if it is not recorded or cannot be calculated yet. Step 2
-   * only shows the costs; the pre-check (F-41) reports why a split is missing.
+   * only shows the costs; the pre-check (F-41) reports why a split is missing. Catches the same
+   * exceptions as the input collection of the calculation (the splits validate their input with
+   * {@link IllegalArgumentException}).
    */
   private static <T> T quietly(Supplier<Optional<T>> split) {
     try {

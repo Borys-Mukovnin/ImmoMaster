@@ -21,6 +21,7 @@ import de.immomaster.common.error.BusinessException;
 import de.immomaster.costs.AllocationMethod;
 import de.immomaster.costs.Co2CostDetails;
 import de.immomaster.costs.Co2CostService;
+import de.immomaster.costs.Co2CostSplit;
 import de.immomaster.costs.ConsumptionReadingSummary;
 import de.immomaster.costs.CostItemSummary;
 import de.immomaster.costs.CostService;
@@ -373,8 +374,47 @@ class SettlementWizardPagesTests {
                     allOf(
                         containsString("die Heizkosten sind noch nicht aufgeteilt"),
                         containsString("347,86 €"),
+                        containsString("Umlagefähige Kosten</td><td class=\"text-end\">1.347,86 €"),
+                        containsString("<td>über Heizkosten</td>"))));
+  }
+
+  @Test
+  @DisplayName("UC-10, R-09: the tenants' CO2 share is shown and counts in the allocatable costs")
+  void stepTwoCo2TenantShare() throws Exception {
+    long id = period();
+    when(costs.costItems(PROPERTY, YEAR)).thenReturn(List.of(item("Grundsteuer", "1000", true)));
+    when(costs.heatingCostSplit(PROPERTY, YEAR))
+        .thenReturn(
+            Optional.of(
+                HeatingCostSplit.of(
+                    PROPERTY,
+                    YEAR,
+                    Money.of("2000"),
+                    Money.ZERO,
+                    BigDecimal.valueOf(70),
+                    AllocationMethod.AGT)));
+    // CO2 costs 100 €, landlord share 30 % → tenants 70 €
+    when(costs.co2CostSplit(PROPERTY, YEAR))
+        .thenReturn(
+            Optional.of(
+                Co2CostSplit.of(
+                    PROPERTY,
+                    YEAR,
+                    Money.of("100.00"),
+                    new BigDecimal("1000"),
+                    new BigDecimal("20"),
+                    BigDecimal.valueOf(30))));
+
+    mvc.perform(get("/settlements/{id}/costs", id).with(CLERK))
+        .andExpect(status().isOk())
+        .andExpect(
+            content()
+                .string(
+                    allOf(
+                        containsString("CO2-Kosten Mieteranteil"),
+                        containsString(">70,00 €</td>"),
                         containsString(
-                            "Umlagefähige Kosten</td><td class=\"text-end\">1.347,86 €"))));
+                            "Umlagefähige Kosten</td><td class=\"text-end\">3.070,00 €"))));
   }
 
   @Test
