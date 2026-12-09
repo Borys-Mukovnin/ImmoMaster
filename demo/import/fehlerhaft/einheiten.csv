@@ -1,0 +1,5 @@
+liegenschaft_kuerzel;einheit_kuerzel;typ;lage;wohnflaeche_qm;vermietbar_ab
+ERR-1;W1;WOHNUNG;Erdgeschoss;50,00;01.01.2020
+ERR-1;W2;WOHNUNG;1. Obergeschoss;;01.01.2020
+ERR-1;W3;PENTHOUSE;Dach;90,00;01.01.2020
+UNBEKANNT;W4;WOHNUNG;Dach;40,00;31.02.2020
