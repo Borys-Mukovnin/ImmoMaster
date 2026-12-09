@@ -170,7 +170,8 @@ final class Precheck {
 
   /**
    * WVZ values for every user of a unit with living area: each lease unit with usage and each unit
-   * with vacancy (F-41). Units without living area need none; a recorded value is still used.
+   * with vacancy (F-41). Units without living area need no heat meter value (key {@code WVZ}); a
+   * recorded value is still used.
    */
   private static void checkConsumptionReadings(
       CollectedInput in,
@@ -194,10 +195,14 @@ final class Precheck {
     Set<Long> unheated = unitsWithoutLivingArea(in.settlement());
     for (String key : keys) {
       for (Map.Entry<String, UsageSegment> user : users.entrySet()) {
-        // Units without living area are not heated and have no meter: a missing value counts as 0
-        // (R-03 "sonst 0", decision 2026-12-09-settlement-wvz-only-for-living-area).
-        if (!unheated.contains(user.getValue().rentalUnitId())
-            && !recorded.contains(key + ":" + user.getKey())) {
+        // Units without living area are not heated and have no heat meter: a missing heat meter
+        // value counts as 0 (R-03 "sonst 0", decision
+        // 2026-12-09-settlement-wvz-only-for-living-area). Other WVZ keys (e.g. a water meter on a
+        // garage) still need a value.
+        boolean exempt =
+            key.equals(HEATING_CONSUMPTION_KEY)
+                && unheated.contains(user.getValue().rentalUnitId());
+        if (!exempt && !recorded.contains(key + ":" + user.getKey())) {
           items.error(
               PrecheckCheck.CONSUMPTION_READINGS,
               "Für " + describe(in, user.getValue()) + " fehlt der Verbrauchswert (" + key + ").",

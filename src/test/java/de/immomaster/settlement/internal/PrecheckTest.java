@@ -265,6 +265,23 @@ class PrecheckTest {
   }
 
   @Test
+  @DisplayName("F-41: another WVZ key (e.g. a water meter) still needs a value on a garage")
+  void otherWvzKeyStillNeedsValueOnUnheatedUnit() {
+    units.add(unit(14, "GAR", UnitType.GARAGE, "0")); // vacant all year
+    costData
+        .withCostItems(item(56, "Kaltwasser", AllocationMethod.WVZ, "KW", "300.00", 1))
+        .withConsumptionReadings(
+            reading(61, "KW", W1, LEASE_UNIT, "12"), reading(62, "KW", W2, null, "5"));
+
+    assertThat(itemsOf(check(), PrecheckCheck.CONSUMPTION_READINGS))
+        .singleElement()
+        .satisfies(i -> {
+          assertThat(i.status()).isEqualTo(PrecheckStatus.ERROR);
+          assertThat(i.key()).isEqualTo("CONSUMPTION_READINGS:KW:vacancy:14");
+        });
+  }
+
+  @Test
   @DisplayName("F-41: a missing WVZ value of an apartment still blocks, also for vacancy")
   void apartmentStillNeedsReadingWithUnheatedUnitsPresent() {
     units.add(unit(13, "SP1", UnitType.PARKING_SPACE, "0"));

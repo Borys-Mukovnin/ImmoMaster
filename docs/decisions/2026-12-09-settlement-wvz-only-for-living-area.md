@@ -16,9 +16,11 @@ reference property in the acceptance dry run on 09.12.2026), so the clerk had to
 
 ## Decision
 "Alle Nutzer" in F-41 means all users (lease units and vacancies) of rental units with a living area greater than 0.
-For a rental unit without living area a missing WVZ value is not a pre-check error and counts as 0 (R-03 "sonst 0").
-A value that is recorded for such a unit is still used, so no consumption is dropped silently. A missing value for a
-unit with living area stays a blocking error, also for vacancy.
+For a rental unit without living area a missing heat meter value (key `WVZ` for the heating and CO2 consumption costs)
+is not a pre-check error and counts as 0 (R-03 "sonst 0"). A value that is recorded for such a unit is still used, so
+no consumption is dropped silently. A missing value for a unit with living area stays a blocking error, also for
+vacancy. Other keys of the WVZ method (e.g. a water meter as an own cost-item key) are not affected: every user still
+needs a value, a garage with its own water meter included.
 
 ## Consequences
 - The 2025 reference case passes the pre-check without values for SP1–SP6, GAR_L, GAR_R and SPEICHER; the results
