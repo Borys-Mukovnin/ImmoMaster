@@ -3,6 +3,7 @@ package de.immomaster.settlement.web;
 import de.immomaster.common.Money;
 import de.immomaster.common.error.BusinessException;
 import de.immomaster.costs.Co2CostService;
+import de.immomaster.costs.Co2CostSplit;
 import de.immomaster.costs.CostItemSummary;
 import de.immomaster.costs.CostService;
 import de.immomaster.costs.FuelService;
@@ -17,6 +18,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.TreeMap;
+import java.util.function.Supplier;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
@@ -107,19 +109,53 @@ class SettlementWizardController {
     return "redirect:/settlements/" + periodId + "/costs";
   }
 
-  /** Step 2: the cost items of the period with key and sum (UC-10 step 2). */
+  /**
+   * Step 2: the cost items of the period with key and sum (UC-10 step 2). Heating ancillary items
+   * have no key of their own: they are part of the heating costs H = fuel costs + Σ heating
+   * ancillary costs, which are split into base and consumption costs (R-07). The total
+   * "Umlagefähige Kosten" is what the calculation allocates (T-09): items with their own key + H +
+   * the tenants' CO2 share (R-09).
+   */
   @GetMapping("/settlements/{periodId}/costs")
   String costs(@PathVariable long periodId, Model model) {
     SettlementPeriodSummary period = frame.add(model, periodId, 2);
-    List<CostItemSummary> items = costs.costItems(period.propertyId(), period.year());
-    model.addAttribute("items", items.stream().map(CostRow::of).toList());
+    long propertyId = period.propertyId();
+    int year = period.year();
+    List<CostItemSummary> items = costs.costItems(propertyId, year);
+    List<CostItemSummary> heatingItems =
+        items.stream().filter(i -> i.allocatable() && i.heating()).toList();
+    model.addAttribute(
+        "items",
+        items.stream().filter(i -> !(i.allocatable() && i.heating())).map(CostRow::of).toList());
+    model.addAttribute("heatingItems", heatingItems.stream().map(CostRow::of).toList());
+    Money ownKeyTotal =
+        Money.sum(
+            items.stream()
+                .filter(i -> i.allocatable() && !i.heating())
+                .map(CostItemSummary::allocationAmount)
+                .toList());
+    Money heatingItemsTotal =
+        Money.sum(heatingItems.stream().map(CostItemSummary::allocationAmount).toList());
+    HeatingCostSplit heating = quietly(() -> costs.heatingCostSplit(propertyId, year));
+    Money co2TenantShare =
+        Optional.ofNullable(quietly(() -> costs.co2CostSplit(propertyId, year)))
+            .map(Co2CostSplit::tenantShare)
+            .orElse(Money.ZERO);
+    model.addAttribute("heating", heating);
+    model.addAttribute("heatingAncillaryTotal", heatingItemsTotal.format());
+    if (heating != null) {
+      model.addAttribute("consumptionShare", percent(heating.heatingConsumptionShare()));
+      model.addAttribute(
+          "baseShare",
+          percent(BigDecimal.valueOf(100).subtract(heating.heatingConsumptionShare())));
+    }
+    model.addAttribute("heatingKey", heatingKey(heating));
+    model.addAttribute("co2TenantShare", co2TenantShare.isZero() ? null : co2TenantShare.format());
     model.addAttribute(
         "allocatableTotal",
-        Money.sum(
-                items.stream()
-                    .filter(CostItemSummary::allocatable)
-                    .map(CostItemSummary::allocationAmount)
-                    .toList())
+        ownKeyTotal
+            .plus(heating == null ? heatingItemsTotal : heating.heatingCosts())
+            .plus(co2TenantShare)
             .format());
     model.addAttribute(
         "otherTotal",
@@ -158,6 +194,27 @@ class SettlementWizardController {
           percent(BigDecimal.valueOf(100).subtract(heating.heatingConsumptionShare())));
     }
     return "settlement/consumption";
+  }
+
+  /** "über Heizkosten (AGT/WVZ)": how heating ancillary items are allocated (R-07). */
+  private static String heatingKey(HeatingCostSplit heating) {
+    return heating == null
+        ? "über Heizkosten"
+        : "über Heizkosten (" + heating.baseCostAllocationKey().name() + "/WVZ)";
+  }
+
+  /**
+   * The heating or CO2 split, or null if it is not recorded or cannot be calculated yet. Step 2
+   * only shows the costs; the pre-check (F-41) reports why a split is missing. Catches the same
+   * exceptions as the input collection of the calculation (the splits validate their input with
+   * {@link IllegalArgumentException}).
+   */
+  private static <T> T quietly(Supplier<Optional<T>> split) {
+    try {
+      return split.get().orElse(null);
+    } catch (BusinessException | IllegalArgumentException e) {
+      return null;
+    }
   }
 
   /** "70", "62,5": a share without trailing zeros. */

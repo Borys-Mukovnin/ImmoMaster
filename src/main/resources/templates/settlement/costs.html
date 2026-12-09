@@ -28,7 +28,37 @@
       <td class="text-end" th:text="${i.factor}">1</td>
       <td class="text-end" th:text="${i.allocationAmount}">1.234,56 €</td>
     </tr>
-    <tr th:if="${items.isEmpty()}"><td colspan="7">Für dieses Jahr sind keine Kostenpositionen erfasst.</td></tr>
+    <tr th:if="${items.isEmpty() and heatingItems.isEmpty()}"><td colspan="7">Für dieses Jahr sind keine Kostenpositionen erfasst.</td></tr>
+    </tbody>
+    <tbody th:if="${heating != null or !heatingItems.isEmpty() or co2TenantShare != null}">
+    <tr class="table-light"><th scope="rowgroup" colspan="7">Heizkosten</th></tr>
+    <tr th:if="${heating != null}">
+      <td>Heizung</td><td>Brennstoffkosten</td><td th:text="${heatingKey}">über Heizkosten (AGT/WVZ)</td>
+      <td></td><td></td><td></td>
+      <td class="text-end" th:text="${heating.fuelCosts.format()}">2.175,55 €</td>
+    </tr>
+    <tr th:each="i : ${heatingItems}">
+      <td th:text="${i.costType}">Heizung</td>
+      <td th:text="${i.name}">Abrechnungsservice</td>
+      <td th:text="${heatingKey}">über Heizkosten (AGT/WVZ)</td>
+      <td class="text-end" th:text="${i.invoices}">1</td>
+      <td class="text-end" th:text="${i.amount}">347,86 €</td>
+      <td class="text-end" th:text="${i.factor}">1</td>
+      <td class="text-end" th:text="${i.allocationAmount}">347,86 €</td>
+    </tr>
+    <th:block th:if="${heating != null}">
+      <tr class="fw-semibold"><td colspan="6">Heizkosten H (Brennstoff + Heiznebenkosten)</td>
+        <td class="text-end" th:text="${heating.heatingCosts.format()}">2.689,53 €</td></tr>
+      <tr><td colspan="6" class="ps-4" th:text="|davon Grundkosten (${baseShare} %, Schlüssel ${heating.baseCostAllocationKey})|">davon Grundkosten (30 %, Schlüssel AGT)</td>
+        <td class="text-end" th:text="${heating.baseCosts.format()}">806,86 €</td></tr>
+      <tr><td colspan="6" class="ps-4" th:text="|davon Verbrauchskosten (${consumptionShare} %, Schlüssel WVZ)|">davon Verbrauchskosten (70 %, Schlüssel WVZ)</td>
+        <td class="text-end" th:text="${heating.consumptionCosts.format()}">1.882,67 €</td></tr>
+    </th:block>
+    <tr th:if="${heating == null and !heatingItems.isEmpty()}">
+      <td colspan="6">Summe Heiznebenkosten – die Heizkosten sind noch nicht aufgeteilt (Schritt 3).</td>
+      <td class="text-end" th:text="${heatingAncillaryTotal}">513,98 €</td></tr>
+    <tr th:if="${co2TenantShare != null}"><td colspan="6">CO2-Kosten Mieteranteil (wie die Heizkosten verteilt)</td>
+      <td class="text-end" th:text="${co2TenantShare}">0,00 €</td></tr>
     </tbody>
     <tfoot>
     <tr class="fw-semibold"><td colspan="6">Umlagefähige Kosten</td><td class="text-end" th:text="${allocatableTotal}">11.294,96 €</td></tr>
