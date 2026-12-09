@@ -1,5 +1,13 @@
 // Shared behaviour of all pages. Hotspot: change it only in a "shared:" PR.
 
+// A select with data-autosubmit sends its form when the choice changes, e.g. the property selector in the
+// header (spec 3.5). Without JavaScript the form has its own button.
+document.addEventListener("change", (event) => {
+  if (event.target.matches?.("select[data-autosubmit]")) {
+    event.target.form.requestSubmit();
+  }
+});
+
 // Theme: "system" (default), "light" or "dark", remembered in this browser. This script is loaded without
 // "defer", so the theme is set before the page is painted.
 const darkQuery = window.matchMedia("(prefers-color-scheme: dark)");

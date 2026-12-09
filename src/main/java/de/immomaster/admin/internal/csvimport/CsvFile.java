@@ -45,7 +45,32 @@ enum CsvFile {
           "ort",
           "iban",
           "bic",
-          "lastschrift"));
+          "lastschrift")),
+  LEASES(
+      "vertraege.csv",
+      List.of("vertragsnr", "vertragsart", "beginn", "parteien", "einheiten"),
+      List.of(
+          "vertragsnr",
+          "vertragsart",
+          "beginn",
+          "ende",
+          "kuendigungsfrist_monate",
+          "parteien",
+          "einheiten",
+          // not in spec 5.1: names the property of ambiguous unit codes (decision 2026-12-04)
+          "liegenschaft_kuerzel")),
+  CONDITIONS(
+      "konditionen.csv",
+      List.of("vertragsnr", "gueltig_ab", "personen_haushalt", "kaltmiete"),
+      List.of(
+          "vertragsnr",
+          "gueltig_ab",
+          "personen_haushalt",
+          "kaltmiete",
+          "zusatzmiete",
+          "vz_betriebskosten",
+          "vz_heizkosten",
+          "vz_hausstrom_wasser"));
 
   private final String fileName;
   private final List<String> requiredColumns;

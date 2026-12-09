@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="de" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layout/main :: page('Suche', null, ~{::crumbs}, ~{}, ~{::content})}">
+<body>
+<th:block th:fragment="crumbs">
+  <li class="breadcrumb-item active" aria-current="page">Suche</li>
+</th:block>
+<th:block th:fragment="content">
+  <div th:replace="~{layout/fragments :: pageHeader('Suche', 'Person, Vertrag, Einheit', ~{})}"></div>
+
+  <form method="get" th:action="@{/search}" class="mb-4" role="search">
+    <label class="visually-hidden" for="search-q">Suchbegriff</label>
+    <div class="input-group" style="max-width: 32rem">
+      <input type="search" class="form-control" id="search-q" name="q" th:value="${q}"
+             placeholder="Suche: Person, Vertrag, Einheit …" maxlength="100">
+      <button type="submit" class="btn btn-primary">Suchen</button>
+    </div>
+  </form>
+
+  <p class="alert alert-info" role="status" th:if="${result == null}">Bitte geben Sie einen Namen, eine
+    Vertragsnummer oder ein Einheitskürzel ein.</p>
+  <p class="alert alert-info" role="status" th:if="${result != null and result.isEmpty()}"
+     th:text="|Zu „${q}“ wurde nichts gefunden.|">Zu „xyz“ wurde nichts gefunden.</p>
+
+  <th:block th:if="${result != null and !result.isEmpty()}">
+    <section class="mb-4" aria-labelledby="persons-heading" th:unless="${result.persons.isEmpty()}">
+      <h2 id="persons-heading" class="h5">Personen</h2>
+      <ul class="list-unstyled">
+        <li th:each="h : ${result.persons.hits}"><a th:href="@{${h.url}}" th:text="${h.label}">Mieter11</a></li>
+      </ul>
+      <p th:if="${result.persons.more}">Mehr als <span th:text="${maxHits}">25</span> Personen gefunden.
+        <a th:href="@{/persons(q=${q})}">Alle Treffer in der Personenliste</a></p>
+    </section>
+    <section class="mb-4" aria-labelledby="leases-heading" th:unless="${result.leases.isEmpty()}">
+      <h2 id="leases-heading" class="h5">Verträge</h2>
+      <ul class="list-unstyled">
+        <li th:each="h : ${result.leases.hits}"><a th:href="@{${h.url}}" th:text="${h.label}">V-2025-014</a>
+          <span class="text-muted" th:if="${h.detail != null}" th:text="|· ${h.detail}|">· Fachinformatikerstraße 31</span></li>
+      </ul>
+    </section>
+    <section class="mb-4" aria-labelledby="units-heading" th:unless="${result.units.isEmpty()}">
+      <h2 id="units-heading" class="h5">Einheiten</h2>
+      <ul class="list-unstyled">
+        <li th:each="h : ${result.units.hits}"><a th:href="@{${h.url}}" th:text="${h.label}">EG_L</a>
+          <span class="text-muted" th:if="${h.detail != null}" th:text="|· ${h.detail}|">· Fachinformatikerstraße 31</span></li>
+      </ul>
+      <p th:if="${result.units.more}">Mehr als <span th:text="${maxHits}">25</span> Einheiten gefunden.
+        <a th:href="@{/units(q=${q})}">Alle Treffer in der Einheitenliste</a></p>
+    </section>
+  </th:block>
+</th:block>
+</body>
+</html>

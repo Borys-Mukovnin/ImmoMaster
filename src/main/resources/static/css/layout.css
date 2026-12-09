@@ -220,6 +220,21 @@
   background: var(--ui-background);
 }
 
+.app-tools {
+  display: flex;
+  flex: 0 1 auto;
+  gap: var(--ui-space-2);
+  margin-left: auto;
+}
+
+.app-property {
+  width: 14rem;
+}
+
+.app-search {
+  width: 13rem;
+}
+
 .app-crumbs {
   flex: 1;
   min-width: 0;
@@ -375,6 +390,11 @@
 
   .app-crumbs {
     visibility: hidden;
+  }
+
+  .app-property,
+  .app-search {
+    width: 9rem;
   }
 }
 
