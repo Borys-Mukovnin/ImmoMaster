@@ -63,16 +63,18 @@ Es gibt noch keine Abrechnung, du kannst also alle sechs Schritte selbst durchla
 → 2025 → Periode anlegen*. Die Vorprüfung zeigt vier Hinweise (Belege über 0,00 €); bestätige sie. Das Ergebnis muss
 centgenau mit der Excel-Referenz (T-10) übereinstimmen:
 
-| Partei | Kostenanteil | Vorauszahlungen | Ergebnis |
+| Vertrag und Partei | Kostenanteil | Vorauszahlungen | Ergebnis |
 |---|---|---|---|
-| Mieter15 | 696,95 € | 900,00 € | Guthaben 203,05 € |
-| Mietgemeinschaft13 | 1.036,00 € | 1.470,00 € | Guthaben 434,00 € |
-| Mieter4 | 2.411,12 € | 2.760,00 € | Guthaben 348,88 € |
-| Mieter10 | 1.500,19 € | 1.800,00 € | Guthaben 299,81 € |
-| Mietgemeinschaft14 | 2.035,32 € | 2.640,00 € | Guthaben 604,68 € |
-| Mieter12 | 1.442,87 € | 2.350,00 € | Guthaben 907,13 € |
-| Mietergemeinschaft2 | 2.172,50 € | 2.640,00 € | Guthaben 467,50 € |
+| V-REF-1 Test Mieter15 | 696,95 € | 900,00 € | Guthaben 203,05 € |
+| V-REF-2 Test Mieter13a/b | 1.036,00 € | 1.470,00 € | Guthaben 434,00 € |
+| V-REF-3 Test Mieter4 | 2.411,12 € | 2.760,00 € | Guthaben 348,88 € |
+| V-REF-4 Test Mieter10 | 1.500,19 € | 1.800,00 € | Guthaben 299,81 € |
+| V-REF-5 Cécile/Damiano Mieter14a/b | 2.035,32 € | 2.640,00 € | Guthaben 604,68 € |
+| V-REF-6 Test Mieter12 | 1.442,87 € | 2.350,00 € | Guthaben 907,13 € |
+| V-REF-7 Test Mieter2a/b | 2.172,50 € | 2.640,00 € | Guthaben 467,50 € |
 | **Summe** | 11.294,96 € | 14.560,00 € | Guthaben 3.265,04 € |
+
+Die Freigabeseite zeigt als Saldo gesamt 3.265,04 € und als Summe der sieben Guthaben 3.265,05 €: der Unterschied von einem Cent kommt von der Rundung je Mietpartei.
 
 Gartenweg 5 hat nur Kosten für 2026. Eine Abrechnung 2025 hat dort keine Kostenpositionen und läuft ohne Besonderheiten durch.
 
